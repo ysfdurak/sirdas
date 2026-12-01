@@ -818,7 +818,7 @@
   }
   function reportText(rep) {
     const items = [];
-    for (const k of ['formulas', 'notes', 'validations', 'conditional', 'tables', 'images', 'definedNames', 'sheetsRemoved', 'headerFooter', 'embedded']) if (rep[k]) items.push(t('rep_' + k, { n: nf(rep[k]) }));
+    for (const k of ['formulas', 'notes', 'validations', 'conditional', 'tables', 'images', 'definedNames', 'sheetsRemoved', 'headerFooter', 'embedded', 'altText', 'fields', 'docVars']) if (rep[k]) items.push(t('rep_' + k, { n: nf(rep[k]) }));
     for (const k of ['properties', 'authors', 'thumbnail', 'links']) if (rep[k]) items.push(t('rep_' + k));
     return (items.length ? t('fmtReport', { l: items.join(', ') }) : t('fmtNone')) + (rep.media ? t('docMediaNote', { n: nf(rep.media) }) : '');
   }

@@ -158,7 +158,7 @@
 
   /* ================= Word ve PowerPoint ================= */
   const SKIP = /(^|\/)(styles|stylesWithEffects|theme\d*|fontTable|settings|webSettings|numbering|presProps|viewProps|tableStyles|fonts|glossary\/styles)\.xml$/;
-  const TEXT_TAGS = ['w:t', 'w:delText', 'w:instrText', 'a:t', 'c:v'];
+  const TEXT_TAGS = ['w:t', 'w:delText', 'w:instrText', 'a:t', 'c:v', 'p:text']; // p:text: eski PowerPoint yorumları
   const PARA_TAGS = ['w:p', 'a:p', 'c:pt', 'c:tx'];
   function kindOf(zip) { return zip.file('word/document.xml') ? 'docx' : zip.file('ppt/presentation.xml') ? 'pptx' : null; }
   const num = n => +(n.match(/(\d+)\.xml$/) || [0, 0])[1];
@@ -269,13 +269,42 @@
     const app = zip.file('docProps/app.xml');
     if (app) { let x = await app.async('string'); x = x.replace(/<(Company|Manager|HyperlinkBase)>[\s\S]*?<\/\1>/g, (m, t) => { rep.properties++; return `<${t}></${t}>`; }); zip.file('docProps/app.xml', x); }
     const custom = zip.file('docProps/custom.xml');
-    if (custom) { let x = await custom.async('string'); x = x.replace(/(<vt:(?:lpwstr|lpstr|bstr|i4|r8|filetime|bool)>)[^<]*(<\/vt:)/g, (m, a, b) => { rep.properties++; return a + b; }); zip.file('docProps/custom.xml', x); }
+    if (custom) {
+      let x = await custom.async('string'), i = 0;
+      x = x.replace(/(<vt:(?:lpwstr|lpstr|bstr|i4|r8|filetime|bool)>)[^<]*(<\/vt:)/g, (m, a, b) => { rep.properties++; return a + b; });
+      // Özel özelliğin ADI da değer taşıyabilir (ör. name="ACME sözleşmesi"): sıra numarasıyla değiştirilir (GH-017).
+      x = x.replace(/(<property\b[^>]*?\bname=")[^"]*(")/g, (m, a, b) => `${a}${lang === 'en' ? 'Property' : 'Özellik'} ${++i}${b}`);
+      zip.file('docProps/custom.xml', x);
+    }
+    // Word belge değişkenleri (settings.xml → w:docVars) ve iliştirilmiş şablon yolu (C:\\Users\\ad\\...): silinir (GH-017).
+    const settings = zip.file('word/settings.xml');
+    if (settings) {
+      let x = await settings.async('string'), n0 = x;
+      x = x.replace(/<w:docVars>[\s\S]*?<\/w:docVars>/g, () => { rep.docVars++; return ''; });
+      if (x !== n0) zip.file('word/settings.xml', x);
+    }
+    const setRels = zip.file('word/_rels/settings.xml.rels');
+    if (setRels) {
+      let x = await setRels.async('string'), n0 = x;
+      x = x.replace(/(<Relationship\b[^>]*?attachedTemplate[^>]*?\bTarget=")[^"]*(")/g, (m, a, b) => { rep.docVars++; return `${a}${b}`; });
+      if (x !== n0) zip.file('word/_rels/settings.xml.rels', x);
+    }
     for (const name of Object.keys(zip.files)) {
       if (zip.files[name].dir) continue;
       if (/\.xml$/.test(name) && (name.startsWith('word/') || name.startsWith('ppt/'))) {
         let x = await zip.file(name).async('string'), n0 = x;
         x = x.replace(/\b(w:author|w15:author|w:initials|w15:userId|w15:providerId)="[^"]*"/g, (m, a) => `${a}="${/initials/.test(a) ? author[0] : /userId|providerId/.test(a) ? '' : author}"`);
         if (/commentAuthors\.xml$|authors\.xml$/.test(name)) x = x.replace(/\b(name|initials|userId|providerId)="[^"]*"/g, (m, a) => `${a}="${a === 'name' ? author : a === 'initials' ? author[0] : ''}"`);
+        // Şekil/resim adı, alternatif metin ve başlığı (wp:docPr, p:cNvPr, pic:cNvPr…) metin değil, öznitelik:
+        // maskelemeye girmez, bu yüzden boşaltılır; ad "Nesne <id>" olur (GH-017).
+        x = x.replace(/<((?:wp|p|pic|wps|wpg|a|xdr|dgm|cdr|p14):(?:docPr|cNvPr))\b([^>]*?)(\/?)>/g, (m, tag, attrs, sl) => {
+          const id = (attrs.match(/\bid="(\d+)"/) || [0, '0'])[1];
+          const yeni = attrs.replace(/\bname="[^"]*"/, `name="${lang === 'en' ? 'Object' : 'Nesne'} ${id}"`).replace(/\s(descr|title)="[^"]*"/g, '');
+          if (yeni !== attrs) rep.altText++;
+          return `<${tag}${yeni}${sl}>`;
+        });
+        // Basit alan kodunun talimatı öznitelikte durur (w:fldSimple w:instr="..."): boşaltılır, alanın görünen sonucu kalır.
+        x = x.replace(/(<w:fldSimple\b[^>]*?\bw:instr=")[^"]*(")/g, (m, a, b) => { rep.fields++; return `${a} ${b}`; });
         if (x !== n0) { rep.authors++; zip.file(name, x); }
       }
       if (/^docProps\/thumbnail\./.test(name)) { zip.remove(name); rep.thumbnail++; }
@@ -311,7 +340,7 @@
     const relEdits = new Map();
     links.forEach((l, i) => { const t = S.partsToText(res.parts[groups.length + i]); if (t === l.value) return; const e = relEdits.get(l.name) || { xml: l.xml, edits: [] }; e.edits.push({ start: l.start, end: l.end, text: S.encodeXml(t, true) }); relEdits.set(l.name, e); });
     for (const [name, e] of relEdits) zip.file(name, S.xmlApply(e.xml, e.edits));
-    const rep = { properties: 0, authors: 0, thumbnail: 0, embedded: 0, media: 0, links: relEdits.size };
+    const rep = { properties: 0, authors: 0, thumbnail: 0, embedded: 0, media: 0, links: relEdits.size, altText: 0, fields: 0, docVars: 0 };
     await scrub(zip, kind, rep, opts.lang);
     const preview = groups.map((g, gi) => g.part.main ? S.partsToText(res.parts[gi]) : null).filter(x => x !== null).join('\n');
     const out = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
