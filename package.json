@@ -1,12 +1,12 @@
 {
   "name": "sirdas",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "private": true,
   "description": "Sırdaş: yapay zekâya göndermeden önce tablo ve metinde seçtiğin değerleri maskeleyen, yanıtı geri açan araç (web + yerel MCP).",
   "scripts": {
     "build": "node tools/build.mjs",
     "pretest": "node -e \"process.exit(require('fs').existsSync('mcp/node_modules')?0:1)\" || (cd mcp && npm ci --no-audit --no-fund)",
-    "test": "node --test \"test/*.test.js\" && cd mcp && node --test sunucu.test.mjs ofis.test.mjs",
+    "test": "node --test \"test/*.test.js\" && cd mcp && node --test sunucu.test.mjs ofis.test.mjs sizinti.test.mjs",
     "serve": "python3 -m http.server 8000"
   },
   "license": "SEE LICENSE IN LICENSE.md"

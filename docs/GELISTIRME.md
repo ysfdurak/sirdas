@@ -86,7 +86,14 @@ Bir .docx ya da .pptx, içinde XML dosyaları olan bir zip'tir. Metin `<w:t>` (W
 2. **Maskeleme:** Paragrafın parçaları birleştirilir ve `maskTexts` ile maskelenir. Bütün paragraflar tek defterle, iki turda işlenir; 5. paragrafta bulunan ad 2. paragrafta da gizlenir.
 3. **Dağıtma:** `redistribute` etiketi değerin başladığı parçaya yazar ve değerin diğer parçalardaki harflerini siler. Etiket ilk parçanın biçimini alır.
 4. **Yazma:** `xmlApply`, yalnızca değişen metin aralıklarını yazar.
-5. **Temizlik:** `scrub` belge özelliklerini, yorum ve değişiklik yazarlarını, önizleme resmini ve gömülü nesneleri (grafiklerin Excel verisi) temizler. Bağlantı adreslerindeki değerler de maskelenir.
+5. **Temizlik:** `scrub` belge özelliklerini, yorum ve değişiklik yazarlarını, önizleme resmini ve gömülü nesneleri (grafiklerin Excel verisi) temizler. Bağlantı adreslerindeki değerler de maskelenir. 1.2.5'ten beri (denetim GH-017) **öznitelikteki** değerler de temizlenir: şekil/resim adı, alternatif metni ve başlığı (`wp:docPr`, `p:cNvPr` → "Nesne 7"), basit alan kodu talimatı (`w:fldSimple w:instr`), Word belge değişkenleri (`settings.xml → w:docVars`), iliştirilmiş şablon yolu ve özel özellik adları. Eski PowerPoint yorum metni (`p:text`) maskelenir.
+
+### Sızıntı korpusu (mcp/sizinti.test.mjs)
+Maskelemenin vaadi "dışarı çıkan dosyada sır yok"tur; bunu örnek dosyayla değil **saldırgan** dosyayla sınarız. Test, tek bir sırrı (kanarya) Word, PowerPoint ve Excel'in görünmeyen köşelerine saklar: dipnot, sonnot, yorum ve yazarı, izlenen silme, alan kodu, metin kutusu, resim alt metni, belge değişkeni, özel/çekirdek özellik, harici bağlantı, customXml, slayt şablonu, gizli ve çok gizli sayfa, not, formül, veri doğrulama listesi, koşullu biçim, üst/alt bilgi, tanımlı ad, tablo, sayfa adı. Maskeleme sonrası zip'teki **her** parçada (iç içe Office dosyaları dahil; ham bayt, XML çözülmüş metin ve UTF-16) kanaryayı arar. Hata yolunda yarım çıktı yazılmadığı ve hata iletisinde sır olmadığı da denetlenir.
+
+> ⚠️ İlk çalıştırmada (1 Aralık 2026) korpus 5 gerçek sızıntı buldu (şekil adı/alt metni, alan kodu özniteliği, belge değişkeni, özel özellik adı, eski PowerPoint yorumu); hepsi kapatıldı. Yeni bir saklanma yeri öğrenince önce korpusa ekle, testi kırmızıya düşür, sonra düzelt.
+>
+> 🧪 **Bir test daha:** Korpus, kurgusal XML'le üretilir. Gerçek Office'te (Windows Word/PowerPoint) kaydedilmiş, izlenen değişiklik + SmartArt + gömülü Visio içeren bir dosyayla elle bir tur yap; ImageOCR (resimdeki yazı) Sırdaş'ın kapsamı dışında, arayüz bunu "görseller maskelenmez" uyarısıyla zaten söylüyor.
 
 Geri açma aynı yolu tersinden izler.
 
