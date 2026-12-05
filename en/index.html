@@ -267,7 +267,7 @@ footer { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: 
       <span>SIRDAŞ</span>
       <span class="brand-r">
         <span class="local" data-t="localNote">Your data stays on this page. Masking runs in your browser and nothing is sent to a server.</span>
-        <span class="lang" id="langSwitch" role="group" aria-label="Dil / Language"></span>
+        <span class="lang" id="langSwitch" role="group" aria-label="Dil / Language"><a href="/?lang=tr" lang="tr">TR</a><a href="/en/?lang=en" lang="en">EN</a></span>
       </span>
     </div>
     <h1><button class="bigbar" id="demoBar" type="button" aria-pressed="false" data-ttl="demoTitle" title="Show or hide the masked value">[OPERASYON_1]</button> <span data-t="heroRest">never reaches the AI.</span></h1>
@@ -275,7 +275,7 @@ footer { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: 
   </header>
   <main id="main">
 
-  <section class="guide" id="guide" data-tal="guideAria" aria-label="First try with the sample" hidden>
+  <section class="guide" id="guide" data-tal="guideAria" aria-label="First try with the sample">
     <div class="ghead"><h2 data-t="guideH">Try the sample: what exactly will the other side see?</h2><button type="button" class="b" id="guideClose" data-t="guideClose">Close</button></div>
     <p class="gp" data-t="guideP">See it in three steps without uploading your own file. Nothing leaves this page.</p>
     <ol class="gsteps">
@@ -285,6 +285,8 @@ footer { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: 
     </ol>
     <div class="cmpbox" id="cmpBox" hidden></div>
   </section>
+  <!-- Rehber açılışta görünür başlar (sonradan belirip aşağıyı kaydırmasın, CLS); kapatan ziyaretçide hemen gizlenir. -->
+  <script>try{if(localStorage.getItem('sirdas_rehber')==='kapali')document.getElementById('guide').hidden=true}catch(e){}</script>
 
   <section aria-labelledby="h-mask">
     <div class="head"><span class="step" data-t="step1">STEP 1</span><h2 id="h-mask" data-t="h1">Choose what to hide</h2><span class="count" id="stats"></span></div>
