@@ -78,6 +78,8 @@ ${redirect}
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#14222B">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="${lang === 'en' ? '/en/' : '/'}manifest.webmanifest">
+<link rel="apple-touch-icon" href="/ikon/192.png">
 <link rel="stylesheet" href="/lib/fonts/fonts.css">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
 </head>
