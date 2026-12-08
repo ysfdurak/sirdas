@@ -35,7 +35,7 @@ const STR = {
     lim1h: 'Seçmediğin açık gider', lim1p: 'Gizlenmeyen her hücre olduğu gibi gider, sütun başlıkları da. Kontrol adımı açık kalan gizli değerleri ve seçim yapılmamış sayfaları gösterir, yine de göndermeden önce bir kez bak.',
     lim2h: 'Ölçekleme şifreleme değildir', lim2p: 'Katsayı oranları korur, bu yüzden bir tek gerçek değeri bilen biri katsayıyı bulabilir. Rakamın kendisi çok hassassa aralığa çevir ya da sütunu çıkar. Tarih kaydırması tam haftadır, haftanın günü korunur.',
     lim3h: 'Anahtar durdukça geri açılır', lim3p: 'Bu anonimleştirme değil, takma adlandırmadır. Anahtar dosyasını ve parolasını ayrı yerlerde tut. Kurum verisinde şirket kuralların ve KVKK yükümlülüklerin geçerliliğini korur.',
-    footLicense: 'PolyForm Shield 1.0.0 lisansı', footSource: 'Kaynak kodu',
+    footLicense: 'PolyForm Shield 1.0.0 lisansı', footSource: 'Kaynak kod',
     emptyMasked: 'Maskelenen metin burada görünecek.', emptyRestored: 'Gerçek değerler burada görünecek.',
     demoToken: '[OPERASYON_1]', demoValue: 'Proje Atlas',
     // dinamik
