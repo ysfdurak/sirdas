@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node sunucu.mjs",
-    "test": "node --test sunucu.test.mjs ofis.test.mjs"
+    "test": "node --test sunucu.test.mjs ofis.test.mjs bagimlilik.test.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -23,6 +23,7 @@
   },
   "license": "SEE LICENSE IN ../LICENSE.md",
   "overrides": {
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "unzipper": "^0.12.5"
   }
 }
