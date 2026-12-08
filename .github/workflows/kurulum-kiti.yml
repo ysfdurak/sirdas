@@ -1,0 +1,13 @@
+# Kurum kurulum kiti: GitHub → Actions → "Kurulum kiti" → Run workflow. Sürüm DURUM.md'den okunur; Release oluşturur.
+# Ortak iş akışı: ysfdurak/ysfdurak.com/.github/workflows/statik-kurulum-kiti.yml · belge: KURULUM.md
+name: Kurulum kiti
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  kit:
+    uses: ysfdurak/ysfdurak.com/.github/workflows/statik-kurulum-kiti.yml@main
+    with:
+      ad: "Sırdaş"
+      klasor: "."

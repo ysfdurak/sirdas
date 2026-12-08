@@ -109,3 +109,13 @@ Released under [PolyForm Shield 1.0.0](LICENSE.md). The source is available, but
 **Running it inside your organisation:** download the repository, run `npm run build` and serve the folder from any internal web server (IIS, nginx, Apache). It makes no outside connections, so it also works on closed networks. For the Excel add-in see [docs/EKLENTI.md](docs/EKLENTI.md), for the MCP server [docs/MCP.md](docs/MCP.md).
 
 Using it in your organisation? I'd be glad to hear from you: I can help with setup and look at your organisation's needs together. Contact: contact@ysfdurak.com
+
+## Kurumda kurulum
+
+Tarayıcıda çalışır; kurum ağındaki herhangi bir web sunucusuna (IIS, nginx) kopyalanması yeter, sunucu programı ya da
+veritabanı gerekmez. Kurum paketinde kullanım ölçümü yoktur. Adımlar ve BT için "veri nerede, dışarıya ne gider"
+tablosu: [KURULUM.md](KURULUM.md) · paketler: [Sürümler](https://github.com/ysfdurak/sirdas/releases).
+Kurumunuzda kullanıyorsanız haber verirseniz sevinirim: iletisim@ysfdurak.com
+
+**Organisation install:** runs in the browser; copy the release package to any internal web server. See
+[KURULUM.md](KURULUM.md) (English summary at the end).
