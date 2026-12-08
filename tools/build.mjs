@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 // Sırdaş derleme: tek kaynaktan üç çıktı.
 //   index.html      → Türkçe site sayfası (sirdas.ysfdurak.com)
 //   en/index.html   → İngilizce site sayfası
@@ -37,7 +38,9 @@ const META = {
   tr: { title: 'Sırdaş · Yapay zekâya göndermeden veri maskeleme', desc: 'Excel tablosunda ya da metinde seçtiğin sütun, satır ve hücreleri yapay zekâya göndermeden önce maskele, yanıtı geri aç. Sayılar ve tarihler hesap bozulmadan gizlenir. Tarayıcıda çalışır, veri hiçbir sunucuya gitmez.', url: SITE + '/' },
   en: { title: 'Sırdaş · Mask data before you send it to AI', desc: 'Mask the columns, rows and cells you choose in an Excel table or text before sending it to an AI, then unmask the answer. Numbers and dates are hidden without breaking the maths. Runs in your browser; nothing is sent to a server.', url: SITE + '/en/' }
 };
-const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
+// Satır içi betikler için 'unsafe-inline' yerine her betiğin SHA-256 özeti (Aralık 2026 portföy taraması: satır içi betiğe
+// açık CSP, içe aktarılan yedekte saklanan bir XSS'i durduramaz). Özetler derlemede hesaplanır: betik değişince CSP de değişir.
+const CSP = "default-src 'self'; script-src 'self' @OZETLER; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
 
 function sitePage(lang) {
   const m = META[lang];
@@ -57,7 +60,7 @@ if(/bot|crawl|spider|slurp|lighthouse/i.test(navigator.userAgent))return;
 var s=localStorage.getItem(k);if(s==='en'){git();return;}
 if(!s&&!(navigator.languages||[navigator.language]).some(function(l){return /^tr/i.test(l||'');}))git();}catch(e){}})();</script>`
     : `<script>(function(){try{var q=new URLSearchParams(location.search),p=q.get('lang');if(p==='tr'||p==='en'){localStorage.setItem('sirdas_dil',p);if(p==='tr')location.replace('/'+location.hash);}}catch(e){}})();</script>`;
-  return `<!DOCTYPE html>
+  const sayfa = `<!DOCTYPE html>
 <html lang="${lang}">
 <head>
 <meta charset="utf-8">
@@ -88,6 +91,14 @@ ${body}
 </body>
 </html>
 `;
+  return ozetliCsp(sayfa);
+}
+
+/** Sayfadaki her satır içi <script> için 'sha256-…' üretip CSP'deki @OZETLER yerine koyar. */
+function ozetliCsp(sayfa) {
+  const ozetler = [...sayfa.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+    .map(m => `'sha256-${createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
+  return sayfa.replace('@OZETLER', [...new Set(ozetler)].join(' '));
 }
 
 function artifactPage() {
