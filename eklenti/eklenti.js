@@ -7,7 +7,7 @@
  */
 (() => {
   'use strict';
-  const S = window.Sirdas, O = window.SirdasOfis;
+  const S = window.Sirdas, O = window.SirdasOfis, H = window.SirdasEklentiHata;
   const $ = id => document.getElementById(id);
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } } };
   let LANG = 'tr';
@@ -29,6 +29,7 @@
       ck_ready: '{n} kural hazır. Maskeli kopya yeni bir çalışma kitabı olarak açılır; bu kitaba dokunulmaz.', ck_none: 'Önce en az bir sütun ya da hücre seç.',
       working: 'Hazırlanıyor…', reading: 'Dosya okunuyor…', done: 'Maskeli kopya açıldı: {h} değer gizlendi, {s} sayı ölçeklendi, {d} tarih kaydırıldı. {r}',
       leaks: 'Gizlediğin değerlerden {n} tanesi kopyada açık kalacak: {l}', fixProp: 'Başka hücrelerde de gizle', hiddenSheets: 'Gizli sayfalar kopyaya alınmadı: {s}.',
+      popup: 'Tarayıcı maskeli kopyanın açılacağı yeni pencereyi engelledi. Bu site için açılır pencerelere izin verip tekrar dene.', popupCopied: 'Bu sırada maskeli sayfa panoya kopyalandı; yeni bir kitaba yapıştırabilirsin.',
       noCreate: 'Bu Excel sürümü yeni kitap açamıyor. Maskeli sayfa panoya kopyalandı; yeni bir kitaba yapıştırabilirsin.', fail: 'Olmadı: {e}',
       restored: '{n} hücre geri açıldı.', restoredNone: 'Bu kitapta anahtarla eşleşen etiket, sayı ya da tarih bulunamadı.', unknown: ' Anahtarda olmayan etiketler: {u}.',
       passShort: 'Parola en az 8 karakter olmalı.', keyStored: 'Saklandı. Aynı parolayla yükleyebilirsin.', keyLoaded: '{n} anahtar yüklendi.', keyBad: 'Açılamadı. Parolayı ve metni kontrol et.', keyNone: 'Bu bilgisayarda saklanan anahtar yok.', keyCopied: 'Kopyalandı. Parolayı ayrı bir yerde tut.', keyResetDone: 'Yeni oturum başladı.',
@@ -51,6 +52,7 @@
       ck_ready: '{n} rules ready. The masked copy opens as a new workbook; this one is not changed.', ck_none: 'Pick at least one column or cell first.',
       working: 'Working…', reading: 'Reading the file…', done: 'Masked copy opened: {h} values hidden, {s} numbers scaled, {d} dates shifted. {r}',
       leaks: '{n} of the values you hid would stay visible in the copy: {l}', fixProp: 'Hide in other cells too', hiddenSheets: 'Hidden sheets were left out of the copy: {s}.',
+      popup: 'The browser blocked the new window the masked copy opens in. Allow pop-ups for this site and try again.', popupCopied: 'Meanwhile the masked sheet was copied to the clipboard; you can paste it into a new workbook.',
       noCreate: 'This version of Excel cannot open a new workbook. The masked sheet was copied to the clipboard; paste it into a new workbook.', fail: 'That did not work: {e}',
       restored: '{n} cells unmasked.', restoredNone: 'No label, number or date in this workbook matched the key.', unknown: ' Labels not in the key: {u}.',
       passShort: 'The password must be at least 8 characters.', keyStored: 'Saved. Load it with the same password.', keyLoaded: '{n} keys loaded.', keyBad: 'Could not open it. Check the password and the text.', keyNone: 'No key is saved on this computer.', keyCopied: 'Copied. Keep the password somewhere else.', keyResetDone: 'New session started.',
@@ -197,7 +199,16 @@
       S.commit(st.key, res);
       const items = []; for (const k of ['formulas', 'notes', 'validations', 'conditional', 'tables', 'images', 'sheetsRemoved']) if (out.report[k]) items.push(t('fmt_' + k, { n: nf(out.report[k]) }));
       const s = res.stats, msg = t('done', { h: nf(s.hidden + s.spread + s.auto), s: nf(s.scaled), d: nf(s.dated), r: items.length ? t('fmt_cleaned', { l: items.join(', ') }) : '' });
-      if (window.Excel && Excel.createWorkbook) { await Excel.createWorkbook(b64(out.bytes)); sEl.textContent = msg; }
+      if (window.Excel && Excel.createWorkbook) {
+        try { await Excel.createWorkbook(b64(out.bytes)); sEl.textContent = msg; }
+        catch (e) {
+          if (!H.pencereEngellendi(e)) throw e;
+          // Excel web maskeli kopyayı yeni pencerede açar; tarayıcı engellerse sayfayı panoya koy ve ne yapılacağını söyle.
+          const so = res.sheets.find(x => x.include); let kopya = false;
+          try { await navigator.clipboard.writeText(S.toTSV(so, LANG)); kopya = true; } catch { /* pano izni yoksa yalnız uyar */ }
+          sEl.textContent = t('popup') + (kopya ? ' ' + t('popupCopied') : '');
+        }
+      }
       else {
         const so = res.sheets.find(x => x.include); await navigator.clipboard.writeText(S.toTSV(so, LANG)); sEl.textContent = t('noCreate');
       }
