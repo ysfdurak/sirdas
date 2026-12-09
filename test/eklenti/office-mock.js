@@ -22,7 +22,8 @@
     run: async fn => fn({ sync: async () => {}, workbook: {
       getSelectedRange() { const x = window.__sel; return Range(WS(sheetOf(x.sheet)), x.r0, x.c0, x.rows, x.cols); },
       worksheets: { load() {}, get items() { return M.sheets.map(WS); } } } }),
-    createWorkbook: async b64 => { window.__created = b64; }
+    // window.__MOCK.popupEngel = true: Excel web'de tarayıcının yeni pencereyi engellediği durum (Office.js'in gerçek hata metni)
+    createWorkbook: async b64 => { if (M.popupEngel) throw new TypeError("Cannot read properties of undefined (reading 'location')"); window.__created = b64; }
   };
   window.Office = {
     onReady: cb => setTimeout(cb, 0), FileType: { Compressed: 'compressed' }, AsyncResultStatus: { Succeeded: 'succeeded' },
