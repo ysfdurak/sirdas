@@ -26,7 +26,7 @@ Windows masaüstünde karşıya yükleme seçeneği yoksa iki yol var:
 3. Kurumunuz kendi eklenti kimliğini kullanacaksa `<Id>` değerini yeni bir GUID ile değiştir.
 
 ## Kullanım
-1. **Seç:** Excel'de bir sütunu (ya da sütun başlığını) seç, bölmede işlemi belirle (Etiketle, Çıkar, Katsayıyla ölçekle, Aralığa çevir, Tarihi kaydır) ve **Seçili aralığı ekle**'ye bas. Sütunun tamamını seçersen kural sütuna, birkaç hücre seçersen yalnızca o hücrelere uygulanır. **Başlıklardan seç** tüm sayfaların başlıklarını listeler.
+1. **Seç:** Excel'de bir sütunu (ya da sütun başlığını) seç, bölmede işlemi belirle (Etiketle, Çıkar, Katsayıyla ölçekle, Aralığa çevir, Tarihi kaydır) ve **Seçili aralığı ekle**'ye bas. Sütunun tamamını seçersen kural sütuna, birkaç hücre seçersen yalnızca o hücrelere uygulanır. **Başlıklardan seç** tüm sayfaların başlıklarını listeler. Katsayıyla ölçeklenen sayıların katsayısı **Anahtar** bölümünde görünür; elle yazılabilir ya da **Yeni katsayı üret**'le değiştirilebilir (yalnız o oturumda henüz bir dosya maskelenmediyse).
 2. **Maskeli kopya oluştur:** Kitap okunur, maskelenir ve yeni bir kitap olarak açılır.
    - **Biçim:** Renkler, sayı biçimleri ve sütun genişlikleri kalır.
    - **Temizlenenler:** Formüller değere çevrilir; notlar, açılır listeler, koşullu biçim kuralları, tablo tanımları, görseller, tanımlı adlar ve belge özellikleri silinir. Gizli sayfalar alınmaz.

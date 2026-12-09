@@ -31,7 +31,7 @@ Aynı anahtar bütün biçimlerde geçerlidir: Excel'de `[OPERASYON_1]` olan de�
 - **Sütun başına işlem:**
   - **Etiketle:** `Proje Atlas` → `[OPERASYON_1]`. Aynı değer her yerde ve her mesajda aynı etiketi alır.
   - **Çıkar:** Sütun hiç gönderilmez; değerleri başka hücrelerde geçerse orada etiketlenir.
-  - **Katsayıyla ölçekle:** Tüm sayılar aynı gizli katsayıyla çarpılır. Toplam, ortalama ve oranlar doğru kalır; yanıttaki sonuçlar geri çevrilir.
+  - **Katsayıyla ölçekle:** Tüm sayılar aynı gizli katsayıyla çarpılır. Toplam, ortalama ve oranlar doğru kalır; yanıttaki sonuçlar geri çevrilir. Katsayı her oturumda rastgele seçilir; anahtar defterinde elle verilebilir ya da yenisi üretilebilir (yuvarlak katsayı uyarılır, 0,9–1,1 arası kabul edilmez). Bir dosya maskelendikten sonra katsayı değişmez; eski dosyalar ancak o katsayıyla geri açılır.
   - **Aralığa çevir:** `412.000` → `400 bin–500 bin`. Geri çevrilmez.
   - **Tarihi kaydır:** Tüm tarihler aynı gizli sayıda tam hafta kayar. Süreler ve haftanın günü korunur; yanıtta geri kaydırılır.
   - **Grupla:** `Kadıköy` → `İstanbul` gibi kendi eşlemen. Geri çevrilmez.

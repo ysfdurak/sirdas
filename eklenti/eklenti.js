@@ -21,6 +21,12 @@
       s2: 'Kontrol et ve maskeli kopyayı aç', mask: 'Maskeli kopya oluştur', maskAnyway: 'Yine de oluştur',
       s3: 'Yanıtı aç', s3hint: "Yapay zekânın döndürdüğü Excel'i aç ve bu düğmeye bas: etiketler, ölçeklenmiş sayılar ve kaydırılmış tarihler yerinde geri çevrilir. Formüllere dokunulmaz.",
       restoreWb: 'Bu çalışma kitabını geri aç', reply: 'ya da metin yanıtını yapıştır', copy: 'Kopyala', copied: 'Kopyalandı',
+      factor: 'Sayı katsayısı', factorhint: 'Katsayıyla ölçeklenen sayılar bununla çarpılır. Rastgele seçilir; istersen kendin yaz ya da yenisini üret. Bir dosya maskelendikten sonra değiştirilemez.',
+      factorSet: 'Uygula', factorNew: 'Yeni katsayı üret', factorDone: 'Katsayı {f} oldu.',
+      factorRound: 'Katsayı {f} oldu. Dikkat: yuvarlak katsayı maskeli sayılardan kolay tahmin edilir; 2,4731 gibi bir değer daha güvenli.',
+      factor_nan: 'Bir sayı yaz (ör. 2,4731).', factor_range: 'Katsayı 0,05 ile 50 arasında olmalı.',
+      factor_near1: '1’e çok yakın katsayı (0,9–1,1) gerçek değerleri ele verir; başka bir değer seç.',
+      factor_in_use: 'Bu oturumda sayılar zaten bu katsayıyla maskelendi; eski dosyalar ancak bununla geri açılır. Değiştirmek için önce “Yeni oturum”a bas.',
       key: 'Anahtar', keyhint: 'Bölme kapanınca anahtar silinir. Parolayla bu bilgisayarda sakla ya da metin olarak al; sitedeki Sırdaş ile aynı biçimdir.',
       pass: 'Parola (en az 8 karakter)', keyStore: 'Bu bilgisayarda sakla', keyLoadLocal: 'Saklananı yükle', keyCopy: 'Metin olarak kopyala', keyLoadText: 'Metinden yükle', keyReset: 'Yeni oturum', foot: 'PolyForm Shield 1.0.0 · sirdas.ysfdurak.com',
       act_tag: 'Etiketle', act_drop: 'Çıkar (gönderme)', act_scale: 'Katsayıyla ölçekle', act_bucket: 'Aralığa çevir', act_date: 'Tarihi kaydır', action: 'İşlem',
@@ -44,6 +50,12 @@
       s2: 'Check and open the masked copy', mask: 'Create masked copy', maskAnyway: 'Create anyway',
       s3: 'Unmask the answer', s3hint: 'Open the workbook the AI returned and press this button: labels, scaled numbers and shifted dates are converted back in place. Formulas are left alone.',
       restoreWb: 'Unmask this workbook', reply: 'or paste a text answer', copy: 'Copy', copied: 'Copied',
+      factor: 'Number factor', factorhint: 'Numbers you scale are multiplied by this. It is picked at random; you can type your own or generate a new one. It cannot be changed after a file has been masked.',
+      factorSet: 'Apply', factorNew: 'Generate new factor', factorDone: 'The factor is now {f}.',
+      factorRound: 'The factor is now {f}. Note: a round factor is easy to guess from the masked numbers; a value like 2.4731 is safer.',
+      factor_nan: 'Type a number (e.g. 2.4731).', factor_range: 'The factor must be between 0.05 and 50.',
+      factor_near1: 'A factor close to 1 (0.9–1.1) gives the real values away; pick another value.',
+      factor_in_use: 'Numbers in this session were already masked with this factor, and old files can only be unmasked with it. Press “New session” first to change it.',
       key: 'Key', keyhint: 'The key is cleared when the pane closes. Keep it on this computer with a password, or take it as text; it uses the same format as Sırdaş on the web.',
       pass: 'Password (at least 8 characters)', keyStore: 'Keep on this computer', keyLoadLocal: 'Load saved key', keyCopy: 'Copy as text', keyLoadText: 'Load from text', keyReset: 'New session', foot: 'PolyForm Shield 1.0.0 · sirdas.ysfdurak.com',
       act_tag: 'Tag', act_drop: 'Remove (don’t send)', act_scale: 'Scale by factor', act_bucket: 'Convert to range', act_date: 'Shift dates', action: 'Action',
@@ -342,13 +354,21 @@
     const c = $('check'); c.textContent = '';
     c.append(notice(st.rules.length ? 'info' : '', st.rules.length ? t('ck_ready', { n: st.rules.length }) : t('ck_none')));
   }
-  function renderKey() { $('keyCount').textContent = nf(Object.keys(st.key.entries).length); }
+  const fmtFactor = f => f.toLocaleString(LANG === 'tr' ? 'tr-TR' : 'en-GB', { maximumFractionDigits: 4 });
+  function renderKey() { $('keyCount').textContent = nf(Object.keys(st.key.entries).length); $('factorIn').value = fmtFactor(st.key.factor); }
+  /** Katsayıyı elle ver (val) ya da yenisini üret (val yok). Kural çekirdekte: S.setFactor. */
+  function factorAction(val) {
+    const s = $('factorStatus');
+    try { const r = S.setFactor(st.key, val); renderKey(); s.textContent = t(r.code === 'round' ? 'factorRound' : 'factorDone', { f: fmtFactor(st.key.factor) }); }
+    catch (e) { renderKey(); const k = String((e && e.message) || e); s.textContent = STR.tr[k] ? t(k) : t('fail', { e: k }); }
+  }
   function applyStatic() {
     document.documentElement.lang = LANG;
     $('t_title').innerHTML = t('title');
-    const map = { t_lede: 'lede', t_s1: 's1', t_s1hint: 's1hint', addSel: 'addSel', showHeads: 'showHeads', t_prop: 'prop', t_sheets: 'sheets', t_auto: 'auto', t_tpl: 'tpl', tplApply: 'apply', tplSave: 'save', t_s2: 's2', mask: 'mask', t_s3: 's3', t_s3hint: 's3hint', restoreWb: 'restoreWb', t_reply: 'reply', copyRestored: 'copy', t_keyhint: 'keyhint', keyStore: 'keyStore', keyLoadLocal: 'keyLoadLocal', keyCopy: 'keyCopy', keyLoadText: 'keyLoadText', keyReset: 'keyReset', t_foot: 'foot' };
+    const map = { t_lede: 'lede', t_s1: 's1', t_s1hint: 's1hint', addSel: 'addSel', showHeads: 'showHeads', t_prop: 'prop', t_sheets: 'sheets', t_auto: 'auto', t_tpl: 'tpl', tplApply: 'apply', tplSave: 'save', t_s2: 's2', mask: 'mask', t_s3: 's3', t_s3hint: 's3hint', restoreWb: 'restoreWb', t_reply: 'reply', copyRestored: 'copy', t_keyhint: 'keyhint', t_factorhint: 'factorhint', factorSet: 'factorSet', factorNew: 'factorNew', keyStore: 'keyStore', keyLoadLocal: 'keyLoadLocal', keyCopy: 'keyCopy', keyLoadText: 'keyLoadText', keyReset: 'keyReset', t_foot: 'foot' };
     for (const id in map) $(id).textContent = t(map[id]);
     $('t_key').firstChild.textContent = t('key') + ' (';
+    $('t_factor').firstChild.textContent = t('factor');
     $('tplName').placeholder = t('tplName'); $('pass').placeholder = t('pass');
     const na = $('newAct'); na.textContent = ''; for (const a of ACTS) { const o = document.createElement('option'); o.value = a; o.textContent = t('act_' + a); na.append(o); }
     na.setAttribute('aria-label', t('action'));
@@ -367,6 +387,9 @@
     $('tplApply').onclick = () => applyTpl().catch(e => { $('tplStatus').textContent = t('fail', { e: e.message }); });
     $('tplSave').onclick = saveTpl;
     for (const [id, k] of [['keyStore', 'store'], ['keyLoadLocal', 'loadLocal'], ['keyCopy', 'copy'], ['keyLoadText', 'loadText'], ['keyReset', 'reset']]) $(id).onclick = () => keyAction(k);
+    $('factorSet').onclick = () => factorAction($('factorIn').value);
+    $('factorIn').onkeydown = e => { if (e.key === 'Enter') factorAction($('factorIn').value); };
+    $('factorNew').onclick = () => factorAction();
     for (const id of ['optProp', 'optSheets', 'optAuto']) $(id).onchange = () => { st.armed = false; };
   }
   window.__sirdasEklenti = { st };
