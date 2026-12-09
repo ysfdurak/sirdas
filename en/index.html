@@ -193,6 +193,9 @@ textarea::placeholder { color: var(--muted); font-family: var(--body) }
 .lrow.off .val { color: var(--muted) }
 .empty { padding: 18px 12px; color: var(--muted) }
 .keyfacts { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 8px 12px; border-bottom: 1px solid var(--rule); font-size: 13px; color: var(--muted) }
+.factor { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--rule); font-size: 13px }
+.factor .i { width: 8em }
+.factor .status { flex-basis: 100% }
 details.vaultd { border-top: 1px solid var(--rule) }
 details.vaultd > summary { padding: 11px 12px; cursor: pointer; font-weight: 600; font-size: 14px }
 .vault { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; padding: 0 12px 14px }
@@ -401,6 +404,7 @@ footer { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: 
     <p class="hint" data-t="keyHint">Keeps which label stands for which value, the number factor and the date shift. The same value gets the same label in every message, so the AI does not mix up people or projects.</p>
     <div class="ledger">
       <div class="keyfacts" id="keyFacts"></div>
+      <div class="factor"><label for="factorIn" data-t="factor">Number factor</label><input class="i" id="factorIn" inputmode="decimal" autocomplete="off"><button type="button" class="b" id="factorSet" data-t="factorSet">Apply</button><button type="button" class="b" id="factorNew" data-t="factorNew">Generate new factor</button><span class="status" id="factorStatus" role="status"></span></div>
       <div class="rows" id="rows"></div>
       <details class="vaultd" id="vaultBox">
         <summary data-t="vaultSum">Save or restore the key</summary>

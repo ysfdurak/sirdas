@@ -245,12 +245,42 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
    * - katsayı 0,35–0,85 ya da 1,15–2,60 arası (1'e yakın değerler gerçeği ele vermesin diye yok)
    * - kaydırma tam hafta (haftanın günü korunur), 6–52 hafta ileri ya da geri
    */
-  function newKey() {
+  /** Rastgele katsayı: 0,35–0,85 ya da 1,15–2,60, dört ondalık. */
+  function randomFactor() {
     const f = rnd() < 0.5 ? 0.35 + rnd() * 0.5 : 1.15 + rnd() * 1.45;
+    return Math.round(f * 10000) / 10000;
+  }
+  /**
+   * Kullanıcının verdiği katsayıyı denetler.
+   * ok=false: 'nan' (sayı değil), 'range' (0,05'ten küçük ya da 50'den büyük), 'near1' (0,9–1,1: gerçeği ele verir).
+   * ok=true, code='round': kabul edilir ama uyarılır; 3, 2,5, 0,4 gibi yuvarlak katsayılar maskeli sayılardan kolay tahmin edilir.
+   */
+  function checkFactor(f) {
+    const n = typeof f === 'number' ? f : Number(String(f).trim().replace(',', '.'));
+    if (!Number.isFinite(n)) return { ok: false, code: 'nan' };
+    if (n < 0.05 || n > 50) return { ok: false, code: 'range' };
+    if (n >= 0.9 && n <= 1.1) return { ok: false, code: 'near1' };
+    const r = Math.round(n * 10000) / 10000;
+    return { ok: true, code: Number.isInteger(Math.round(r * 1e6) / 1e5) ? 'round' : 'ok', factor: r };
+  }
+  /**
+   * Oturumun katsayısını değiştirir. Bu anahtarla daha önce sayı ölçeklendiyse değiştirilmez ('factor_in_use'):
+   * eski maskeli dosyalar ancak eski katsayıyla geri açılır. f verilmezse yeni rastgele katsayı seçilir.
+   */
+  function setFactor(key, f) {
+    if (key.scaled.headers.length) throw new Error('factor_in_use');
+    if (f == null) { key.factor = randomFactor(); return { ok: true, code: 'ok', factor: key.factor }; }
+    const c = checkFactor(f);
+    if (!c.ok) throw new Error('factor_' + c.code);
+    key.factor = c.factor;
+    return c;
+  }
+
+  function newKey() {
     const weeks = 6 + Math.floor(rnd() * 47);
     return {
       format: 'sirdas-anahtar-icerik', v: 1, created: new Date().toISOString(),
-      factor: Math.round(f * 10000) / 10000, dayShift: (rnd() < 0.5 ? -1 : 1) * weeks * 7,
+      factor: randomFactor(), dayShift: (rnd() < 0.5 ? -1 : 1) * weeks * 7,
       entries: {}, excluded: [], scaled: { headers: [] }, dated: { headers: [] }, sheetNames: {}
     };
   }
@@ -1138,7 +1168,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     VERSION, CATS, DEFAULT_CATS,
     tl, clean, slug, colName, normHeader, termSource, canSpread, makeMatcher,
     validTCKN, validVKN, validIBAN, luhn, isCodeLike,
-    suggestColumns, newKey, upgradeKey, mergeKeys, commit, allEntries,
+    suggestColumns, newKey, randomFactor, checkFactor, setFactor, upgradeKey, mergeKeys, commit, allEntries,
     maskText, maskBook, toAOA, toTSV, toCSV, cellValue, partsToText,
     restoreText, restoreValue, restoredToText,
     parseNumber, formatNumber, parseDate, formatDate, fmtLocal, addDays, niceStep, bucketLabel,

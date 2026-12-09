@@ -602,6 +602,14 @@
   }
 
   /* ---------------- Anahtar defteri ---------------- */
+  const fmtFactor = f => f.toLocaleString(LANG === 'tr' ? 'tr-TR' : 'en-GB', { maximumFractionDigits: 4 });
+  /** Katsayıyı elle ver (val) ya da yenisini üret (val yok). Kural çekirdekte: S.setFactor. Önizleme yeni katsayıyla yeniden hesaplanır. */
+  function factorAction(val) {
+    const s = $('factorStatus');
+    try { const r = S.setFactor(state.key, val); s.textContent = t(r.code === 'round' ? 'factorRound' : 'factorDone', { f: fmtFactor(state.key.factor) }); refresh(); }
+    catch (e) { const k = String((e && e.message) || e); s.textContent = STR.tr[k] ? t(k) : k; }
+    $('factorIn').value = fmtFactor(state.key.factor);
+  }
   function renderLedger() {
     const box = $('rows'); box.textContent = '';
     const k = eff(), r = cur() || {}, counts = r.counts || {};
@@ -612,6 +620,7 @@
     if (k.scaled.headers.length) add(t('keyFactsScale', { n: k.scaled.headers.length }));
     if (k.dated.headers.length) add(t('keyFactsDate', { n: k.dated.headers.length }));
     if (!k.scaled.headers.length && !k.dated.headers.length) add(t('keyFactsNone'));
+    if (document.activeElement !== $('factorIn')) $('factorIn').value = fmtFactor(state.key.factor);
     if (!all.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = t('keyEmpty'); box.append(e); return; }
     const ex = new Set(state.key.excluded);
     for (const e of all.slice(0, 300)) {
@@ -1110,6 +1119,9 @@
     // anahtar
     const b64u = s => btoa(unescape(encodeURIComponent(s))), unb64u = s => decodeURIComponent(escape(atob(s)));
     const today = () => new Date().toISOString().slice(0, 10);
+    $('factorSet').onclick = () => factorAction($('factorIn').value);
+    $('factorIn').onkeydown = e => { if (e.key === 'Enter') factorAction($('factorIn').value); };
+    $('factorNew').onclick = () => factorAction();
     $('keySave').onclick = async () => {
       const st = $('exportStatus'), pass = $('passOut').value;
       if (pass.length < 8) { st.textContent = t('passShort'); return; }

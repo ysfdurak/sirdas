@@ -126,6 +126,10 @@ details > summary { cursor: pointer; padding: 8px 10px; font-weight: 600 }
         <textarea id="keyText" spellcheck="false" placeholder="SIRDAS1."></textarea>
         <div class="row"><button type="button" class="b" id="keyLoadText">Metinden yükle</button><button type="button" class="b" id="keyReset">Yeni oturum</button></div>
         <p class="status" id="keyStatus" role="status"></p>
+        <label for="factorIn" id="t_factor"><b>Sayı katsayısı</b></label>
+        <p class="muted" id="t_factorhint">Katsayıyla ölçeklenen sayılar bununla çarpılır. Rastgele seçilir; istersen kendin yaz ya da yenisini üret. Bir dosya maskelendikten sonra değiştirilemez.</p>
+        <div class="row"><input class="i" id="factorIn" inputmode="decimal" autocomplete="off" style="width:8em"><button type="button" class="b" id="factorSet">Uygula</button><button type="button" class="b" id="factorNew">Yeni katsayı üret</button></div>
+        <p class="status" id="factorStatus" role="status"></p>
       </div>
     </details>
   </section>
