@@ -24,3 +24,9 @@ test('unzipper Zip Slip düzeltmesini içeren sürümde', () => {
   const [a, b, c] = require('unzipper/package.json').version.split('.').map(Number);
   assert.ok(a > 0 || b > 12 || (b === 12 && c >= 5), 'unzipper >= 0.12.5 olmalı');
 });
+
+test('glob, ignore deseni atlanma açığını kapatan sürümde (archiver-utils üzerinden, 10 Aralık 2026)', () => {
+  const [a, b, c] = require('glob/package.json').version.split('.').map(Number);
+  assert.ok(a > 14 || (a === 14 && (b > 0 || c >= 6)), 'glob >= 14.0.6 olmalı');
+  assert.equal(typeof require('glob').sync, 'function', 'archiver-utils glob.sync kullanır');
+});
