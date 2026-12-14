@@ -1,0 +1,14 @@
+name: "Öneri / Feature idea"
+description: "Sırdaş için yeni bir özellik ya da iyileştirme. / A new feature or improvement for Sırdaş."
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: sorun
+    attributes:
+      label: "Hangi işi kolaylaştıracak? / Which task would it make easier?"
+    validations:
+      required: true
+  - type: textarea
+    id: oneri
+    attributes:
+      label: "Nasıl olmalı? / What should it do?"

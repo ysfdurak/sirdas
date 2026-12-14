@@ -1,0 +1,54 @@
+name: "Nasıl kullanıyorsunuz? / How are you using it?"
+description: "Sırdaş işinize yaradıysa kısaca anlatın; neyin geliştirileceğine buna bakarak karar veriyorum. / Tell me briefly how Sırdaş helps you; it decides what gets improved next."
+title: "Kullanım / Usage: "
+labels: ["kullanim"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Teşekkürler! İki dakika yeter. Şirket adı yazmak zorunda değilsiniz; bu sayfa herkese açıktır, gizli bilgi yazmayın.
+        Thanks! Two minutes is enough. You don't need to name your company; this page is public, so don't share confidential details.
+  - type: textarea
+    id: is
+    attributes:
+      label: "Hangi işte kullanıyorsunuz? / What do you use it for?"
+      placeholder: "Örn. aylık raporu iki sürüm arasında karşılaştırıyorum / e.g. I compare two versions of the monthly report"
+    validations:
+      required: true
+  - type: checkboxes
+    id: nerede
+    attributes:
+      label: "Nasıl çalıştırıyorsunuz? / How do you run it?"
+      options:
+        - label: "Tarayıcıda (canlı site) / In the browser (live site)"
+        - label: "Claude ile (MCP) / With Claude (MCP)"
+        - label: "Telefon (PWA) / Phone (PWA)"
+        - label: "Kurum içi kurulum / In-house install"
+        - label: "Kaynak koddan / From source"
+  - type: dropdown
+    id: siklik
+    attributes:
+      label: "Ne sıklıkla? / How often?"
+      options:
+        - "Bir kez denedim / Tried it once"
+        - "Ayda birkaç kez / A few times a month"
+        - "Her hafta / Weekly"
+        - "Her gün / Daily"
+  - type: dropdown
+    id: kim
+    attributes:
+      label: "Kim kullanıyor? / Who uses it?"
+      options:
+        - "Yalnız ben / Just me"
+        - "Ekibim / My team"
+        - "Kurumumuzda birden çok ekip / Several teams in our organisation"
+        - "Eğitim / ders / Training or teaching"
+  - type: textarea
+    id: eksik
+    attributes:
+      label: "Eksik ya da zor gelen bir şey? / Anything missing or hard?"
+  - type: input
+    id: iletisim
+    attributes:
+      label: "Size dönebilmem için (isteğe bağlı) / How to reach you (optional)"
+      description: "Herkese açık görünür; isterseniz e-posta yerine iletisim@ysfdurak.com'a yazın. / Public; you can email contact@ysfdurak.com instead."

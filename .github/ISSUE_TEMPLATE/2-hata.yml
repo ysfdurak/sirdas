@@ -1,0 +1,31 @@
+name: "Hata bildir / Report a bug"
+description: "Bir şey beklediğiniz gibi çalışmadı. / Something didn't work as expected."
+labels: ["bug"]
+body:
+  - type: textarea
+    id: ne
+    attributes:
+      label: "Ne oldu, ne bekliyordunuz? / What happened, what did you expect?"
+    validations:
+      required: true
+  - type: textarea
+    id: adimlar
+    attributes:
+      label: "Nasıl tekrarlanır? / How to reproduce?"
+      description: "Mümkünse örnek dosya ya da girdi; gerçek veri koymayın. / Sample file or input if possible; no real data."
+  - type: dropdown
+    id: nerede
+    attributes:
+      label: "Nerede? / Where?"
+      options:
+        - "Tarayıcıda (canlı site) / In the browser (live site)"
+        - "Claude ile (MCP) / With Claude (MCP)"
+        - "Telefon (PWA) / Phone (PWA)"
+        - "Kurum içi kurulum / In-house install"
+        - "Kaynak koddan / From source"
+    validations:
+      required: true
+  - type: input
+    id: ortam
+    attributes:
+      label: "Tarayıcı / işletim sistemi / sürüm (Browser / OS / version)"
