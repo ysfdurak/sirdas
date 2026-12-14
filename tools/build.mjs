@@ -52,6 +52,7 @@ function sitePage(lang) {
 <script src="/src/ofis.js?v=${VERSION}"></script>
 <script src="/src/i18n.js?v=${VERSION}"></script>
 <script src="/src/app.js?v=${VERSION}"></script>
+<script src="/src/geri-bildirim.js?v=${VERSION}" defer data-proje="Sırdaş" data-depo="ysfdurak/sirdas"></script>
 <script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(function(){});</script>`);
   const redirect = lang === 'tr'
     ? `<script>(function(){try{var q=new URLSearchParams(location.search),p=q.get('lang'),k='sirdas_dil',git=function(){q.delete('lang');var s=q.toString();location.replace('/en/'+(s?'?'+s:'')+location.hash);};
