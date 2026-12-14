@@ -4,7 +4,8 @@
 wrangler.jsonc
 .assetsignore
 README.md
-LICENSE.md
+LICENSE
+NOTICE
 package.json
 docs
 tools

@@ -88,11 +88,12 @@ Canlı adres **sirdas.ysfdurak.com**. Yayın Cloudflare Workers üzerinden yapı
 
 ## Lisans
 
-Bu proje [PolyForm Shield 1.0.0](LICENSE.md) lisansıyla yayınlanır. Kaynak kodu açıktır, ancak resmi anlamda bir "açık kaynak" lisansı değildir.
+Bu proje [Apache License 2.0](LICENSE) ile yayınlanır: açık kaynaktır.
 
-- **Serbest:** Kişiler, okullar ve şirketler kendi işlerinde ücretsiz kullanabilir, değiştirebilir ve kendi bilgisayarlarına ya da sunucularına kurabilir. İzin almak gerekmez.
-- **Yazılı izin gerekir:** Yazılımı satmak, adını değiştirip ürün gibi sunmak ya da bununla (ücretsiz olsa bile) rakip bir ürün veya hizmet sunmak.
+- **Serbest:** Kişiler, okullar ve şirketler ücretsiz kullanabilir, değiştirebilir, dağıtabilir ve kendi ürünlerinde kullanabilir. İzin almak gerekmez.
+- **Şartlar:** Dağıtılan kopyalarda lisans metni ve [NOTICE](NOTICE) dosyası korunur; değiştirilen dosyalarda değişiklik belirtilir. Lisans "Sırdaş" adını ve logosunu kullanma hakkı vermez.
 - **Garanti yok:** Yazılım olduğu gibi sunulur. Bağlayıcı olan İngilizce lisans metnidir.
+- 1.2.7 ve önceki sürümler PolyForm Shield 1.0.0 ile yayınlanmıştı; o sürümler o lisansla kalır.
 - Üçüncü taraf bileşenler kendi lisanslarına tabidir (`lib/lisanslar/`).
 
 **Kurum içinde kurmak:** Depoyu indir, `npm run build` çalıştır ve klasörü herhangi bir iç web sunucusunda (IIS, nginx, Apache) yayınla. Dış bağlantı olmadığından kapalı ağda da çalışır. Excel eklentisi için [docs/EKLENTI.md](docs/EKLENTI.md), MCP sunucusu için [docs/MCP.md](docs/MCP.md).
@@ -101,11 +102,12 @@ Kurumunuzda kullanıyorsanız haber verirseniz sevinirim: kurulumda yardımcı o
 
 ### License (English)
 
-Released under [PolyForm Shield 1.0.0](LICENSE.md). The source is available, but this is not an OSI "open source" licence.
+Released under the [Apache License 2.0](LICENSE): open source.
 
-- **Free:** individuals, schools and companies may use it in their own work, change it and run it on their own computers or servers. No permission needed.
-- **Needs written permission:** selling it, rebranding it as a product, or providing a product or service that competes with it (even free of charge).
-- **No warranty:** provided as is. The English licence text is binding.
+- **Free:** individuals, schools and companies may use it, change it, redistribute it and build it into their own products. No permission needed.
+- **Conditions:** keep the licence text and the [NOTICE](NOTICE) file in copies you distribute and mark files you change. The licence does not grant use of the "Sırdaş" name or logo.
+- **No warranty:** provided as is.
+- Versions up to and including 1.2.7 were released under PolyForm Shield 1.0.0 and stay under that licence.
 - Third-party components keep their own licences (`lib/lisanslar/`).
 
 **Running it inside your organisation:** download the repository, run `npm run build` and serve the folder from any internal web server (IIS, nginx, Apache). It makes no outside connections, so it also works on closed networks. For the Excel add-in see [docs/EKLENTI.md](docs/EKLENTI.md), for the MCP server [docs/MCP.md](docs/MCP.md).

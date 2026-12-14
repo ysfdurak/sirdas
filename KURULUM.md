@@ -47,8 +47,8 @@ Uygulama kendiliğinden hiçbir bildirim göndermez.
 
 ## 5. Lisans
 
-PolyForm Shield 1.0.0: kişisel, okul ve kurum içi kullanım ücretsizdir ve izin gerektirmez; satış ve rakip ürün yazılı
-izne bağlıdır. Ayrıntı: `LICENSE.md`.
+Apache-2.0 (açık kaynak): herkes ücretsiz kullanabilir, değiştirebilir ve dağıtabilir; dağıtılan kopyada `LICENSE` ve
+`NOTICE` korunur. Ayrıntı: `LICENSE`.
 
 ## Sorun giderme
 
@@ -67,5 +67,5 @@ Sırdaş runs entirely in the browser: no server program, database or Docker. Do
 any web server (IIS: the bundled `web.config` sets security headers and MIME types; nginx: see `nginx-ornek.conf`).
 Serve it over HTTPS (needed for install-to-phone and offline use). Data stays in the user's browser; the organisation
 package has the shared usage analytics, counters and comment scripts removed, and `DIS-BAGLANTILAR.md` lists any
-external addresses the pages still load (empty list = works fully offline). Licence: PolyForm Shield 1.0.0 (free for
-personal, school and internal use). If you use it, a short [e-mail](mailto:iletisim@ysfdurak.com) is appreciated.
+external addresses the pages still load (empty list = works fully offline). Licence: Apache-2.0 (open source; keep LICENSE
+and NOTICE in copies). If you use it, a short [e-mail](mailto:iletisim@ysfdurak.com) is appreciated.
