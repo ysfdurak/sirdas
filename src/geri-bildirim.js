@@ -20,12 +20,18 @@
  *   data-dil     "tr" | "en"; yoksa <html lang> izlenir (uygulama dili sonradan değişirse düğme de değişir).
  *   data-konum   "sol" ise sol altta durur.
  *   data-renk    Düğme rengi (varsayılan #17364a).
+ * Betik derlemede sayfaya gömülüyorsa aynı ayarlar <meta name="geri-bildirim" data-proje="…"> etiketine yazılır.
  */
 (function () {
   'use strict';
   if (window.geriBildirim) return;
   var betik = document.currentScript || document.querySelector('script[src*="geri-bildirim"]');
-  var veri = function (k) { return betik ? betik.getAttribute('data-' + k) : null; };
+  // Ayar script etiketinden okunur; betik derlemede sayfaya gömülüyorsa (tek dosya) <meta name="geri-bildirim" data-…> kullanılır.
+  var meta = document.querySelector('meta[name="geri-bildirim"]');
+  var veri = function (k) {
+    var v = betik ? betik.getAttribute('data-' + k) : null;
+    return v !== null ? v : (meta ? meta.getAttribute('data-' + k) : null);
+  };
   if (veri('kapali') !== null) { window.geriBildirim = { ac: function () {}, kapali: true }; return; }
 
   var VARSAYILAN = { tr: 'iletisim@ysfdurak.com', en: 'contact@ysfdurak.com' };
