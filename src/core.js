@@ -16,7 +16,7 @@
   else root.Sirdas = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const VERSION = '1.2.6';
+  const VERSION = '1.2.7';
 
   /* ---------------- 1. Metin yardımcıları ---------------- */
   const tl = s => String(s).toLocaleLowerCase('tr');
@@ -188,11 +188,13 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     if (on('IP')) scan(/(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])/g, m => add(26, 'IP', m.index, m.index + m[0].length));
     if (on('ADRES')) {
       const unit = '(?:Mah(?:allesi)?\\.?|Cad(?:desi)?\\.?|Sok(?:ak|ağı)?\\.?|Sk\\.|Bulvarı|Blv\\.)';
-      const piece = `(?:${unit}|Apt\\.?|No\\s*[:.]?\\s*\\d+[A-Za-z]?(?:\\/\\d+)?|D(?:aire)?\\s*[:.]?\\s*\\d+|Kat\\s*[:.]?\\s*\\d+|\\p{Lu}\\p{L}*|\\d+(?:\\/\\d+)?)`;
+      // "1203. Sokak" gibi numaralı sokak ve cadde tek parça sayılır (Türkçe ölçüm seti, Aralık 2026).
+      const piece = `(?:\\d+\\.\\s*${unit}|${unit}|Apt\\.?|No\\s*[:.]?\\s*\\d+[A-Za-z]?(?:\\/\\d+)?|D(?:aire)?\\s*[:.]?\\s*\\d+|Kat\\s*[:.]?\\s*\\d+|\\p{Lu}\\p{L}*|\\d+(?:\\/\\d+)?)`;
       scan(new RegExp(`${L}(?:\\p{Lu}[\\p{L}\\d]*\\s+){1,3}${unit}${R}(?:[\\s,/-]+${piece})*`, 'gu'), m => add(30, 'ADRES', m.index, m.index + m[0].trimEnd().length));
     }
     if (on('FIRMA')) scan(new RegExp(`${L}(?:\\p{Lu}[\\p{L}&'’.-]*\\s+(?:ve\\s+)?){1,5}(?:A\\.?Ş\\.?|Ltd\\.?\\s*Şti\\.?|Limited\\s+Şirketi|Anonim\\s+Şirketi|Holding)${R}`, 'gu'), m => add(31, 'FIRMA', m.index, m.index + m[0].length));
-    if (on('PLAKA')) scan(/(?<![\p{L}\p{N}])(0[1-9]|[1-7]\d|8[01])\s?([A-PR-VYZ]{1,3})\s?(\d{2,4})(?![\p{L}\p{N}])/gu, m => { if (!/^(TL|KG|GB|MB|KM|CM|MM|LT|ADET)$/.test(m[2])) add(32, 'PLAKA', m.index, m.index + m[0].length); });
+    if (on('PLAKA')) scan(/(?<![\p{L}\p{N}])(0[1-9]|[1-7]\d|8[01])\s?([A-PR-VYZ]{1,3})\s?(\d{2,4})(?![\p{L}\p{N}])/gu, m => { if (!/^(TL|KG|GB|MB|KM|CM|MM|LT|ADET)$/.test(m[2]) || (m[2] === 'KM' && m[3].length >= 3)) add(32, 'PLAKA', m.index, m.index + m[0].length); });
+    // KM birim de olabilir ("34 KM 12"); iki harfli plakada 3–4 hane geçerli olduğu için "35 KM 828" plaka sayılır.
     if (on('TARIH')) scan(/(?<!\d)(?:\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}\s+(?:Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık)\s+\d{4})(?!\d)/gu, m => add(50, 'TARIH', m.index, m.index + m[0].length));
     if (on('TUTAR')) scan(/(?:[₺$€£]\s?\d[\d.,]*|(?<![\d.,])\d[\d.,]*\s?(?:TL|TRY|USD|EUR|GBP|₺|lira)(?![\p{L}]))/gu, m => add(51, 'TUTAR', m.index, m.index + m[0].length));
 
