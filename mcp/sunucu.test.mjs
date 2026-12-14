@@ -5,8 +5,8 @@ import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, existsSync } from 
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 const require = createRequire(import.meta.url);
 const XLSX = require('../lib/xlsx.full.min.js');
 const S = require('../src/core.js');
