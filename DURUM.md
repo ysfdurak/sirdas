@@ -5,9 +5,9 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 
 | Alan | Değer |
 |---|---|
-| **Sürüm** | 1.2.6 |
-| **Son doğrulama** | 2026-12-08 · CSP satır içi betik için 'unsafe-inline' yerine derlemede hesaplanan SHA-256 özetleri (tools/build.mjs); TR/EN sayfa konsol hatasız açıldı; 'Kaynak kod' ortak adı; ortak ajan (gezgin, telefon, erişilebilirlik, dosya: boş/bozuk/bomba/Latin-5/25 MB) 0 bulgu; 36 test · önceki: 2026-12-01 · GitHub proje denetim kaydı (GH-001…038) gözden geçirmesi, CI yeşil |
-| **Test** | `npm test` (sızıntı korpusu) + Chrome duman testi |
+| **Sürüm** | 1.2.7 |
+| **Son doğrulama** | 2026-12-14 · Türkçe kişisel veri ölçüm seti (114 satır): kolay biçimlerde recall ve kesinlik %100, zor biçimlerde recall %80; KM harfli plaka ve numaralı sokak düzeltildi (docs/PII_OLCUM.md) · önceki: 2026-12-08 · CSP satır içi betik için 'unsafe-inline' yerine derlemede hesaplanan SHA-256 özetleri (tools/build.mjs); TR/EN sayfa konsol hatasız açıldı; 'Kaynak kod' ortak adı; ortak ajan (gezgin, telefon, erişilebilirlik, dosya: boş/bozuk/bomba/Latin-5/25 MB) 0 bulgu; 36 test · önceki: 2026-12-01 · GitHub proje denetim kaydı (GH-001…038) gözden geçirmesi, CI yeşil |
+| **Test** | `npm test` (sızıntı korpusu, Türkçe kişisel veri ölçümü) + Chrome duman testi |
 | **Demo** | https://sirdas.ysfdurak.com/ |
 | **Yayın** | Cloudflare Workers (statik varlık, `cf-derleme.yml`) |
 | **Bilinen sınır** | Bilinen sızıntı yollarına karşı test edilir; her belge türü için garanti değil. |
