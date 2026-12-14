@@ -1,4 +1,25 @@
-# Sırdaş
+# Sırdaş · Data Masking
+
+**Hide the values you choose before an AI sees them, then put the real values back into the answer.** Excel, Word, PowerPoint, JSON, XML, PDF or plain text. Numbers can be scaled by a hidden factor so totals and ratios stay right, dates shifted by whole weeks, columns removed. Runs in your browser; nothing is uploaded.
+
+[![Live demo](https://img.shields.io/badge/live%20demo-try%20it-0f766e)](https://sirdas.ysfdurak.com/en/)
+[![MCP server](https://img.shields.io/badge/MCP-server-6b46c1)](docs/MCP.md)
+[![Excel add-in](https://img.shields.io/badge/Excel-add--in-217346)](docs/EKLENTI.md)
+[![Tests](https://github.com/ysfdurak/sirdas/actions/workflows/test.yml/badge.svg)](https://github.com/ysfdurak/sirdas/actions/workflows/test.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+![Sırdaş: a table masked column by column, checked, then the AI answer restored](docs/media/demo.webp)
+
+| Choose what to hide, column by column | Check before you send |
+|---|---|
+| ![Masking a table](docs/media/table.webp) | ![Check before sending](docs/media/check.webp) |
+
+Tags that stay the same across files and messages · scaling and date shift that reverse in the answer · templates by header name · encrypted key file · Excel add-in · local MCP server · works offline
+
+**→ [English summary](#english)** · Türkçe açıklama aşağıda.
+
+---
+
 
 **Yapay zekâya göndermeden önce Excel, Word, PowerPoint, JSON, XML, PDF ya da metinde seçtiğin değerleri maskeleyen, yanıtı geri açan araç. Operasyon adı, müşteri kodu, maliyet: verinin kişisel olması gerekmez. Tarayıcıda çalışır, veri hiçbir sunucuya gitmez. Türkçe ve İngilizce; ayrıca Excel eklentisi ve yerel MCP sunucusu.**
 
@@ -6,6 +27,8 @@
 - **Web (English):** https://sirdas.ysfdurak.com/en/
 - **Excel eklentisi:** [docs/EKLENTI.md](docs/EKLENTI.md)
 - **MCP (Claude Desktop vb.):** [docs/MCP.md](docs/MCP.md)
+
+<a id="english"></a>
 
 > **English:** Sırdaş masks the columns, rows and cells you choose in an Excel table or text before you send it to an AI, and puts the real values back into the answer. Numbers can be scaled by a hidden factor (totals and ratios stay right), dates shifted by whole weeks, columns removed or grouped. Templates remember your choices by header name; an encrypted key file keeps labels consistent across sessions. Excel keeps its formatting; Word and PowerPoint are masked in place with their layout; JSON and XML are masked by field path; PDF text can be extracted and masked. Runs in the browser; nothing is uploaded. An Excel add-in and a local MCP server use the same core; AI assistants only ever see the masked data.
 
