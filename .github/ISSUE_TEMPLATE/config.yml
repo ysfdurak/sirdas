@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "Canlı demo / Live demo"
+    url: https://sirdas.ysfdurak.com
+    about: "Kurmadan deneyin. / Try it without installing."
+  - name: "E-posta / Email (kurum kullanımı, gizli konular / organisational use, private matters)"
+    url: https://ysfdurak.com/tr/iletisim
+    about: "iletisim@ysfdurak.com"

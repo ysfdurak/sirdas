@@ -100,6 +100,8 @@ Bu proje [Apache License 2.0](LICENSE) ile yayınlanır: açık kaynaktır.
 
 Kurumunuzda kullanıyorsanız haber verirseniz sevinirim: kurulumda yardımcı olabilir, kurumunuza özel ihtiyaçları birlikte değerlendirebiliriz. İletişim: iletisim@ysfdurak.com
 
+Kullanıyorsanız iki dakikalık [kullanım notu](https://github.com/ysfdurak/sirdas/issues/new?template=1-kullanim.yml) bırakmanız neyin geliştirileceğini belirliyor.
+
 ### License (English)
 
 Released under the [Apache License 2.0](LICENSE): open source.
@@ -113,6 +115,8 @@ Released under the [Apache License 2.0](LICENSE): open source.
 **Running it inside your organisation:** download the repository, run `npm run build` and serve the folder from any internal web server (IIS, nginx, Apache). It makes no outside connections, so it also works on closed networks. For the Excel add-in see [docs/EKLENTI.md](docs/EKLENTI.md), for the MCP server [docs/MCP.md](docs/MCP.md).
 
 Using it in your organisation? I'd be glad to hear from you: I can help with setup and look at your organisation's needs together. Contact: contact@ysfdurak.com
+
+Using it? A two-minute [usage note](https://github.com/ysfdurak/sirdas/issues/new?template=1-kullanim.yml) decides what gets improved next.
 
 ## Kurumda kurulum
 
