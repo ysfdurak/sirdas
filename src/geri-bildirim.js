@@ -20,6 +20,7 @@
  *   data-dil     "tr" | "en"; yoksa <html lang> izlenir (uygulama dili sonradan değişirse düğme de değişir).
  *   data-konum   "sol" ise sol altta durur.
  *   data-renk    Düğme rengi (varsayılan #17364a).
+ * Masaüstü sarmalayıcı kurum ayarını dosyadan okuyup window.geriBildirim.ayarla({ adres }) ya da ({ kapali: true }) çağırır.
  * Betik derlemede sayfaya gömülüyorsa aynı ayarlar <meta name="geri-bildirim" data-proje="…"> etiketine yazılır.
  */
 (function () {
@@ -36,6 +37,7 @@
 
   var VARSAYILAN = { tr: 'iletisim@ysfdurak.com', en: 'contact@ysfdurak.com' };
   var KURUM = (veri('adres') || '').trim();
+  var KAPALI = false;
   var PROJE = veri('proje') || document.title || 'Uygulama';
   var DEPO = (veri('depo') || '').trim();
   var SURUM = veri('surum') || '';
@@ -202,7 +204,14 @@
       catch (e) { /* eski tarayıcı: dil açılışta okunur */ }
     }
   }
-  window.geriBildirim = { ac: ac, kapat: kapat, adres: adres, surum: 1 };
+  // Masaüstü sarmalayıcılar (Electron vb.) kurum ayarını dosyadan okuyup buradan verir: { adres: '…' } ya da { kapali: true }
+  function ayarla(o) {
+    o = o || {};
+    if (typeof o.adres === 'string') KURUM = o.adres.trim();
+    KAPALI = !!o.kapali;
+    if (kok) kok.style.display = KAPALI ? 'none' : '';
+  }
+  window.geriBildirim = { ac: function () { if (!KAPALI) ac(); }, kapat: kapat, adres: adres, ayarla: ayarla, surum: 2 };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', baslat);
   else baslat();
 })();
