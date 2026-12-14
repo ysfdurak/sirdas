@@ -8,8 +8,8 @@
  * Ortam: SIRDAS_PAROLA (anahtarı şifreler, önerilir), SIRDAS_ANAHTAR, SIRDAS_DIZIN, SIRDAS_DIL=tr|en
  */
 import './konsol.mjs';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { McpServer } from '@modelcontextprotocol/server';
+import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import * as I from './islemler.mjs';
 
@@ -26,14 +26,14 @@ const ISLEM = z.enum(['tag', 'drop', 'scale', 'bucket', 'date']).describe('tag: 
 server.registerTool('basliklari_goster', {
   title: 'Sütun başlıklarını göster',
   description: 'Excel/CSV dosyasının sayfa sırasını, satır sayısını, sütun başlıklarını ve sütun türünü (metin/sayı/tarih) verir; JSON/XML dosyasında alan yollarını, adetlerini ve türlerini verir. Hücre değeri, örnek değer ve sayfa adı döndürmez. Neyin gizleneceğini önermek için kullan.',
-  inputSchema: { dosya: z.string().describe('Dosyanın tam yolu (izinli klasörlerin içinde)') },
+  inputSchema: z.object({ dosya: z.string().describe('Dosyanın tam yolu (izinli klasörlerin içinde)') }),
   annotations: { readOnlyHint: true }
 }, run(a => I.basliklar(cfg, a.dosya)));
 
 server.registerTool('maskele_dosya', {
   title: 'Dosyayı maskele',
   description: 'Dosyayı maskeler, maskeli kopyayı diske yazar ve sana yalnızca maskeli önizlemeyi döndürür. Excel (.xlsx biçimiyle; formül, not, gizli sayfa temizlenir), CSV, Word ve PowerPoint (biçimiyle; terimler ve kişisel veriler belgenin her yerinde gizlenir), JSON/XML (alan yoluyla), PDF (yalnızca metin, .txt çıktı) ve düz metin. Anahtar kullanıcının bilgisayarında kalır; aynı değer her dosyada aynı etiketi alır.',
-  inputSchema: {
+  inputSchema: z.object({
     dosya: z.string().describe('Maskelenecek dosyanın tam yolu'),
     sablon: z.string().optional().describe('Kayıtlı şablonun adı ya da .json şablon dosyasının yolu (sablonlari_listele)'),
     sutunlar: z.array(z.object({ baslik: z.string(), islem: ISLEM.default('tag'), etiket: z.string().optional() })).optional().describe('Şablona ek sütun kuralları, başlık adıyla'),
@@ -45,38 +45,38 @@ server.registerTool('maskele_dosya', {
     kisisel_veri: z.boolean().optional().describe('Kişisel verileri (ad, T.C. kimlik, IBAN, telefon…) otomatik bul'),
     onizleme_satir: z.number().int().optional().describe('Sayfa başına önizleme satırı (1–500, varsayılan 50)'),
     cikti: z.string().optional().describe('Maskeli dosyanın yolu (varsayılan: kaynağın yanında .maskeli)')
-  }
+  })
 }, run(a => I.maskeleDosya(cfg, a)));
 
 server.registerTool('geri_ac_dosya', {
   title: 'Dosyayı geri aç',
   description: 'Etiketli bir dosyayı (Excel, Word, PowerPoint, JSON, XML, CSV, Markdown ya da metin) biçimini koruyarak gerçek değerlerle yeni bir dosyaya yazar (<ad>.acilmis). Ölçeklenmiş sayılar ve kaydırılmış tarihler, başlığı eşleşen sütunlarda geri çevrilir. İçeriği sana DÖNDÜRMEZ; yalnızca yol ve sayılar döner.',
-  inputSchema: {
+  inputSchema: z.object({
     dosya: z.string(), cikti: z.string().optional(),
     sayilar: z.boolean().optional().describe('Ölçeklenmiş sayıları geri çevir (varsayılan açık)'),
     tarihler: z.boolean().optional().describe('Kaydırılmış tarihleri geri al (varsayılan açık)')
-  }
+  })
 }, run(a => I.geriAcDosya(cfg, a)));
 
 server.registerTool('yaniti_kaydet', {
   title: 'Yanıtı gerçek değerlerle kaydet',
   description: 'Etiketlerle yazdığın yanıtı alır, gerçek değerlerle kullanıcının belirttiği dosyaya yazar. Metinde ölçeklenmiş sayılar 100 ve üstüyse geri çevrilir, yüzdeler ve yıllar dokunulmaz. İçeriği sana döndürmez.',
-  inputSchema: {
+  inputSchema: z.object({
     metin: z.string(), cikti: z.string().describe('Yazılacak dosya, ör. .../rapor.md'),
     sayilar: z.boolean().optional(), tarihler: z.boolean().optional(), uzerine_yaz: z.boolean().optional()
-  }
+  })
 }, run(a => I.yanitiKaydet(cfg, a)));
 
 server.registerTool('sablonlari_listele', {
   title: 'Şablonları listele',
   description: 'Kayıtlı maskeleme şablonlarını (ad, sütun başlıkları ve işlemleri) listeler. Şablonlar web sürümünde “Dosyaya al” ile indirilip şablon klasörüne konur.',
-  inputSchema: {}, annotations: { readOnlyHint: true }
+  inputSchema: z.object({}), annotations: { readOnlyHint: true }
 }, run(() => ({ klasor: cfg.tplDir, sablonlar: I.sablonlar(cfg).map(x => ({ ad: x.profile.name, sutunlar: x.profile.columns.map(c => ({ baslik: c.header, islem: c.action })) })) })));
 
 server.registerTool('anahtar_ozeti', {
   title: 'Anahtar özeti',
   description: 'Anahtarda kaç etiket olduğunu türlerine göre verir. Gerçek değer döndürmez.',
-  inputSchema: {}, annotations: { readOnlyHint: true }
+  inputSchema: z.object({}), annotations: { readOnlyHint: true }
 }, run(() => I.anahtarOzeti(cfg)));
 
 await server.connect(new StdioServerTransport());
