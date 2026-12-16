@@ -221,3 +221,27 @@ test('arayüz: uyarı metinleri iki dilde var ve yeşil yazı belirsiz eşleşme
   for (const k of ['ck_near', 'ck_derived', 'ck_nearCol', 'ck_nearLeft', 'ck_extras', 'ck_docChecking', 'ck_docFail', 'near_short', 'near_number', 'near_date', 'near_suffix', 'near_name', 'near_spell', 'near_split', 'sug_near', 'sug_amount', 'rep_charts', 'rep_shapes', 'rep_names', 'rep_chartPoints']) for (const l of ['tr', 'en']) assert.ok(STR[l][k], l + '.' + k);
   for (const line of app.split('\n').filter(x => x.includes("t('ck_ok')"))) assert.match(line, /^\s*if \(/, 'yeşil yazı koşulsuz: ' + line.trim());
 });
+
+test('tarama: 45 değer × 19 yazılış × 3 bağlam; açık kalan her değer gizlenir ya da listelenir, gizlenen aynen geri açılır', () => {
+  const V = ['Mavi Köprü', 'Kuzey Hattı', 'IŞIK GIDA', 'Şişli Işık', 'Er', 'Ay', 'X', 'C++ Ekibi', 'ALFA-7', '(ABC) Ltd', '0532 123 45 67', 'MK-0012', '2026/145', 'Ağaoğlu Tekstil San. ve Tic. A.Ş.', 'O\'Neil & Sons', 'Müşteri 12', '12/A', 'Çağrı', '😀 Emoji', '00123', '%8', '5', '90', '1999', '45250', '412345.67', '1.250.000,50', '2.300', '-765,13', '(2.300,00)', '02.03.2026', '2026-03-16', '1 Nisan 2026', '03/04/2026', '30:00', 'Proje [X]', 'Ürün_5', 'a.b@c.com', 'TR330006100519786457841326', '1,5 milyon', '12.500 TL', '₺3.500', '3 Nolu Depo', 'ÖZ', 'Yıldız'];
+  const F = [x => x, x => x.toUpperCase(), x => x.toLocaleUpperCase('tr'), x => x.toLocaleLowerCase('tr'), x => x.toLowerCase(), x => x.replace(/ /g, '  '), x => x.replace(/ /g, ' '), x => x.replace(/ /g, '-'), x => x.replace(/ /g, '_'), x => x.replace(/ /g, ''), x => x + "'nın", x => x + '’da', x => x.normalize('NFD'), x => `"${x}"`, x => `(${x})`, x => x + '.', x => x + ',', x => '#' + x, x => x.split(' ').join('\n')];
+  const C = [x => x, x => `not: ${x} geldi`, x => `${x} / ${x}`];
+  const oz = x => S.foldText(x).replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]/gu, ''), kacan = [];
+  for (const v of V) for (const [i, f] of F.entries()) for (const [ci, c] of C.entries()) {
+    if (i === 9 && /San\. ve/.test(v)) continue; // bilinen sınır: noktalı kısaltmaların arasındaki boşluk da silinmiş uzun unvan
+    const t = c(f(v)), key = S.newKey(), b = { sheets: [S.makeSheet('s', [['Kol', 'Not'], [v, t]])] };
+    const r = S.maskBook(b, key, { sheets: [{ hdr: true, cols: { 0: tag } }], propagate: true }), out = String(S.toAOA(r.sheets[0])[1][1]);
+    const n = (out.match(/\[[A-Z0-9_]+_\d+\]/g) || []).length;
+    if (n < (ci === 2 ? 2 : 1) && green(r)) kacan.push(`${v} · yazılış ${i}: ${out}`);
+    S.commit(key, r); const geri = S.restoredToText(S.restoreText(out, key).parts);
+    if (oz(geri) !== oz(t)) kacan.push(`geri ${v} · yazılış ${i}: ${geri}`);
+  }
+  assert.deepEqual(kacan, []);
+});
+
+test('telefon ve uzun numara gruplama, parantez ve ülke kodu farkıyla da bulunur; para birimi iki kez yazılmaz', () => {
+  const { r, out } = mask('Tel|Not / 0532 123 45 67|ara 05321234567 ya da +90 (532) 123-45-67 / TR330006100519786457841326|TR33 0006 1005 1978 6457 8413 26', { 0: tag });
+  assert.deepEqual(out[0].slice(1).map(x => x[1]), ['ara [TEL_1] ya da +[TEL_1]', '[TEL_2]']); assert.ok(green(r));
+  const p = mask('Tutar|Not / 12.500 TL|12.500TL ödendi', { 0: tag }); S.commit(p.key, p.r);
+  assert.equal(S.restoredToText(S.restoreText(p.out[0][1][1], p.key).parts), '12.500TL ödendi');
+});

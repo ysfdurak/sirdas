@@ -69,6 +69,7 @@
   const SFX_AYRI = /^(?:l[iu](?:l[ae]r)?|s[iu]z|c[iu]|l[iu]k|[cs][ae]|e?s|[iu]m)(?:n?[dt][ae]n?|n?[iu]n|[yn]?[iuae])?$/;
   const LEGAL = new Set('a s as ltd sti san tic ve limited sirketi anonim sanayi ticaret pazarlama holding inc llc llp gmbh ag corp corporation co company plc bv nv sa srl spa'.split(' '));
   const SOFT = /^(?:\s+|[-_‐-―/.·]|\s[-‐-―/]\s)$/;
+  const LINK = /[\s_\u2010-\u2015-]/g; // "C++ Ekibi" ile "C++-Ekibi" arasındaki fark yalnız bunlardır
   const CUR = 'TL|TRY|USD|EUR|GBP|lira|[₺$€£]';
   const CUR_PRE = new RegExp('(?:[₺$€£]|(?<!\\p{L})(?:TL|TRY|USD|EUR|GBP|lira))\\s?[-−]?$', 'iu'), CUR_POST = new RegExp(`^\\s?(?:${CUR})(?!\\p{L})`, 'iu');
   const NOT_LETTER_NUM = new RegExp(`(?:${CUR}|bin|milyon|milyar|million|billion|thousand|mn|mr)`, 'giu');
@@ -109,7 +110,7 @@
   'january february march april may june july august september october november december'.split(' ').forEach((x, i) => { MON.set(x, i + 1); MON.set(x.slice(0, 3), i + 1); });
   MON.set('sept', 9);
   const MON_SRC = [...MON.keys()].sort((a, b) => b.length - a.length).join('|');
-  const DATE_ANY = new RegExp(`(?<![\\d.,/-])(?:(\\d{4})([./-])(\\d{1,2})\\2(\\d{1,2})|(\\d{1,2})([./-]|\\s[./-]\\s)(\\d{1,2})\\6(\\d{4}|\\d{2})|(\\d{1,2})(?:st|nd|rd|th)?[\\s.-]{1,2}(${MON_SRC})\\.?[,\\s.-]{1,2}(\\d{4}|\\d{2})|(?<![\\p{L}])(${MON_SRC})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4}))(?!\\d|[./-]\\d)`, 'gu');
+  const DATE_ANY = new RegExp(`(?<![\\d.,/-])(?:(\\d{4})([./-])(\\d{1,2})\\2(\\d{1,2})|(\\d{1,2})([./-]|\\s[./-]\\s)(\\d{1,2})\\6(\\d{4}|\\d{2})|(\\d{1,2})(?:st|nd|rd|th)?[\\s._-]{0,2}(${MON_SRC})\\.?[,\\s._-]{0,2}(\\d{4}|\\d{2})|(?<![\\p{L}])(${MON_SRC})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4}))(?!\\d|[./-]\\d)`, 'gu');
   const dayKey = (y, m, d) => `${y}-${m}-${d}`;
   const fullYear = y => (y.length === 2 ? 2000 + +y : +y);
   /** Metindeki tarihler, her yaygın yazılışla: [{ index, text, days:['2026-3-2'] }]. 03/04/2026 iki okumayı da verir. */
@@ -135,7 +136,7 @@
    * find(str) → [{ index, text, item, sure, kind }] (sıralı, çakışmaz) · findRaw(sayı|tarih) → { item, sure, kind } | null
    */
   function makeFinder(items) {
-    const root = { k: new Map(), t: null }, nums = new Map(), days = new Map();
+    const root = { k: new Map(), t: null }, nums = new Map(), days = new Map(), runs = new Map();
     let size = 0;
     const put = (ws, seps, o) => { let n = root; for (const w of ws) { let x = n.k.get(w); if (!x) n.k.set(w, x = { k: new Map(), t: null }); n = x; } n.t = n.t || [];
       // Aynı ilk sözcüğü paylaşan binlerce firma ("Firma 1 … A.Ş.") tek düğümde birikmesin: ad parçası için bir temsilci yeter.
@@ -161,8 +162,9 @@
       const base = { item: it2, pre: f.slice(0, ws[0].a), post: f.slice(ws[ws.length - 1].b), cs: caseText(v.slice(ws[0].a, ws[ws.length - 1].b)), len: v.length, letters };
       const sure = !!it.force || (letters ? [...v].length >= 3 : v.replace(/\D/g, '').length >= (code ? 4 : 5));
       put(key, seps, Object.assign({}, base, { sure, kind: 'short' }));
-      if (!letters) continue;
       const joined = key.join('');
+      if (/^(?:[a-z]{2})?\d{7,}$/.test(joined)) { runs.set(joined, it2); if (/^\d{10,13}$/.test(joined)) runs.set('T' + joined.slice(-10), it2); } // telefon, IBAN, uzun no: "0532 123 45 67" = "05321234567" = "+90 532 …"
+      if (!letters) continue;
       if (key.length > 1) put([joined], [], Object.assign({}, base, { sure: sure && joined.length >= 6, kind: 'short', variant: true }));
       // "Yıldırım İnşaat A.Ş." → "yıldırım inşaat" (aynı firma); tek sözcüğe inerse ("Yıldırım") belirsizdir.
       let n = key.length; while (n > 1 && LEGAL.has(key[n - 1])) n--;
@@ -183,6 +185,16 @@
       }
       return null;
     };
+    /** Rakam grupları birleştirilerek aranır: gruplama, parantez ve ülke kodu farkı değeri gizlemez. */
+    function findRuns(str, f, out) {
+      const gs = [...f.matchAll(/(?<![\p{L}\p{N}])(?:[a-z]{2}(?=\d))?\d+/gu)].map(m => ({ a: m.index, b: m.index + m[0].length, w: m[0] }));
+      for (let i = 0; i < gs.length; i++) for (let j = i, w = ''; j < gs.length && j < i + 10; j++) {
+        if (j > i && !/^[ \t\u00a0.()/-]{1,3}$/.test(f.slice(gs[j - 1].b, gs[j].a))) break;
+        w += gs[j].w; if (w.length > 40) break;
+        const it = runs.get(w) || (/^\d{10,13}$/.test(w) && runs.get('T' + w.slice(-10)));
+        if (it) { out.push({ index: gs[i].a, text: str.slice(gs[i].a, gs[j].b), item: it, sure: true, kind: 'number' }); break; }
+      }
+    }
     const dayHit = ds => { for (const d of ds) if (days.has(d)) return { item: days.get(d), sure: true, kind: 'date' }; return null; };
     function findWords(str, f, out) {
       const ws = wordsOf(f);
@@ -191,12 +203,11 @@
         const consider = (t, j, cut, sfx) => {
           for (const x of t) {
             let soft = false, bad = false;
-            for (let q = 0; q < x.seps.length && !bad; q++) { const st = f.slice(ws[i + q].b, ws[i + q + 1].a).replace(/\s+/g, ' '); if (st === x.seps[q]) continue; if (SOFT.test(st) && SOFT.test(x.seps[q])) soft = true; else bad = true; }
+            for (let q = 0; q < x.seps.length && !bad; q++) { const st = f.slice(ws[i + q].b, ws[i + q + 1].a).replace(/\s+/g, ' '); if (st === x.seps[q]) continue; const h1 = st.replace(LINK, ''), h2 = x.seps[q].replace(LINK, ''); if (h1 ? h1 === h2 : !h2 && SOFT.test(st) && SOFT.test(x.seps[q])) soft = true; else bad = true; }
             if (bad) continue;
             let a = ws[i].a, b = cut == null ? ws[j].b : ws[j].a + cut;
             let sure = x.sure, kind = x.kind;
             const cs = caseText(str.slice(a, b)).replace(SKIPMARK, '');
-            if (x.len === 1 && str.slice(a, b) !== x.item.v) continue;
             if (x.cap && !/\p{Lu}/u.test(str[a])) continue;
             if (!x.variant && cs !== x.cs.replace(SKIPMARK, '') && x.n < 2 && x.len < 5 && !soft) { sure = false; kind = 'spell'; }
             if (soft && x.len < 6) { sure = false; kind = 'spell'; }
@@ -229,6 +240,7 @@
         const f = foldText(str), out = [], skip = [];
         if (str.includes('[')) for (const m of str.matchAll(TOKEN_IN_TEXT)) skip.push([m.index, m.index + m[0].length]);
         if (size) findWords(str, f, out);
+        if (runs.size && /\d/.test(str)) findRuns(str, f, out);
         if (/\d/.test(str) && (days.size || nums.size)) {
           const ds = datesIn(str, f);
           if (days.size) for (const d of ds) { const h = dayHit(d.days); if (h) out.push({ index: d.index, text: d.text, ...h }); }
@@ -375,7 +387,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     if (on('FIRMA')) scan(new RegExp(`${L}(?:\\p{Lu}[\\p{L}&'’.-]*\\s+(?:ve\\s+)?){1,5}(?:A\\.?Ş\\.?|Ltd\\.?\\s*Şti\\.?|Limited\\s+Şirketi|Anonim\\s+Şirketi|Holding)${R}`, 'gu'), m => add(31, 'FIRMA', m.index, m.index + m[0].length));
     if (on('PLAKA')) scan(/(?<![\p{L}\p{N}])(0[1-9]|[1-7]\d|8[01])\s?([A-PR-VYZ]{1,3})\s?(\d{2,4})(?![\p{L}\p{N}])/gu, m => { if (!/^(TL|KG|GB|MB|KM|CM|MM|LT|ADET)$/.test(m[2]) || (m[2] === 'KM' && m[3].length >= 3)) add(32, 'PLAKA', m.index, m.index + m[0].length); });
     // KM birim de olabilir ("34 KM 12"); iki harfli plakada 3–4 hane geçerli olduğu için "35 KM 828" plaka sayılır.
-    if (on('TARIH')) for (const d of datesIn(text)) add(50, 'TARIH', d.index, d.index + d.text.length);
+    if (on('TARIH')) for (const d of datesIn(text)) if (!/\p{L}\D*\d{2}$/u.test(d.text)) add(50, 'TARIH', d.index, d.index + d.text.length);
     if (on('TUTAR')) for (const n of numbersIn(text)) {
       if (!n.cur) continue;
       // Para birimi ve "bin/milyon" tutarın parçasıdır: "45 bin TL", "USD 1,200.00", "₺3.500" bütün olarak gizlenir.
@@ -542,10 +554,14 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
   /** Girdinin Excel'deki ham karşılığı: sayı (n) ya da tarih (d). Geri açarken hücre yine sayı ya da tarih olur. */
   const rawOf = e => (e.n != null ? e.n : e.d ? new Date(e.d[0], e.d[1], e.d[2], e.d[3], e.d[4], e.d[5]) : undefined);
   const rawProps = raw => (typeof raw === 'number' ? { n: raw } : isDate(raw) ? { d: [raw.getFullYear(), raw.getMonth(), raw.getDate(), raw.getHours(), raw.getMinutes(), raw.getSeconds()] } : null);
+  const LETTER_CUR = /[\p{L}₺$€£]/u;
   /** Bulunan parçanın etiketi: aynı yazılış anahtarda varsa o, yoksa ait olduğu değerin etiketi. */
   function entryFor(led, m) {
     const own = led.find('V|' + clean(m.text));
-    return own ? led.get(own.cat, own.value, own.key) : led.get(m.item.label, m.item.v, m.item.key || 'V|' + clean(m.item.v), rawProps(m.item.raw));
+    if (own) return led.get(own.cat, own.value, own.key);
+    // "12.500 TL" gizlendi, metinde yalnız "12.500" var: aynı etiket kullanılırsa geri açınca "12.500 TL TL" olur; yazılışı kendi etiketini alır.
+    if (m.kind === 'number' && LETTER_CUR.test(m.text) !== LETTER_CUR.test(m.item.v)) return led.get(m.item.label, m.text, 'V|' + clean(m.text), rawProps(m.item.raw));
+    return led.get(m.item.label, m.item.v, m.item.key || 'V|' + clean(m.item.v), rawProps(m.item.raw));
   }
   function textCtx(key, led, opts) {
     const excluded = new Set(key.excluded), entries = allEntries(key, led.fresh);
@@ -798,7 +814,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
       if (v.p) return;
       if (typeof v !== 'string') {
         const m = prop ? finder.findRaw(v) : null;
-        if (m && wants(m)) { const e = entryFor(led, { text: os.x.sh.rows[r][c], item: m.item }); if (!excluded.has(e.key)) { row[c] = { p: [{ t: e.token, v: cellText(os.x.sh.rows[r][c]) }] }; stats.spread++; os.changed++; } }
+        if (m && wants(m)) { const e = entryFor(led, { text: cellText(os.x.sh.rows[r][c]), item: m.item, kind: m.kind }); if (!excluded.has(e.key)) { row[c] = { p: [{ t: e.token, v: cellText(os.x.sh.rows[r][c]) }] }; stats.spread++; os.changed++; } }
         return;
       }
       const ms = (prop ? findAll(v) : finder.find(v)).filter(wants);
