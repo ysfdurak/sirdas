@@ -53,15 +53,17 @@
     }
     return zip;
   }
-  /** Excel dosyasında biçimli çıktıya girmeyecek öğeler: { charts, shapes, images, pivots }. Kullanıcı indirmeden önce görür. */
+  // Sonucu kaydedilmemiş formül (başka bir programın yazdığı, Excel'de hiç açılmamış dosya): hücre boş okunur.
+  const NO_RESULT = /<c\b(?![^>]*\bt="str")[^>]*>\s*<f\b[^>]*(?:\/>|>[^<]*<\/f>)\s*(?:<v\s*\/>|<v>\s*<\/v>)?\s*<\/c>/g;
+  /** Excel dosyasında biçimli çıktıya girmeyecek öğeler: { charts, shapes, images, pivots, noResult }. Kullanıcı indirmeden önce görür. */
   async function excelExtras(zip) {
-    const x = { charts: 0, shapes: 0, images: 0, pivots: 0 };
+    const x = { charts: 0, shapes: 0, images: 0, pivots: 0, noResult: 0 };
     if (zip instanceof Uint8Array) zip = await checkInflate(zip);
     if (!zip) return x;
     for (const n of Object.keys(zip.files)) {
       if (/^xl\/pivotTables\/[^/]+\.xml$/.test(n)) x.pivots++;
       if (/^xl\/chartsheets\/[^/]+\.xml$/.test(n)) x.charts++;
-      if (/^xl\/worksheets\/[^/]+\.xml$/.test(n) && /<picture\b/.test((await zip.file(n).async('string')).slice(-20000))) x.images++;
+      if (/^xl\/worksheets\/[^/]+\.xml$/.test(n)) { const w = await zip.file(n).async('string'); if (/<picture\b/.test(w.slice(-20000))) x.images++; x.noResult += (w.match(NO_RESULT) || []).length; }
       if (!/^xl\/drawings\/[^/]+\.xml$/.test(n)) continue;
       const d = await zip.file(n).async('string');
       x.charts += (d.match(/<(?:c|cx):chart\b/g) || []).length; x.images += (d.match(/<xdr:pic\b/g) || []).length; x.shapes += (d.match(/<xdr:(?:sp|cxnSp)\b/g) || []).length;
@@ -158,30 +160,86 @@
     return { bytes: new Uint8Array(out), report: rep };
   }
 
-  /** Yapay zekânın döndürdüğü Excel'i biçimini koruyarak geri açar. Başlık satırı: ilk dolu satır. */
+  /** Geri açmada adı değişecek sayfalar: { maskeliAd: gerçekAd } (aynı adlı sayfa zaten varsa değişmez) */
+  function sheetRenames(names, key) {
+    const used = new Set(names), map = {};
+    for (const n of names) { const real = (key.sheetNames[n] || '').slice(0, 31); if (real && !used.has(real)) { map[n] = real; used.add(real); } }
+    return map;
+  }
+  const fmtHint = z => { const f = String(z || ''); return { pct: /%/.test(f.replace(/"[^"]*"/g, '')), cur: /[₺$€£]|\b(?:TL|TRY|USD|EUR|GBP)\b/.test(f) }; };
+  /** Dosya genelinde sayaç: kaç yer açıldı, hangi etiketler bilinmiyor, hangi sayı ve tarihlerden emin olunamadı (yeriyle). */
+  function tally() {
+    const unknown = new Set(), T = { done: 0, unsure: [], add(r, where) { T.done += +r.changed || 0; (r.unknown || []).forEach(u => unknown.add(u)); for (const u of r.unsure || []) T.unsure.push({ ...u, where }); return r; }, end: x => ({ ...x, done: T.done, unknown: [...unknown], unsure: T.unsure }) };
+    return T;
+  }
+  /**
+   * Yapay zekânın döndürdüğü Excel'i biçimini koruyarak geri açar. Başlık satırı: ilk dolu satır.
+   * Sütun, gönderildiği sayfa ve başlıkla tanınır; yeni sayfa ve hücrelerdeki sayılar değeriyle. Formüllerdeki etiket, sayfa adı ve
+   * maskeli sabitler de döner. Dönüş: { bytes, done, unknown, unsure:[{ from, to, on, where }], lost (dosyada kalamayan grafik, şekil, özet tablo) }
+   */
   async function excelRestore(bytes, key, opts = {}) {
     const ExcelJS = need('ExcelJS');
     const wb = new ExcelJS.Workbook();
-    await checkInflate(bytes);
+    const lost = await excelExtras(await checkInflate(bytes));
     try { await wb.xlsx.load(bytes); } catch { await wb.xlsx.load((await stripNotes(bytes)).bytes); }
-    let done = 0; const unknown = new Set();
-    const FORMULA = ExcelJS.ValueType.Formula;
+    const T = tally(), FORMULA = ExcelJS.ValueType.Formula, ren = sheetRenames(wb.worksheets.map(w => w.name), key);
     const textOf = v => v && typeof v === 'object' && !(v instanceof Date) ? (v.richText ? v.richText.map(x => x.text).join('') : v.text != null ? String(v.text) : null) : v;
+    const fx = (f, where) => { const r = S.restoreFormula(f, key, opts, ren); T.add({ ...r, changed: r.changed ? 1 : 0 }, where); return r.formula; };
+    let formulas = 0;
     for (const ws of wb.worksheets) {
-      let headRow = 0; const heads = {};
+      let headRow = 0; const heads = {}, fs = [], name = ren[ws.name] || ws.name;
       ws.eachRow({ includeEmpty: false }, (row, n) => { if (headRow) return; headRow = n; row.eachCell((c, ci) => { heads[ci] = textOf(c.value); }); });
-      ws.eachRow({ includeEmpty: false }, (row, n) => row.eachCell({ includeEmpty: false }, (cell, ci) => {
-        if (cell.type === FORMULA || (cell.isMerged && cell.master !== cell)) return;
-        let v = textOf(cell.value); if (v == null) return;
-        if (v instanceof Date) v = fromExcelDate(v);
-        const r = S.restoreValue(v, key, Object.assign({ typed: true }, opts), n > headRow ? heads[ci] : null);
-        (r.unknown || []).forEach(u => unknown.add(u));
-        if (r.changed) { cell.value = r.value instanceof Date ? toExcelDate(r.value) : r.value; done += r.changed; }
-      }));
+      const first = Math.min(...Object.keys(heads).map(Number));
+      ws.eachRow({ includeEmpty: false }, (row, n) => {
+        let label = ''; row.eachCell({ includeEmpty: false }, c => { const v = textOf(c.value); if (!label && typeof v === 'string' && !(c.type === FORMULA)) label = v; });
+        row.eachCell({ includeEmpty: false }, (cell, ci) => {
+          if (cell.isMerged && cell.master !== cell) return;
+          const o = Object.assign({ typed: true }, opts, { sheet: ws.name, idx: ci - first, label, ...fmtHint(cell.numFmt) }), head = n > headRow && heads[ci] != null ? String(heads[ci]) : n > headRow ? '' : null;
+          if (cell.type === FORMULA) { fs.push({ cell, f: cell.formula, v: cell.value, res: cell.result, o, head }); return; }
+          let v = textOf(cell.value); if (v == null) return;
+          if (v instanceof Date) v = fromExcelDate(v);
+          const r = T.add(S.restoreValue(v, key, o, head), `${name}!${cell.address}`);
+          if (r.changed) cell.value = r.value instanceof Date ? toExcelDate(r.value) : r.value;
+        });
+      });
+      // Paylaşılan formüller birbirine bağlıdır: önce hepsi okunur, sonra her hücreye kendi formülü yazılır.
+      for (const { cell, f, v, res, o, head } of fs) {
+        formulas++; const out = { formula: fx(f, `${name}!${cell.address}`) };
+        if (v.shareType === 'array') { out.shareType = 'array'; out.ref = v.ref; }
+        if (res != null && (typeof res !== 'object' || res instanceof Date)) { const r = S.restoreValue(res instanceof Date ? fromExcelDate(res) : res, key, o, head); out.result = r.value instanceof Date ? toExcelDate(r.value) : r.value; }
+        cell.value = out;
+      }
+      const list = x => Array.isArray(x) && x.forEach((f, i) => { if (typeof f === 'string') x[i] = fx(f, `${name}`); });
+      const dv = ws.dataValidations && ws.dataValidations.model; for (const k in dv || {}) if (dv[k]) list(dv[k].formulae);
+      for (const c of ws.conditionalFormattings || []) for (const rule of c.rules || []) list(rule.formulae);
     }
-    const names = new Set(wb.worksheets.map(w => w.name));
-    for (const ws of wb.worksheets) { const real = key.sheetNames[ws.name]; if (real && !names.has(real)) { names.delete(ws.name); ws.name = real.slice(0, 31); names.add(ws.name); } }
-    return { bytes: new Uint8Array(await wb.xlsx.writeBuffer()), done, unknown: [...unknown] };
+    if (formulas) wb.calcProperties = { ...wb.calcProperties, fullCalcOnLoad: true };
+    try { const m = wb.definedNames.model; if (m && m.length) wb.definedNames.model = m.map(d => ({ ...d, ranges: d.ranges.map(x => S.restoreFormula(x, key, { numbers: false }, ren).formula) })); } catch { /* okunamayan tanımlı ad olduğu gibi kalır */ }
+    const left = new Map(wb.worksheets.filter(w => ren[w.name]).map(w => [w, ren[w.name]])); let i = 0;
+    for (const w of left.keys()) w.name = '__g' + i++;
+    for (const [w, n] of left) w.name = n;
+    return T.end({ bytes: new Uint8Array(await wb.xlsx.writeBuffer()), lost: { charts: lost.charts, shapes: lost.shapes, pivots: lost.pivots } });
+  }
+  /** .xls ve .ods: SheetJS kitabını yerinde geri açar (web ve MCP ortak). Dönüş: { done, unknown, unsure } */
+  function sheetjsRestore(XLSX, wb, key, opts = {}) {
+    const T = tally(), ren = sheetRenames(wb.SheetNames, key);
+    for (const n of wb.SheetNames) {
+      const ws = wb.Sheets[n]; if (!ws || !ws['!ref']) continue;
+      const rg = XLSX.utils.decode_range(ws['!ref']), at = (r, c) => ws[XLSX.utils.encode_cell({ r, c })], labels = {};
+      for (const addr of Object.keys(ws)) {
+        if (addr[0] === '!') continue;
+        const cell = ws[addr], pos = XLSX.utils.decode_cell(addr), where = `${ren[n] || n}!${addr}`;
+        if (cell.f) { const r = S.restoreFormula(cell.f, key, opts, ren); T.add({ ...r, changed: r.changed ? 1 : 0 }, where); cell.f = r.formula; }
+        const val = ['d', 'n'].includes(cell.t) ? cell.v : cell.t === 's' ? String(cell.v) : null; if (val == null) continue;
+        if (labels[pos.r] === undefined) { labels[pos.r] = ''; for (let c = rg.s.c; c <= rg.e.c; c++) { const x = at(pos.r, c); if (x && x.t === 's') { labels[pos.r] = String(x.v); break; } } }
+        const h = at(rg.s.r, pos.c), r = S.restoreValue(val, key, Object.assign({ typed: true }, opts, { sheet: n, idx: pos.c - rg.s.c, label: labels[pos.r], ...fmtHint(cell.z) }), pos.r > rg.s.r ? (h ? String(h.v) : '') : null);
+        if (!cell.f) T.add(r, where);
+        if (r.changed) { cell.v = r.value; cell.t = r.value instanceof Date ? 'd' : typeof r.value === 'number' ? 'n' : 's'; delete cell.w; delete cell.h; delete cell.r; }
+      }
+    }
+    const sheets = {}; wb.SheetNames = wb.SheetNames.map(n => { sheets[ren[n] || n] = wb.Sheets[n]; return ren[n] || n; }); wb.Sheets = sheets;
+    for (const d of (wb.Workbook && wb.Workbook.Names) || []) if (d.Ref) d.Ref = S.restoreFormula(d.Ref, key, { numbers: false }, ren).formula;
+    return T.end({});
   }
 
   /* ================= Word ve PowerPoint ================= */
@@ -515,29 +573,29 @@
     near.list = near.list.filter(x => !ign.has(S.clean(x.value)) || (near.total--, false));
     const f = fullText(groups, groups.map((g, gi) => outs[gi].join('')), slideOf, opts.lang);
     const out = opts.dry ? null : await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-    return { bytes: out, kind, result: { added: { ...links.fresh, ...res.added }, counts: { ...links.counts, ...res.counts }, hidden: res.hidden, parts: groups.map((g, gi) => g.part.main ? res.parts[gi] : null).filter(Boolean) }, report: rep, preview: f.body, sections: f.sections, leaks, near };
+    return { bytes: out, kind, result: { keyUpdates: res.keyUpdates, added: { ...links.fresh, ...res.added }, counts: { ...links.counts, ...res.counts }, hidden: res.hidden, parts: groups.map((g, gi) => g.part.main ? res.parts[gi] : null).filter(Boolean) }, report: rep, preview: f.body, sections: f.sections, leaks, near };
   }
   /** Etiketli Word ya da PowerPoint dosyasını gerçek değerlerle yazar. opts: restoreText seçenekleri */
   async function docRestore(bytes, key, opts = {}) {
-    let done = 0; const unknown = new Set(), byToken = new Map(Object.values(key.entries).map(e => [e.token, e]));
+    let links = 0; const T = tally(), byToken = new Map(Object.values(key.entries).map(e => [e.token, e]));
     const { zip, kind, parts } = await loadParts(bytes, async z => {
       for (const n of Object.keys(z.files)) {
         if (z.files[n].dir || !/^(word|ppt)\/.*\.(rels|xml)$/.test(n)) continue;
         const x = await z.file(n).async('string'); if (!x.includes(NEUTRAL)) continue;
-        z.file(n, x.replace(NEUTRAL_RE, (m, t) => { const e = byToken.get(t); if (!e) return m; done++; return S.encodeXml(e.value, true); }));
+        z.file(n, x.replace(NEUTRAL_RE, (m, t) => { const e = byToken.get(t); if (!e) return m; links++; return S.encodeXml(e.value, true); }));
       }
     });
-    const groups = groupsOf(parts);
+    const groups = groupsOf(parts), slideOf = await notesMap(zip); T.done = links;
     const outs = groups.map(g => {
       const txt = joinNodes(g);
-      if (!/[A-Z]_\d|\d/.test(txt)) return g.nodes.map(n => n.value);
-      const r = S.restoreText(txt, key, opts); done += r.done + r.dates + r.nums; r.unknown.forEach(u => unknown.add(u));
-      return S.redistribute(g.nodes.map(n => n.value), r.parts, p => p.t ? p.v : p.date ? p.to : p.num ? (p.on ? p.to : p.from) : '');
+      if (!/\d/.test(txt)) return g.nodes.map(n => n.value);
+      const r = S.restoreText(txt, key, opts), sl = g.part.main && kind === 'pptx' ? (opts.lang === 'en' ? 'slide ' : 'slayt ') + num(g.part.name) : ''; T.add({ ...r, changed: r.done + r.dates + r.nums }, sl || placeName(placeOf(g, slideOf), opts.lang));
+      return S.redistribute(g.nodes.map(n => n.value), r.parts, p => p.t ? p.v : p.on ? p.to : p.from);
     });
     const per = editsFor(groups, outs);
-    for (const p of parts) for (const a of attrsOf(p.xml).filter(isTextAttr)) if (/[A-Z]_\d/.test(a.value)) { const r = S.restoreText(a.value, key, opts); if (r.done) { done += r.done; if (!per.has(p)) per.set(p, []); per.get(p).push({ start: a.start, end: a.end, text: S.encodeXml(S.restoredToText(r.parts), true) }); } }
+    for (const p of parts) for (const a of attrsOf(p.xml).filter(isTextAttr)) if (/\d/.test(a.value)) { const r = S.restoreText(a.value, key, { ...opts, numbers: false, dates: false }); r.unknown.forEach(u => T.add({ unknown: [u] })); if (r.done) { T.done += r.done; if (!per.has(p)) per.set(p, []); per.get(p).push({ start: a.start, end: a.end, text: S.encodeXml(S.restoredToText(r.parts), true) }); } }
     for (const [part, edits] of per) zip.file(part.name, S.xmlApply(part.xml, edits));
-    return { bytes: await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }), kind, done, unknown: [...unknown] };
+    return T.end({ bytes: await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }), kind });
   }
 
   /* ================= PDF (yalnızca metin) ================= */
@@ -578,12 +636,16 @@
         for (let c = 0; c < rows[r].length; c++) {
           const cell = ws[XLSX.utils.encode_cell({ r: rg.s.r + k, c: rg.s.c + c })]; if (!cell) continue;
           if (cell.f) formulas[`${r},${c}`] = cell.f;
+          if (cell.t === 'n' && rows[r][c]) rows[r][c] = localNum(String(rows[r][c]), cell.v, lang);
           if (!(raw[r][c] instanceof Date) || !(cell.v instanceof Date)) continue;
           const time = timeOnly(cell);
           if (time) { times[`${r},${c}`] = time; rows[r][c] = raw[r][c] = time.w; } else rows[r][c] = S.fmtLocal(raw[r][c], lang);
         }
       });
       const sh = S.makeSheet(n, rows, raw, { r: keep.map(k => rg.s.r + k), c0: rg.s.c }, hidden);
+      // Excel'de gizlenmiş satır ve sütunlar da dosyayla gider; kullanıcıya söylenir (okurken cellStyles: true gerekir).
+      const hc = (ws['!cols'] || []).flatMap((x, c) => (x && x.hidden && c >= rg.s.c && c <= rg.e.c && rows.some(r => String(r[c - rg.s.c]).trim()) ? [c - rg.s.c] : [])), hr = keep.flatMap((k, r) => ((ws['!rows'] || [])[rg.s.r + k] || {}).hidden ? [r] : []);
+      if (hc.length) sh.hiddenCols = hc; if (hr.length) sh.hiddenRows = hr;
       if (Object.keys(formulas).length) sh.formulas = formulas;
       if (Object.keys(times).length) sh.times = times;
       sheets.push(sh);
@@ -593,6 +655,8 @@
     if (Object.keys(names).length) book.names = names;
     return book;
   }
+  /** SheetJS sayıyı İngilizce ayırıcıyla yazar ("12,507.50 ₺"); Türkçede "12.507,50 ₺" gösterilir. Çok büyük ve üslü sayı olduğu gibi yazılır. */
+  const localNum = (w, n, lang) => (/\dE[+-]?\d/i.test(w) ? String(n) : w).replace(/\d[\d.,]*/g, x => (lang === 'en' ? x : x.replace(/[.,]/g, ch => (ch === '.' ? ',' : '.'))));
   /**
    * Süre ya da saat hücresi mi ([h]:mm, ss:dd)? SheetJS bunları 1899/1900 tarihi olarak verir; tarih sanılırsa 30:00
    * "01.01.1900" görünür ve tarih kaydırmaya girer. Dönüş: { n: Excel seri sayısı, w: görünen metin } ya da null.
@@ -605,12 +669,25 @@
     const min = Math.round(n * 1440);
     return { n, w: cell.w || `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}` };
   }
+  /** CSV'den ya da yapıştırmadan gelen metin hücre: sayı ve tarih Excel'de sayı ve tarih olarak yazılır, yoksa karşı tarafta toplanamaz. Kodlar metin kalır. */
+  function typedCell(v, lang, order) {
+    if (typeof v !== 'string' || S.isCodeLike(v)) return null;
+    const p = S.parseNumber(v, lang);
+    if (p) {
+      const st = p.style, cur = (st.pre + st.suf).replace(/[()\s%]/g, ''), pct = /%/.test(st.pre + st.suf); if (cur && !/^(?:TL|TRY|USD|EUR|GBP|[₺$€£])$/.test(cur)) return null;
+      const q = cur ? `"${/^\s|\s$/.test(st.suf.trimEnd()) || st.suf.trim() ? ' ' : ''}${cur}"` : '', body = (st.grp ? '#,##0' : '0') + (p.decimals ? '.' + '0'.repeat(p.decimals) : '') + (pct ? '%' : '');
+      return { t: 'n', v: pct ? Number((p.n / 100).toPrecision(15)) : p.n, z: st.suf.trim().replace(/[)%]/g, '') || !cur ? body + q : q + body };
+    }
+    const d = S.parseDate(v, order); if (!d || d.rest || d.fmt.yy) return null;
+    return { t: 'd', v: new Date(d.d.getUTCFullYear(), d.d.getUTCMonth(), d.d.getUTCDate()), z: d.fmt.type === 'iso' ? 'yyyy-mm-dd' : d.fmt.mdy ? 'mm/dd/yyyy' : 'dd\\.mm\\.yyyy' };
+  }
   /** Biçimsiz Excel çıktısı (web ve MCP ortak): sayı, tarih ve süre hücreleri türüyle yazılır. Dönüş: SheetJS kitabı. */
   function plainWorkbook(XLSX, book, res, lang) {
     const wb = XLSX.utils.book_new(), dnf = lang === 'en' ? 'yyyy-mm-dd' : 'dd\\.mm\\.yyyy';
     for (const so of res.sheets) if (so.include) {
       const ws = XLSX.utils.aoa_to_sheet(S.toAOA(so), { cellDates: true, dateNF: dnf }), times = book.sheets[so.index].times || {};
-      for (const k of Object.keys(ws)) if (k[0] !== '!' && ws[k].t === 'd') ws[k].z = dnf + (ws[k].v instanceof Date && (ws[k].v.getTime() % 864e5) && (ws[k].v.getHours() || ws[k].v.getMinutes()) ? ' hh:mm' : '');
+      if (!book.sheets[so.index].raw) for (const k of Object.keys(ws)) if (k[0] !== '!' && ws[k].t === 's' && XLSX.utils.decode_cell(k).r > 0) { const x = typedCell(ws[k].v, lang, ((res.keyUpdates || {}).rec || {}).order); if (x) ws[k] = x; }
+      for (const k of Object.keys(ws)) if (k[0] !== '!' && ws[k].t === 'd' && !(ws[k].z && !book.sheets[so.index].raw && ws[k].z !== dnf)) ws[k].z = dnf + (ws[k].v instanceof Date && (ws[k].v.getTime() % 864e5) && (ws[k].v.getHours() || ws[k].v.getMinutes()) ? ' hh:mm' : '');
       for (const k in times) {
         const [r, c] = k.split(',').map(Number), v = so.rows[r] && so.rows[r][c]; if (v !== times[k].w || so.dropped.includes(c)) continue;
         ws[XLSX.utils.encode_cell({ r, c: c - so.dropped.filter(d => d < c).length })] = { t: 'n', v: times[k].n, z: /:\d{2}:\d{2}/.test(times[k].w) ? '[h]:mm:ss' : '[h]:mm' };
@@ -620,5 +697,5 @@
     return wb;
   }
 
-  return { init, excelExtras, plainWorkbook, checkInflate, bookFromSheetJS, stripNotes, excelMaskPreserve, excelRestore, docInfo, docMask, docRestore, pdfText };
+  return { init, excelExtras, plainWorkbook, checkInflate, bookFromSheetJS, stripNotes, excelMaskPreserve, excelRestore, sheetjsRestore, docInfo, docMask, docRestore, pdfText };
 });

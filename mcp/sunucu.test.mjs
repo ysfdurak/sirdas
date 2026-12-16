@@ -53,6 +53,11 @@ test('MCP: maskele, AI yanıtını kaydet, dosyayı geri aç; gerçek değer AI 
   assert.equal(y.geri_acilan_etiket, 2);
   assert.match(readFileSync(path.join(dir, 'yanit.md'), 'utf8'), /^Proje Atlas en pahalısı: 412000 TL\. Sorumlusu Selin Aksoy\.$/);
 
+  // Emin olunamayan tutar adetle bildirilir, gerçek karşılığı AI tarafına yazılmaz; seçim parametreyle yapılır.
+  const belirsiz = n => `Hedef ${n} TL, bölüm 1.234 kayıt`, y2 = await call('yaniti_kaydet', { metin: belirsiz('777.777'), cikti: path.join(dir, 'y2.md') });
+  assert.deepEqual([y2.emin_olunamayan.adet, y2.emin_olunamayan.cevrilen], [1, 1]); assert.ok(!/Hedef 777\.777/.test(readFileSync(path.join(dir, 'y2.md'), 'utf8')));
+  await call('yaniti_kaydet', { metin: belirsiz('777.777'), cikti: path.join(dir, 'y3.md'), emin_olunamayan: 'birak' }); assert.equal(readFileSync(path.join(dir, 'y3.md'), 'utf8'), belirsiz('777.777'));
+
   const g = await call('geri_ac_dosya', { dosya: m.cikti });
   const back = XLSX.read(readFileSync(g.cikti), { cellDates: true });
   assert.deepEqual(back.SheetNames, ['ACME Müşteri']);

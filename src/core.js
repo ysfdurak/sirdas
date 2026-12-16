@@ -311,6 +311,29 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     return out;
   }
 
+  const CODE_HEAD = /^(?:no|nosu|numara|numarası|kod|kodu|id|code|number|ref|referans|barkod|barcode|sku|sicil|poz)$/;
+  /**
+   * Sütun seçilince önerilen işlem. values: hücrelerin görünen metni, raws: Excel'deki ham değerleri.
+   * Kod sütunu (başlığı No, Kod, ID… ya da değerleri 1001, 1002, 1003 gibi ardışık) etiketlenir: ölçeklenen kod başka bir müşterinin koduna dönüşebilir.
+   * Yüzde sütunu aralığa çevrilir: oranı gizli katsayıyla çarpmak yanlış bir oran gönderir.
+   */
+  function suggestAction(header, values, raws) {
+    let n = 0, num = 0, date = 0, pct = 0, ints = 0, seq = 0, prev = null;
+    values.forEach((v0, i) => {
+      const v = cellText(v0), raw = raws ? raws[i] : undefined; if (!v || isTotal(v)) return; n++;
+      if (raw instanceof Date || parseDate(v)) { date++; return; }
+      if (typeof raw === 'string' && isCodeLike(raw)) return;
+      const p = typeof raw === 'number' ? { n: raw } : parseNumber(v); if (!p) return; num++;
+      if (isPct(v)) pct++;
+      if (/^\d+$/.test(v) && Number.isInteger(p.n)) { ints++; if (prev !== null && p.n === prev + 1) seq++; prev = p.n; } else prev = null;
+    });
+    if (n && date / n >= 0.7) return 'date';
+    if (!n || num / n < 0.7) return 'tag';
+    if (pct / n >= 0.7) return 'bucket';
+    if (ints === num && (normHeader(header || '').split(' ').some(w => CODE_HEAD.test(w)) || (ints >= 4 && seq === ints - 1))) return 'tag';
+    return 'scale';
+  }
+
   function splitCells(line, d) {
     const out = []; let start = 0, q = false;
     for (let i = 0; i <= line.length; i++) {
@@ -442,9 +465,11 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     }
     return cands;
   }
+  /** "0532 123 45 67", "+90 532 123 45 67" ve "532.123.45.67" aynı numaradır. */
+  const telKey = d => { d = d.replace(/^00/, ''); return /^90\d{10}$/.test(d) ? d.slice(2) : /^0\d{10}$/.test(d) ? d.slice(1) : d; };
   function keyOf(cat, value) {
     const dig = ['TCKN', 'VKN', 'KART', 'TEL'].includes(cat);
-    return cat + '|' + (dig ? digits(value) : clean(value).replace(/\s/g, cat === 'IBAN' ? '' : ' '));
+    return cat + '|' + (cat === 'TEL' ? telKey(digits(value)) : dig ? digits(value) : clean(value).replace(/\s/g, cat === 'IBAN' ? '' : ' '));
   }
 
   /* ---------------- 4. Anahtar ve defter ---------------- */
@@ -529,11 +554,17 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
   /** Hesaplamada üretilen yeni girdileri anahtara işler. Kopyalama ve indirmede çağrılır. */
   function commit(key, result) {
     Object.assign(key.entries, result.added || {});
-    const u = result.keyUpdates || {};
+    const u = result.keyUpdates || {}; if (u.rec) mergeRec(key, u.rec);
     for (const h of u.scaled || []) if (!key.scaled.headers.includes(h)) key.scaled.headers.push(h);
     for (const h of u.dated || []) if (!key.dated.headers.includes(h)) key.dated.headers.push(h);
     Object.assign(key.sheetNames, u.sheetNames || {});
     return key;
+  }
+  /** Anahtarın kendisine dokunmadan, hesaplamanın sonucu işlenmiş kopyası: ekrandaki geri açma bununla çalışır. */
+  function keyWith(key, result) {
+    const k = { ...key, entries: { ...key.entries }, scaled: { headers: key.scaled.headers.slice() }, dated: { headers: key.dated.headers.slice() }, sheetNames: { ...key.sheetNames } };
+    if (key.rec) { k.rec = { ...key.rec }; for (const m of REC_MAPS) k.rec[m] = { ...key.rec[m] }; }
+    return commit(k, result || {});
   }
   function allEntries(key, extra) { return Object.values(Object.assign({}, key.entries, extra || {})); }
 
@@ -546,7 +577,8 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     const reserved = new Set([...String(text).matchAll(TOKEN_IN_TEXT)].map(m => m[1]));
     const led = makeLedger(key, reserved);
     const res = analyzeString(text, key, led, opts, true);
-    return { ...res, masked: partsToText(res.parts), added: led.fresh, counts: led.counts };
+    const log = recorder(); log.parts(res.parts);
+    return { ...res, masked: partsToText(res.parts), added: led.fresh, counts: led.counts, keyUpdates: { rec: log.rec } };
   }
   /** Anahtardaki seçilmiş değerler (V|…), kullanıcının açtıkları hariç. */
   const knownItems = (entries, excluded) => entries.filter(e => e.key.startsWith('V|') && !excluded.has(e.key)).map(e => ({ v: e.value, label: e.cat, key: e.key, raw: rawOf(e), known: true }));
@@ -596,7 +628,12 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     const addSug = (v, label, why) => { const k = clean(v); if (seen.has(k)) return; seen.add(k); suggestions.push({ value: v, label, why }); };
     for (const m of near) addSug(m.word || m.text, m.item.label, m.kind === 'amount' ? 'amount' : 'near');
     if (ctx.auto) {
-      for (const m of text.matchAll(/(?<![\d.,])\d{7,}(?![\d.,]*\d)/g)) if (free(m.index, m.index + m[0].length)) addSug(m[0], 'KAYIT_NO', m[0].length === 11 ? 'tc11' : 'longnum');
+      const spot = (re, label, why) => { for (const m of text.matchAll(re)) if (free(m.index, m.index + m[0].length)) addSug(m[0], label, why); };
+      for (const d of datesIn(text)) if (free(d.index, d.index + d.text.length) && /(?:do[gğ]um|d\.?\s?t\.?|birth|born|dob)[^\n]{0,25}$/iu.test(text.slice(Math.max(0, d.index - 40), d.index))) addSug(d.text, 'TARIH', 'birth');
+      spot(/(?<![\d.,])(?:444[ .-]?\d[ .-]?\d{3}|(?:0[ .-]?)?(?:850|800|900)[ .-]\d{3}[ .-]\d{2}[ .-]?\d{2})(?![\d]|[.,]\d)/g, 'TEL', 'phone');
+      spot(/(?<![\p{L}\d:.])(?:[0-9a-f]{1,4}:){2,7}(?::?[0-9a-f]{1,4}){0,7}(?![\p{L}\d:])|(?<![\p{L}\d:.])(?:[0-9a-f]{1,4}:){1,6}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?(?![\p{L}\d:])/giu, 'IP', 'ip6');
+      // Harfe bitişik numara (pasaport U12345678) bütün olarak önerilir; yalnız rakamları sözcük sınırında olmadığı için gizlenemezdi.
+      for (const m of text.matchAll(/(?<![\p{L}\d.,])[\p{L}\d]{0,6}?\d{7,}[\p{L}\d]{0,6}(?![\p{L}\d]|[.,]\d)/gu)) if (free(m.index, m.index + m[0].length)) addSug(m[0], 'KAYIT_NO', /^\d{11}$/.test(m[0]) ? 'tc11' : 'longnum');
       const pairRe = new RegExp(`${L}\\p{Lu}\\p{Ll}{2,}[ \\t]+\\p{Lu}\\p{Ll}{2,}(?:[ \\t]+\\p{Lu}\\p{Ll}{2,})?${R}`, 'gu');
       for (const m of text.matchAll(pairRe)) { const w = m[0].split(/\s+/); if (free(m.index, m.index + m[0].length) && !w.some(x => STOP.has(tl(x)))) addSug(m[0], 'AD', 'name'); }
     }
@@ -617,8 +654,11 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
   function parseNumber(v, hint) {
     if (typeof v === 'number') return isFinite(v) ? { n: v, style: null, decimals: decimalsOf(v) } : null;
     if (typeof v !== 'string') return null;
-    const m = v.trim().match(/^([₺$€£]?\s?)([-−+]?)(\d[\d.,]*)(\s?(?:TL|TRY|USD|EUR|GBP|₺|\$|€|£|%|[\p{L}.]{1,6})?)$/u);
-    if (!m) return null;
+    // Muhasebe yazımı: (2.300,00) = -2.300,00
+    const par = v.trim().match(/^([₺$€£]?\s?)\((\s?\d[^()]*)\)(\s?(?:TL|TRY|USD|EUR|GBP|[₺$€£%])?)$/);
+    if (par) { const p = parseNumber(par[2].trim(), hint); return p && { n: -p.n, decimals: p.decimals, style: { ...p.style, pre: par[1] + '(' + p.style.pre, sign: '', suf: p.style.suf + ')' + par[3] } }; }
+    const m = v.trim().match(/^((?:[₺$€£]|%|(?:TL|TRY|USD|EUR|GBP)(?=\s?[\d-]))?\s?)([-−+]?)(\d[\d.,]*)(\s?(?:TL|TRY|USD|EUR|GBP|₺|\$|€|£|%|[\p{L}.]{1,6})?)$/u);
+    if (!m || (/%/.test(m[1]) && m[4].trim())) return null;
     const [, pre, sign, body, suf] = m;
     let grp = '', dec = '', intPart, frac = '';
     // "412.000" ve "215,767" belirsizdir: tek ayırıcı + 3 hane. Türkçede binlik, İngilizcede (hint 'en') binlik virgüldür.
@@ -629,10 +669,11 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     else if (/^\d{1,3}(\.\d{3})*,\d+$/.test(body)) { grp = body.includes('.') ? '.' : ''; dec = ','; [intPart, frac] = body.replace(/\./g, '').split(','); }
     else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(body)) { grp = ','; dec = '.'; [intPart, frac = ''] = body.replace(/,/g, '').split('.'); }
     else if (/^\d+\.\d+$/.test(body)) { dec = '.'; [intPart, frac] = body.split('.'); }
+    else if (/^\d+,\d+$/.test(body)) { dec = ','; [intPart, frac] = body.split(','); }
     else return null;
     const n = (sign === '-' || sign === '−' ? -1 : 1) * Number(intPart + (frac ? '.' + frac : ''));
     if (!isFinite(n)) return null;
-    return { n, decimals: frac.length, style: { pre, sign: sign === '−' ? '−' : '-', grp, dec: dec || (grp === '.' ? ',' : '.'), suf } };
+    return { n, decimals: frac.length, style: { pre, sign: sign === '−' ? '−' : '-', grp, dec: dec || (grp === '.' || (!grp && hint === 'tr') ? ',' : '.'), suf } };
   }
   function formatNumber(n, decimals, style) {
     if (!style) return Math.round(n * 10 ** decimals) / 10 ** decimals;
@@ -640,6 +681,18 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     let [i, f] = s.split('.');
     if (style.grp) i = i.replace(/\B(?=(\d{3})+(?!\d))/g, style.grp);
     return style.pre + (neg ? style.sign : '') + i + (f ? style.dec + f : '') + style.suf;
+  }
+  /** Sayının yazımındaki çarpan: "1,5 milyon" → 1000000 */
+  const multOf = style => { const m = style && style.suf.match(MULT_RE); return m ? MULT[m[1].toLowerCase()] : 1; };
+  const isPct = v => typeof v === 'string' && /^\s*%\s?[-−]?\d|\d\s?%\s*$/.test(v);
+  /**
+   * Ölçeklenen metin sayının ondalığı: 10.000'in altında iki hane daha yazılır (6000 × 0,7176 = 4305,6; 4306 değil), gereksiz sıfır yazılmaz.
+   * more: sütunda iki ayrı değer aynı sayıya yuvarlanıyorsa büyük sayılara da iki hane eklenir.
+   */
+  function scaleText(p, factor, more) {
+    const y = trimNum(p.n * factor); let d = p.decimals;
+    if (more || Math.abs(y) < 10000) { const want = p.decimals + 2; while (d < want && Math.abs(Math.round(y * 10 ** d) / 10 ** d - y) > 1e-9) d++; }
+    const n = Math.round(y * 10 ** d) / 10 ** d; return { text: formatNumber(n, d, p.style), n };
   }
   function niceStep(x) {
     if (!(x > 0)) return 1;
@@ -653,7 +706,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     if (tr) v = v.replace('.', ',');
     return v + u[1];
   }
-  const bucketLabel = (n, step, lang) => { const lo = Math.floor(n / step) * step; return `${shortNum(lo, lang)}–${shortNum(lo + step, lang)}`; };
+  const bucketLabel = (n, step, lang, pct) => { const lo = Math.floor(n / step) * step, f = x => (pct ? (lang === 'en' ? shortNum(x, lang) + '%' : '%' + shortNum(x, lang)) : shortNum(x, lang)); return `${f(lo)}–${f(lo + step)}`; };
 
   const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
   const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -668,23 +721,282 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     return { d: new Date(Date.UTC(y, mo - 1, d)), fmt: { type: 'name', en } };
   }
   /** Hücrenin tamamı tarihse { d (UTC), fmt } */
-  function parseDate(v) {
+  function parseDate(v, order) {
     if (v instanceof Date) return isNaN(v) ? null : { d: v, fmt: null, local: true };
     if (typeof v !== 'string') return null;
     const t = v.trim();
     const iso = t.match(/^(\d{4})-(\d{2})-(\d{2})(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)$/);
     if (iso) { if (!validYMD(+iso[1], +iso[2], +iso[3])) return null; return { d: new Date(Date.UTC(+iso[1], +iso[2] - 1, +iso[3])), fmt: { type: 'iso' }, rest: iso[4] }; }
+    // 15.03.26, 31.12.2025 14:30, 03/14/2026 (ay önce): saat metni aynen taşınır.
+    const n = t.match(/^(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})([T ]\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AP]M)?)?$/i);
+    if (n && (n[4].length === 4 || n[2] !== '-')) {
+      const y = fullYear(n[4]), one = mdy => { const d = +n[mdy ? 3 : 1], mo = +n[mdy ? 1 : 3]; return validYMD(y, mo, d) ? { d: new Date(Date.UTC(y, mo - 1, d)), fmt: { type: 'dmy', sep: n[2], pad: n[1].length === 2 && n[3].length === 2, ...(mdy ? { mdy } : {}), ...(n[4].length === 2 ? { yy: true } : {}) }, ...(n[5] ? { rest: n[5] } : {}) } : null; };
+      return n[2] === '/' ? one(order === 'mdy') || one(order !== 'mdy') : one(false);
+    }
     const m = t.match(new RegExp('^' + DATE_RE_SRC + '$', 'u'));
     return m ? dateFromMatch(m) : null;
+  }
+  /** 03/04/2026 gibi yazılmış bir sütunun gün-ay sırası: 'mdy', 'dmy', null (ikisi de olabilir) ya da undefined (bölü işaretli tarih yok). */
+  function dateOrder(values) {
+    let any = false, a = 0, b = 0;
+    for (const v of values) { const m = typeof v === 'string' && v.trim().match(/^(\d{1,2})\/(\d{1,2})\/(?:\d{4}|\d{2})(?!\d)/); if (!m) continue; any = true; if (+m[1] > 12) a++; else if (+m[2] > 12) b++; }
+    return !any ? undefined : a && !b ? 'dmy' : b && !a ? 'mdy' : null;
   }
   function formatDate(d, fmt) {
     const p2 = x => String(x).padStart(2, '0');
     const y = d.getUTCFullYear(), mo = d.getUTCMonth() + 1, da = d.getUTCDate();
     if (!fmt || fmt.type === 'iso') return `${y}-${p2(mo)}-${p2(da)}`;
+    if (fmt.type === 'dmy' && (fmt.mdy || fmt.yy)) { const a = fmt.mdy ? mo : da, b = fmt.mdy ? da : mo, f = x => (fmt.pad ? p2(x) : x); return `${f(a)}${fmt.sep}${f(b)}${fmt.sep}${fmt.yy ? p2(y % 100) : y}`; }
     if (fmt.type === 'dmy') return fmt.pad ? `${p2(da)}${fmt.sep}${p2(mo)}${fmt.sep}${y}` : `${da}${fmt.sep}${mo}${fmt.sep}${y}`;
     return `${da} ${(fmt.en ? MONTHS_EN : MONTHS_TR)[mo - 1]} ${y}`;
   }
   function addDays(d, n, local) { const x = new Date(d.getTime()); if (local) x.setDate(x.getDate() + n); else x.setUTCDate(x.getUTCDate() + n); return x; }
+
+  /* ---------------- 5b. Gönderim kaydı ---------------- */
+  /**
+   * Yanıtı geri açarken "bu sayı ölçeklendi mi, yoksa açık mı gitti?" sorusunun cevabı tahmin edilmez: ne gönderildiği anahtara yazılır.
+   * key.rec = {
+   *   nums  { maskeli: "gerçek" }    ölçeklenen her sayı, gerçek yazılışının ondalığıyla ("412000.00", binlik ayırıcılıysa sonunda g)
+   *   amb   { maskeli: 1 }           yuvarlanınca iki ayrı gerçek sayıya karşılık gelenler
+   *   sums  { maskeliToplam: gerçek } sütun ve grup toplamları, ortalamalar (yapay zekânın en sık yazdığı hesaplar)
+   *   open  { sayı: 1 } · days { maskeliGün: gerçekGün } · openDays { gün: 1 }   açık giden sayı ve tarihler
+   *   ranges { "0-200bin": 1 }       üretilen aralık etiketleri
+   *   cols  { "sayfa\u0001başlık": s|d|o|… }   gönderilen dosyada hangi sütun ölçeklendi (s), kaydırıldı (d), açık gitti (o)
+   *   order 'mdy' | 'dmy'            03/04/2026 biçimindeki sütunların gün-ay sırası
+   *   partial                        kayıt tutmayan eski sürümün anahtarıyla başladı
+   * }
+   */
+  const REC_MAPS = ['nums', 'amb', 'sums', 'open', 'days', 'openDays', 'ranges', 'cols'];
+  const REC_MAX = 40000;
+  const newRec = () => Object.assign(Object.fromEntries(REC_MAPS.map(k => [k, {}])), { v: 1 });
+  const numOf = s => Number(String(s).replace('g', '')); // "1497.00g": gerçek değer binlik ayırıcıyla yazılmıştı
+  const trimNum = n => Number(Number(n).toPrecision(15));
+  /** Parantez, boşluk ve çizgi farkını silen aralık yazımı: "0–200 bin" = "0 - 200 bin" */
+  const rangeKey = s => foldText(s).replace(/\s+/g, '').replace(/[‐-―−]/g, '-');
+  function recorder() {
+    const rec = newRec(), count = {};
+    const put = (m, k, v = 1) => { if (rec[m][k] !== undefined) return; count[m] = (count[m] || 0) + 1; if (count[m] > REC_MAX) { rec.more = true; return; } rec[m][k] = v; };
+    return {
+      rec,
+      num(real, masked, decimals, grouped) {
+        const k = canonNum(masked), s = (decimals ? Math.abs(real).toFixed(decimals) : String(trimNum(Math.abs(real)))) + (grouped && Math.abs(real) >= 1000 ? 'g' : '');
+        if (rec.nums[k] !== undefined && numOf(rec.nums[k]) !== numOf(s)) put('amb', k); else put('nums', k, s);
+      },
+      sum(masked, real) { if (masked && isFinite(masked)) put('sums', canonNum(masked), trimNum(Math.abs(real))); },
+      open(n) { put('open', canonNum(n)); },
+      day(masked, real) { put('days', masked, real); },
+      openDay(d) { put('openDays', d); },
+      range(label) { put('ranges', rangeKey(label)); for (const a of amountsIn(label).list) for (const r of a.rs) put('open', canonNum(r.n)); },
+      /** Açık giden metindeki bütün sayılar ve tarihler */
+      text(str) {
+        if (!/\d/.test(str)) return;
+        const A = amountsIn(str); for (const a of A.list) for (const r of a.rs) put('open', canonNum(r.n));
+        for (const d of datesIn(str)) for (const x of d.days) put('openDays', x);
+      },
+      parts(ps) { for (const p of ps) if (typeof p === 'string') this.text(p); },
+      col(sheet, header, idx, st) { for (const h of [header && normHeader(header), '#' + idx]) if (h) { const k = sheet + '\u0001' + h; rec.cols[k] = rec.cols[k] && rec.cols[k] !== st ? '?' : st; } }
+    };
+  }
+  /** Yeni kaydı anahtarınkine işler. Aynı maskeli sayı iki ayrı gerçek değere düşüyorsa belirsiz sayılır. */
+  const ensureRec = key => key.rec || (key.rec = Object.assign(newRec(), key.scaled.headers.length || key.dated.headers.length ? { partial: true } : {}));
+  function mergeRec(key, add) {
+    const r = ensureRec(key);
+    for (const k in add.nums) if (r.nums[k] !== undefined && numOf(r.nums[k]) !== numOf(add.nums[k])) r.amb[k] = 1;
+    for (const k in add.cols) if (r.cols[k] && r.cols[k] !== add.cols[k]) r.cols[k] = '?'; else r.cols[k] = add.cols[k];
+    for (const m of REC_MAPS) if (m !== 'cols') for (const k in add[m]) if (r[m][k] === undefined) r[m][k] = add[m][k];
+    if (add.order) r.order = r.order && r.order !== add.order ? 'mix' : add.order;
+    for (const f of ['more', 'partial']) if (add[f]) r[f] = true;
+  }
+
+  /* Yanıttaki sayılar */
+  const UNITS = 'adet kisi gun ay hafta yil saat dakika dk saniye kg ton gr gram km m2 m² cm mm lt litre satir sayfa parca koli palet siparis fatura kayit musteri proje operasyon personel calisan arac sefer kez kat defa puan madde hucre urun depo sube magaza bolge pcs piece pieces people person day days week weeks month months year years hour hours minute minutes row rows item items unit units order orders customer customers project projects operation operations employee employees time times point points record records region regions'.split(' ');
+  const CODE_PRE = /(?:^|[^\p{L}])(?:satir|no|nolu|nu|numara|numarasi|kod|kodu|madde|sayfa|sira|hat|row|line|page|number|code|id|ref|tel|telefon|faks|phone|fax|#)\s*[:.#]?\s*$/u;
+  const CUES = 'topla ortalam tutar maliyet butce gider gelir ciro bakiye fark ucret fiyat maas masraf harca borc alacak odeme odedi zarar total sum average mean cost budget amount price revenue expense differen balance salary spend spent paid'.split(' ');
+  // Telefon, IBAN, IP: içlerindeki sayı kümeleri tutar değildir.
+  const NOT_AMOUNT = /(?<!\d)(?:(?:\+|00)[1-9]\d{0,2}[ .(-]+(?:[ ()./-]{0,2}\d){6,12}|0[ .-]?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{2}[ .-]?\d{2}|\(?5\d{2}\)?[ .-]\d{3}[ .-]\d{2}[ .-]\d{2})(?!\d)|(?<![\p{L}\d])[A-Z]{2}\d{2}(?:[ ]?\d{4})+(?:[ ]?\d{1,3})?(?!\d)|(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])|(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)/gu;
+  const RANGE = /[-−]?\d[\d.,]*(?:\s?(?:bin|milyon|milyar|k|m|bn))?\s?[-–—]\s?[-−]?\d[\d.,]*(?:\s?(?:bin|milyon|milyar|k|m|bn)(?!\p{L}))?/giu;
+  /** Bir sayı yazımının okumaları, biçimiyle: [{ n, k (ondalık), grp, dec }]. "26,813" hem 26813 hem 26,813 olabilir. */
+  function readNumber(body, lang) {
+    const sp = (body.match(/[   '’]/) || [''])[0], s = sp ? body.replace(/[   '’]/g, '') : body, tr = lang !== 'en';
+    if (/^\d+$/.test(s)) return [{ n: Number(s), k: 0, grp: sp, dec: tr ? ',' : '.' }];
+    const seps = s.match(/[.,]/g), last = seps[seps.length - 1], out = [];
+    if (!sp && /^\d{1,3}([.,])\d{3}(?:\1\d{3})*$/.test(s)) out.push({ n: Number(s.replace(/[.,]/g, '')), k: 0, grp: last, dec: last === '.' ? ',' : '.' });
+    if (seps.filter(x => x === last).length === 1) { const i = s.lastIndexOf(last); out.push({ n: Number(s.slice(0, i).replace(/[.,]/g, '') + '.' + s.slice(i + 1)), k: s.length - i - 1, grp: sp || (seps.length > 1 ? seps[0] : ''), dec: last }); }
+    return out;
+  }
+  /** Metindeki tutar olabilecek sayılar: { list:[{ index, text, neg, rs, mult, cur, pre, post }] }. Yüzde, saat, telefon, kod ve tarih parçası girmez. */
+  function amountsIn(str, skip = [], lang) {
+    const list = [], bad = skip.slice();
+    for (const m of str.matchAll(NOT_AMOUNT)) bad.push([m.index, m.index + m[0].length]);
+    if (!skip.length) for (const d of datesIn(str)) bad.push([d.index, d.index + d.text.length]);
+    const hit = (a, b) => bad.some(([x, y]) => a < y && b > x);
+    const push = (a, body) => {
+      let b = a + body.length; if (/^0\d/.test(body) || hit(a, b)) return;
+      const pre = str.slice(Math.max(0, a - 12), a), post = str.slice(b, b + 24), mu = post.match(MULT_RE), after = mu ? post.slice(mu[0].length) : post;
+      const curP = CUR_PRE.test(pre), curS = CUR_POST.test(after), p1 = pre.slice(-1), q1 = post[0] || '';
+      if (/[\p{L}\p{N}_]/u.test(p1) && !curP) return;
+      if (/[\p{L}_]/u.test(q1) && !mu && !curS) return;
+      if (/%\s?[-−]?$/.test(pre) || /^\s?%/.test(post) || /(?:y[uü]zde)\s$/iu.test(pre) || /^\s?(?:percent|puan|bps)/i.test(post)) return;
+      if (/[\p{L}_][-/._#]$/u.test(pre) || /\p{N}[/_#:]$/u.test(pre) || /^[/_#:]\p{N}|^-\p{L}/u.test(post)) return;
+      const rs = readNumber(body, lang); if (!rs.length) return;
+      const mult = mu ? MULT[mu[1].toLowerCase()] : 1;
+      const neg = /[-−]$/.test(pre) && !/[\p{L}\p{N}]\s?[-−]$/u.test(pre);
+      list.push({ index: a, text: body, neg, mult, cur: curP || curS || !!mu, rs: rs.map(r => ({ ...r, n: trimNum(r.n * mult) })) });
+    };
+    for (const m of str.matchAll(NUM_RE)) push(m.index, m[0]);
+    return { list };
+  }
+
+  /** Geri açmanın kullandığı dizinler; kayıt değişmedikçe bir kez kurulur. */
+  const CTX = new WeakMap();
+  function restoreCtx(key) {
+    const r = key.rec || newRec(), old = CTX.get(r); if (old && old.factor === key.factor && old.shift === key.dayShift && old.nH === key.scaled.headers.length + '|' + key.dated.headers.length) return old;
+    const H = new Set(key.scaled.headers), D = new Set(key.dated.headers), byHead = new Map(), sheets = new Map();
+    for (const k in r.cols) { const [s, h] = k.split('\u0001'); if (h[0] !== '#' && h[0] !== '/') { if (!byHead.has(h)) byHead.set(h, new Set()); byHead.get(h).add(r.cols[k]); if (!sheets.has(s)) sheets.set(s, new Set()); sheets.get(s).add(h); } }
+    const heads = [...H].flatMap(h => foldText(h).split(' ')).filter(w => w.length >= 3 && !/^(?:usd|eur|gbp|try)$/.test(w));
+    const dm = new Map(), my = new Set(), openDm = new Set();
+    for (const d in r.days) { const [y, m, g] = d.split('-'), k = m + '-' + g; if (!dm.has(k)) dm.set(k, []); dm.get(k).push(d); my.add(y + '-' + m); }
+    for (const d in r.openDays) openDm.add(d.slice(d.indexOf('-') + 1));
+    const C = {
+      rec: r, factor: key.factor, shift: key.dayShift, nH: key.scaled.headers.length + '|' + key.dated.headers.length,
+      partial: !!r.partial || (!key.rec && (H.size > 0 || D.size > 0)), hasNum: H.size > 0 || Object.keys(r.nums).length > 0, hasDay: D.size > 0 || Object.keys(r.days).length > 0,
+      order: r.order, dm, my, openDm, units: new Set(UNITS.filter(u => !heads.includes(u))), cue: new RegExp(`(?<!\\p{L})(?:${CUES.concat(heads.map(escLit)).join('|')})`, 'u'),
+      /** Sütunun gönderildiği hali: 's' ölçeklendi, 'd' kaydırıldı, 'o' açık gitti, null bilinmiyor. */
+      col(sheet, header, idx, path) {
+        if (path != null && r.cols['\u0001/' + path]) return r.cols['\u0001/' + path].replace('?', '') || null;
+        const h = header != null ? normHeader(header) : '', st = sheet != null && (r.cols[sheet + '\u0001' + h] || (!h && r.cols[sheet + '\u0001#' + idx]));
+        if (st) return st === '?' ? null : st;
+        if (!h) return null;
+        const all = byHead.get(h); if (all) return all.size === 1 && !all.has('?') ? [...all][0] : null;
+        return H.has(h) ? 's' : D.has(h) ? 'd' : null;
+      },
+      /** Yapıştırılan tablonun hangi sayfadan geldiği: başlıkların hepsi tek bir sayfada varsa o sayfa. */
+      sheetOf(hs) { const k = hs.map(normHeader).filter(Boolean), m = [...sheets].filter(([, set]) => k.length && k.every(h => set.has(h))); return m.length === 1 ? m[0][0] : null; },
+      near: (() => { let S1 = null; const get = () => S1 || (S1 = { m: sorted([r.nums, r.sums]), o: sorted([r.open]) }); return (w, n, tol) => { const a = get()[w]; let lo = 0, hi = a.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (a[mid] < n - tol) lo = mid + 1; else hi = mid; } return lo < a.length && a[lo] <= n + tol ? a[lo] : null; }; })(),
+      pair: (() => { let P = null; return k => {
+        if (!P) { P = new Map(); const e = Object.entries(r.nums); if (e.length <= 300) for (let i = 0; i < e.length; i++) for (let j = i + 1; j < e.length; j++) { const a = +e[i][0], b = +e[j][0], x = numOf(e[i][1]), y = numOf(e[j][1]); P.set(canonNum(trimNum(a + b)), x + y); if (a !== b && !P.has(canonNum(a - b))) P.set(canonNum(a - b), Math.abs(x - y)); } }
+        return P.get(k); }; })()
+    };
+    CTX.set(r, C); return C;
+  }
+  const sorted = os => { const a = []; for (const o of os) for (const k in o) a.push(+k); return a.sort((x, y) => x - y); };
+  const sigDigits = t => t.replace(/[^\d.,]/g, '').replace(/[.,]/g, '').replace(/^0+/, '').length;
+
+  /**
+   * Yanıttaki tek sayının ne olduğuna karar verir. pl: { st (sütunun hali), cue (çevresi tutar diyor), unit (adet, satır…), lang }
+   * Dönüş: { r (seçilen okuma), real (biliniyorsa gerçek değer), on, unsure }. unsure: kullanıcıya gösterilir, seçim ona kalır.
+   */
+  function judgeNumber(a, C, pl) {
+    const R = C.rec, tr = pl.lang !== 'en', st = pl.st, amount = a.cur || (pl.cue && !pl.unit);
+    const key = r => canonNum(r.n), hitN = a.rs.find(r => R.nums[key(r)] !== undefined), hitO = a.rs.find(r => R.open[key(r)]);
+    // "26,813": kayıtta eşleşen okuma, yoksa para birimi varsa binlik, "1,076 milyon" ise ondalık, yoksa dilin alışkanlığı.
+    const two = a.rs.length > 1, dflt = !two ? a.rs[0] : a.mult > 1 ? a.rs[1] : amount || st === 's' ? a.rs[0] : a.rs[0].grp === (tr ? '.' : ',') ? a.rs[0] : a.rs[1];
+    const exact = hitN && { r: hitN, real: numOf(R.nums[key(hitN)]), grouped: /g$/.test(R.nums[key(hitN)]), dec: (R.nums[key(hitN)].replace('g', '').split('.')[1] || '').length, unsure: !!R.amb[key(hitN)] };
+    if (st === 's') return exact ? { ...exact, on: true } : hitO ? { r: hitO, on: false, unsure: false } : { r: dflt, on: true, unsure: false };
+    if (st === 'o') return exact && !hitO ? { ...exact, on: true, unsure: true } : { r: hitO || dflt, on: false, unsure: false };
+    const year = r => a.mult === 1 && /^(?:19|20)\d{2}$/.test(a.text) && !a.cur, small = r => r.n < 100 && Number.isInteger(r.n) && !a.cur;
+    if (exact && hitO) return pl.sentOpen ? { r: hitO, on: false, unsure: false } : { ...exact, on: amount, unsure: true };
+    if (exact) {
+      if ((small(exact.r) && !pl.cue) || (pl.unit && !a.cur)) return { ...exact, on: false, unsure: true };
+      return { ...exact, on: true, unsure: exact.unsure || year(exact.r) || (exact.r.n < 1000 && Number.isInteger(exact.r.n) && !amount) };
+    }
+    if (hitO) return { r: hitO, on: false, unsure: false };
+    const quiet = (pl.unit && !a.cur) || (year(dflt) && !pl.cue);
+    if (quiet) return { r: dflt, on: false, unsure: false };
+    if (year(dflt)) return { r: dflt, on: false, unsure: true };
+    // Gönderilen sayılardan yapılmış hesap ya da yuvarlama mı?
+    for (const r of [dflt, ...a.rs.filter(x => x !== dflt)]) {
+      const s = R.sums[key(r)] !== undefined ? R.sums[key(r)] : C.pair(key(r));
+      if (s !== undefined && (r.n >= 1000 || r.k || amount)) return { r, real: s, on: true, unsure: false };
+      const tol = 0.5 * 10 ** -r.k * a.mult * 1.0001, m = sigDigits(a.text) >= 3 ? C.near('m', r.n, tol) : null, o = sigDigits(a.text) >= 3 ? C.near('o', r.n, tol) : null;
+      if (o != null && m == null && r.n >= 1000) return { r, on: false, unsure: false };
+      if (m != null && r.n >= 1000) return { r, real: R.nums[canonNum(m)] !== undefined ? numOf(R.nums[canonNum(m)]) : R.sums[canonNum(m)], round: true, on: true, unsure: !amount || o != null };
+    }
+    if (small(dflt)) return { r: dflt, on: false, unsure: !!pl.cue };
+    if (dflt.n < 100 && !amount) return { r: dflt, on: false, unsure: false };
+    return { r: dflt, on: amount || C.partial, unsure: true };
+  }
+  /** Kararı gerçek değere çevirir: { n, k }. Kayıttaki değer biliniyorsa birebir, değilse katsayıya bölünüp yuvarlama payındaki en yuvarlak sayı. */
+  function realNumber(j, mult, factor) {
+    if (j.real !== undefined && !j.round && j.dec !== undefined) { const x = trimNum(j.real / mult); return { n: x, k: Math.min(6, Math.max(decimalsOf(x), mult === 1 ? j.dec : 0)) }; }
+    return roundest(j.real !== undefined ? j.real / mult : j.r.n / mult / factor, j.r.k, factor);
+  }
+  /** Sayının çevresi: para ipucu (tutar, toplam, ölçeklenen sütunun adı) ve adet, satır no gibi tutar olmadığını gösteren birim. */
+  function around(str, a, C) {
+    const f = foldText(str.slice(Math.max(0, a.index - 48), a.index)), g = foldText(str.slice(a.index + a.text.length, a.index + a.text.length + 24));
+    const w = (g.match(/^\s?([\p{L}²]+\d?)/u) || [, ''])[1], unit = [...C.units].some(u => w === u || (w.startsWith(u) && SFX.test(w.slice(u.length))));
+    const near = f.split(/[.;!?\n\t|]\s|[\n\t|]/).pop();
+    return { unit: unit || CODE_PRE.test(f), cue: C.cue.test(near) || C.cue.test((g.match(/^[^.;!?\n\t|]{0,20}/) || [''])[0]) };
+  }
+
+  /* Yanıttaki tarihler */
+  const MON_FULL = [...MONTHS_TR, ...MONTHS_EN].map(foldText).join('|'), DASH = '[-–—]', YR = '(\\d{4})', DD = '(\\d{1,2})', NB = '(?<![\\p{L}\\p{N}.,/-])', NA = '(?![\\p{L}\\p{N}])';
+  const DATE_FORMS = [
+    [new RegExp(`${NB}${DD}(\\s?${DASH}\\s?)${DD}\\s+(${MON_SRC})\\.?,?\\s+${YR}${NA}`, 'gu'), m => ({ kind: 'dd', tr: true, a: [+m[5], MON.get(m[4]), +m[1]], b: [+m[5], MON.get(m[4]), +m[3]], sep: 2, mon: 4 })],
+    [new RegExp(`${NB}(${MON_SRC})\\.?\\s+${DD}(\\s?${DASH}\\s?)${DD},?\\s+${YR}${NA}`, 'gu'), m => ({ kind: 'dd', a: [+m[5], MON.get(m[1]), +m[2]], b: [+m[5], MON.get(m[1]), +m[4]], sep: 3, mon: 1 })],
+    [new RegExp(`${NB}${DD}\\s+(${MON_SRC})(\\s?${DASH}\\s?)${DD}\\s+(${MON_SRC})\\.?,?\\s+${YR}${NA}`, 'gu'), m => ({ kind: 'dd', tr: true, a: [+m[6], MON.get(m[2]), +m[1]], b: [+m[6], MON.get(m[5]), +m[4]], sep: 3, mon: 2 })],
+    [new RegExp(`${NB}(${MON_SRC})\\.?\\s+${DD}(\\s?${DASH}\\s?)(${MON_SRC})\\.?\\s+${DD},?\\s+${YR}${NA}`, 'gu'), m => ({ kind: 'dd', a: [+m[6], MON.get(m[1]), +m[2]], b: [+m[6], MON.get(m[4]), +m[5]], sep: 3, mon: 1 })],
+    [new RegExp(DATE_ANY.source, 'gu'), m => (m[1] ? { kind: 'num', g: [1, 3, 4], c: [[+m[1], +m[3], +m[4]]] }
+      : m[5] ? { kind: 'num', g: [8, 7, 5], yy: m[8].length === 2, c: [[fullYear(m[8]), +m[7], +m[5]]].concat(m[6].trim() === '/' ? [[fullYear(m[8]), +m[5], +m[7]]] : []) }
+      : m[9] ? { kind: 'name', g: [11, 10, 9], yy: m[11].length === 2, c: [[fullYear(m[11]), MON.get(m[10]), +m[9]]] } : { kind: 'name', g: [14, 12, 13], c: [[+m[14], MON.get(m[12]), +m[13]]] })],
+    [new RegExp(`${NB}${DD}\\s+(${MON_FULL})(?!\\p{L})`, 'gu'), m => ({ kind: 'dm', g: [0, 2, 1], c: [[0, MON.get(m[2]), +m[1]]] })],
+    [new RegExp(`(?<!\\p{L})(${MON_FULL})\\s+${DD}(?:st|nd|rd|th)?(?![\\d\\p{L}]|[.,]\\d)`, 'gu'), m => ({ kind: 'dm', g: [0, 1, 2], c: [[0, MON.get(m[1]), +m[2]]] })],
+    [new RegExp(`(?<!\\p{L})(${MON_FULL})\\s+${YR}(?!\\d)`, 'gu'), m => ({ kind: 'my', my: m[2] + '-' + MON.get(m[1]) })]
+  ];
+  const ymdDate = ([y, m, d]) => (validYMD(y, m, d) ? new Date(Date.UTC(y, m - 1, d)) : null);
+  const ymdOf = d => [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()];
+  /** Ay adını yanıttaki dilde, uzunlukta ve harf büyüklüğünde yazar: "Haz" → "Mar", "JUNE" → "MARCH" */
+  function monthLike(word, mo, lang) {
+    const f = foldText(word), inTr = MONTHS_TR.some(x => foldText(x) === f || foldText(x).slice(0, 3) === f), inEn = MONTHS_EN.some(x => foldText(x) === f || foldText(x).slice(0, 3) === f) || f === 'sept';
+    const en = inEn && (!inTr || lang === 'en'), full = (en ? MONTHS_EN : MONTHS_TR)[mo - 1], isFull = (en ? MONTHS_EN : MONTHS_TR).some(x => foldText(x) === f), w = isFull ? full : full.slice(0, 3), loc = en ? 'en' : 'tr';
+    return word.length > 1 && word === word.toLocaleUpperCase(loc) ? w.toLocaleUpperCase(loc) : word[0] === word[0].toLocaleLowerCase(loc) ? w.toLocaleLowerCase(loc) : w;
+  }
+  /** Metindeki tarihler ve geri kaydırılmış halleri: [{ index, text, to, on, unsure, stuck }]. stuck: gün bilgisi yok, çevrilemez. */
+  function shiftDates(str, C, pl) {
+    const f = foldText(str), out = [], R = C.rec, free = (a, b) => !out.some(x => a < x.index + x.text.length && b > x.index);
+    const back = ymd => { const k = dayKey(...ymd), d = ymdDate(ymd); if (!d) return null; return R.days[k] ? R.days[k].split('-').map(Number) : ymdOf(addDays(d, -C.shift)); };
+    const known = ymd => { const k = dayKey(...ymd); return R.days[k] ? (R.openDays[k] ? 'both' : 'masked') : R.openDays[k] ? 'open' : null; };
+    const rule = ks => {
+      if (pl.st === 'd') return ks.every(k => k === 'open') ? { on: false } : { on: true };
+      if (pl.st === 'o') return { on: ks.includes('masked'), unsure: ks.includes('masked') };
+      if (ks.every(k => k === 'open' || (pl.sentOpen && k === 'both'))) return { on: false };
+      return { on: true, unsure: !ks.every(k => k === 'masked') };
+    };
+    for (const [re, fn] of DATE_FORMS) for (const m of f.matchAll(re)) {
+      const a = m.index, b = a + m[0].length; if (!free(a, b)) continue;
+      const x = fn(m), text = str.slice(a, b);
+      if (x.kind === 'my') { if (C.my.has(x.my) && pl.st !== 'o') out.push({ index: a, text, to: text, on: false, unsure: true, stuck: true }); continue; }
+      // Grupların metindeki yeri: ay adı ve sayılar yerinde değiştirilir, ayraçlar ve ekler aynen kalır.
+      const at = []; { let o = 0; for (let i = 1; i < m.length; i++) { if (m[i] === undefined) { at.push(null); continue; } const p = m[0].indexOf(m[i], o); at.push([p, p + m[i].length]); o = p + (i === 6 && x.kind === 'num' ? m[i].length : m[i].length); } }
+      const orig = i => text.slice(...at[i - 1]);
+      if (x.kind === 'dd') {
+        const A = back(x.a), B = back(x.b); if (!A || !B) continue;
+        const mon = n => monthLike(orig(x.mon), n, pl.lang), sep = orig(x.sep), wide = / /.test(sep) ? sep : ` ${sep} `, same = A[0] === B[0] && A[1] === B[1];
+        const one = (d, y) => (x.tr ? `${d[2]} ${mon(d[1])}${y ? ' ' + d[0] : ''}` : `${mon(d[1])} ${d[2]}${y ? ', ' + d[0] : ''}`);
+        const to = same ? (x.tr ? `${A[2]}${sep}${one(B, 1)}` : `${mon(A[1])} ${A[2]}${sep}${B[2]}, ${B[0]}`) : one(A, A[0] !== B[0]) + wide + one(B, 1);
+        out.push({ index: a, text, to, ...rule([known(x.a), known(x.b)]) }); continue;
+      }
+      let c = x.c;
+      if (x.kind === 'dm') {
+        const k = x.c[0][1] + '-' + x.c[0][2], hit = C.dm.get(k), ys = new Set([...C.my].map(s => s.split('-')[0]));
+        if (!hit && C.openDm.has(k)) continue;
+        if (!C.hasDay || (!hit && !Object.keys(R.days).length)) continue;
+        if (hit && hit.length === 1) c = [hit[0].split('-').map(Number)];
+        else if (!hit && ys.size === 1) c = [[+[...ys][0], x.c[0][1], x.c[0][2]]];
+        else { out.push({ index: a, text, to: text, on: false, unsure: true, stuck: true }); continue; }
+      }
+      c = c.filter(d => ymdDate(d)); if (!c.length) continue;
+      const two = c.length > 1 && dayKey(...c[0]) !== dayKey(...c[1]), pick = c.find(d => known(d) === 'masked') || c.find(d => known(d)) || (two && (C.order === 'mdy' || (C.order !== 'dmy' && pl.lang === 'en')) ? c[1] : c[0]);
+      const k = known(pick); if (x.yy && !k && pl.st !== 'd') continue; // "1.2.34" sürüm numarası da olabilir
+      const to = back(pick), swap = x.kind === 'num' && pick === x.c[1], g = swap ? [x.g[0], x.g[2], x.g[1]] : x.g, p2 = (n, i) => (orig(i).length === 2 ? String(n).padStart(2, '0') : String(n));
+      const ed = []; if (g[0]) ed.push([g[0], x.yy ? String(to[0]).slice(-2) : String(to[0])]);
+      ed.push([g[1], x.kind === 'num' ? p2(to[1], g[1]) : monthLike(orig(g[1]), to[1], pl.lang)], [g[2], x.kind === 'num' ? p2(to[2], g[2]) : String(to[2])]);
+      let s = text; for (const [i, v] of ed.sort((p, q) => at[q[0] - 1][0] - at[p[0] - 1][0])) s = s.slice(0, at[i - 1][0]) + v + s.slice(at[i - 1][1]);
+      const ru = rule([k]); if (two && !k) ru.unsure = true;
+      out.push({ index: a, text, to: s, ...ru });
+    }
+    return out.sort((p, q) => p.index - q.index);
+  }
 
   /* ---------------- 6. Tablo maskeleme ---------------- */
   /**
@@ -705,7 +1017,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     for (const sh of book.sheets) for (const row of sh.rows) for (const v of row) if (v && v.indexOf('[') >= 0) for (const m of v.matchAll(TOKEN_IN_TEXT)) reserved.add(m[1]);
     const led = makeLedger(key, reserved);
     const stats = { hidden: 0, spread: 0, auto: 0, scaled: 0, bucketed: 0, dated: 0, grouped: 0, dropped: [], sheetsNoMask: [], headersOpen: [], cells: 0, rows: 0 };
-    const keyUpdates = { scaled: [], dated: [], sheetNames: {} };
+    const log = recorder(), keyUpdates = { scaled: [], dated: [], sheetNames: {}, rec: log.rec };
     const outSheets = [];
     const sheetIdx = cfg.only != null ? [cfg.only] : book.sheets.map((_, i) => i);
     const LB = lang === 'en' ? { head: 'HEADER', col: 'COL_', sheet: 'Sheet' } : { head: 'BASLIK', col: 'SUTUN_', sheet: 'Sayfa' };
@@ -719,7 +1031,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
       x.headHidden = c => sc.hdr && cells.has(`0,${c}`);
       sh.rows.forEach((row, r) => row.forEach((v, c) => {
         const isHead = sc.hdr && r === 0, k = `${r},${c}`, sel = cells.has(k) || (!isHead && sc.cols[c]);
-        const t = cellText(v); if (!sel || !t || holes.has(k)) return;
+        const t = cellText(v); if (!sel || !t || holes.has(k) || (!cells.has(k) && isTotal(t))) return;
         const raw = x.rawAt(r, c), own = clean(t), id = typeof raw === 'number' ? own + '\u0001' + raw : own; // aynı görünen iki ham sayı ayrı aranır
         if (pool.has(id) || excluded.has('V|' + own)) return;
         pool.set(id, { v: normValue(t), raw, at: isHead ? null : [x, c], label: LB.head });
@@ -746,10 +1058,13 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     // 1. tur: seçili sütun ve hücreler
     for (const x of sheetsIn) {
       const { si, sh, sc, cells, holes, head } = x;
-      const steps = {};
-      for (const c in sc.cols) if (sc.cols[c].action === 'bucket') {
-        let mx = 0; sh.rows.forEach((row, r) => { if (sc.hdr && r === 0) return; const p = parseNumber(typeof x.rawAt(r, c) === 'number' ? x.rawAt(r, c) : row[c], lang); if (p) mx = Math.max(mx, Math.abs(p.n)); });
-        steps[c] = niceStep(mx / 8);
+      const steps = {}, more = {}, order = {}, pct = {};
+      const numAt = (r, c, t) => { const raw = x.rawAt(r, c), p = parseNumber(typeof raw === 'number' ? raw : t, lang); return p && typeof raw === 'number' && isPct(t) ? { ...p, n: trimNum(p.n * 100), pct: true } : p && isPct(t) ? { ...p, pct: true } : p; };
+      for (const c in sc.cols) {
+        const a = sc.cols[c].action, body = fn => sh.rows.forEach((row, r) => { if (!(sc.hdr && r === 0)) fn(row[c], r); });
+        if (a === 'bucket') { let mx = 0; body((v, r) => { const p = numAt(r, c, v); if (p) { mx = Math.max(mx, Math.abs(p.n)); if (p.pct) pct[c] = true; } }); steps[c] = niceStep(mx / 8); }
+        if (a === 'scale') { const m = new Map(); body((v, r) => { const p = typeof x.rawAt(r, c) === 'number' ? null : parseNumber(cellText(v), lang); if (!p) return; const k = canonNum(scaleText(p, key.factor).n * multOf(p.style)), n = p.n * multOf(p.style); if (m.has(k) && m.get(k) !== n) more[c] = true; m.set(k, n); }); }
+        if (a === 'date') { const o = sc.cols[c].order || dateOrder(sh.rows.slice(sc.hdr ? 1 : 0).map(row => row[c])); if (o !== undefined) { order[c] = o || 'dmy'; log.rec.order = log.rec.order && log.rec.order !== order[c] ? 'mix' : order[c]; } }
       }
       const dropped = Object.keys(sc.cols).filter(c => sc.cols[c].action === 'drop').map(Number);
       const out = [];
@@ -764,18 +1079,22 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
           if (isHead) { if (cells.has(k)) { const o = tagCell(LB.head, t, raw); if (o) { orow[c] = o; changed++; } } return; }
           const rule = sc.cols[c];
           let o = null;
+          if (rule && rule.action === 'tag' && !cells.has(k) && isTotal(t)) return; // "Toplam" satırı müşteri kodu değildir
           if (rule) {
             const label = labelFor(x, c);
             if (rule.action === 'drop') return;
             if (rule.action === 'scale') {
               const p = parseNumber(typeof raw === 'number' ? raw : t, lang);
-              if (p) { const y = p.n * key.factor; o = { p: [{ x: formatNumber(y, p.style ? p.decimals : p.decimals + 2, p.style), v: t, k: 's' }] }; stats.scaled++; }
+              if (p) {
+                const mu = multOf(p.style), y = p.style ? scaleText(p, key.factor, more[c]) : null, n = y ? y.n : formatNumber(p.n * key.factor, p.decimals + 2);
+                o = { p: [{ x: y ? y.text : n, v: t, k: 's' }], n: [n * mu, p.n * mu] }; stats.scaled++; log.num(p.n * mu, n * mu, mu === 1 ? p.decimals : 0, !!(p.style && p.style.grp));
+              }
             } else if (rule.action === 'bucket') {
-              const p = parseNumber(typeof raw === 'number' ? raw : t, lang);
-              if (p) { o = { p: [{ x: bucketLabel(p.n, steps[c], lang), v: t, k: 'b' }] }; stats.bucketed++; }
+              const p = numAt(r, c, t);
+              if (p) { const lab = bucketLabel(p.n, steps[c], lang, pct[c]); o = { p: [{ x: lab, v: t, k: 'b' }] }; stats.bucketed++; log.range(lab); }
             } else if (rule.action === 'date') {
-              const p = parseDate(raw instanceof Date ? raw : t);
-              if (p) { const d2 = addDays(p.d, key.dayShift, p.local); o = { p: [{ x: p.fmt === null ? d2 : formatDate(d2, p.fmt), v: t, k: 'd' }] }; stats.dated++; }
+              const p = parseDate(raw instanceof Date ? raw : t, order[c]);
+              if (p) { const d2 = addDays(p.d, key.dayShift, p.local), dk = d => (p.local ? dayKey(d.getFullYear(), d.getMonth() + 1, d.getDate()) : dayKey(...ymdOf(d))); o = { p: [{ x: p.fmt === null ? d2 : formatDate(d2, p.fmt) + (p.rest || ''), v: t, k: 'd' }] }; stats.dated++; log.day(dk(d2), dk(p.d)); }
             } else if (rule.action === 'group') {
               const g = rule.groups && rule.groups[clean(t)];
               if (g) { o = { p: [{ x: g, v: t, k: 'g' }] }; stats.grouped++; }
@@ -792,6 +1111,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
         if (a === 'date' && h) keyUpdates.dated.push(normHeader(h));
       }
       stats.dropped.push(...dropped.map(c => `${sh.name}: ${cellText(head[c]) || colName(c)}`));
+      scaledSums(log, sc, out, sh);
       outSheets.push({ si, x, name: sh.name, sc, out, dropped, changed });
     }
 
@@ -873,7 +1193,12 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
       if (include && !os.changed && !os.dropped.length) stats.sheetsNoMask.push(os.name);
       if (include) { stats.rows += os.out.length; stats.cells += os.out.reduce((a, r) => a + r.length, 0) - os.dropped.length * os.out.length; }
       const labels = {}, hr = os.sc.hdr && os.out[0];
-      for (const c in os.sc.cols) { labels[c] = labelFor(os.x, c); if (hr && cellText(os.x.head[c]) && !(hr[c] && hr[c].p)) stats.headersOpen.push(cellText(os.x.head[c])); }
+      if (include) { // gönderilen sütunların hali, gönderildikleri başlık ve sayfa adıyla
+        let i = 0; const w = (os.out[0] || []).length;
+        for (let c = 0; c < w; c++) { if (os.dropped.includes(c)) continue; const a = (os.sc.cols[c] || {}).action; log.col(outName, hr ? disp1(hr[c]) : '', i++, a ? { scale: 's', date: 'd', bucket: 'b', tag: 't', group: 'g' }[a] || 'o' : 'o'); }
+        if (!cfg.hideSheetNames) log.text(os.name);
+      }
+      for (const c in os.sc.cols) { labels[c] = labelFor(os.x, c); if (os.sc.cols[c].action !== 'drop' && hr && cellText(os.x.head[c]) && !(hr[c] && hr[c].p)) stats.headersOpen.push(cellText(os.x.head[c])); }
       sheetsOut.push({ index: os.si, name: os.name, outName, include, dropped: os.dropped, labels, rows: cfg.keepRows ? os.out.slice(0, cfg.keepRows) : os.out, total: os.out.length });
     }
     // Son kontrol çıktının kendisine bakar: açık kalan her parça yeniden aranır. Kesin eşleşme sızıntıdır, belirsiz olan "bak" listesine girer.
@@ -884,6 +1209,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     if (!cfg.hideSheetNames) for (const os of outSheets) if (os.sc.include !== false) judge(findAll(os.name), { sheet: os.name, cell: null });
     eachOpen((os, row, r, c, v) => {
       if (os.sc.include === false) return;
+      if (v.p) log.parts(v.p); else if (typeof v === 'number') { log.open(v); log.text(cellText(os.x.sh.rows[r][c])); } else if (v instanceof Date) { if (!isNaN(v)) log.openDay(dayKey(v.getFullYear(), v.getMonth() + 1, v.getDate())); } else log.text(v);
       const where = { sheet: os.name, cell: cellAt(os, r, c) };
       if (v.p) { for (const p of v.p) { const t = typeof p === 'string' ? p : p.k === 'g' ? String(p.x) : null; if (t) judge(findAll(t), where); } }
       else if (typeof v !== 'string') { const m = checkFinder.findRaw(v); if (m) judge([{ ...m, text: cellText(os.x.sh.rows[r][c]) }], where); }
@@ -894,6 +1220,26 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
       const e = led.find(k); if (led.counts[k] && e && slugLeaks(e.cat)) addLeak(e.cat, { label: e.token });
     }
     return { sheets: sheetsOut, added: led.fresh, counts: led.counts, stats, leaks, near, keyUpdates };
+  }
+  /** Toplam satırının etiketi gizli bir değer değildir; etiketlenirse yapay zekâ satırın toplam olduğunu anlayamaz. */
+  const TOTALS = new Set(['toplam', 'genel toplam', 'ara toplam', 'toplamlar', 'total', 'grand total', 'subtotal', 'sub total', 'totals']);
+  const isTotal = t => TOTALS.has(foldText(t).replace(/[:.]+$/, '').trim());
+  const disp1 = v => (v && v.p ? v.p.map(partToText).join('') : cellText(v));
+  /** Yapay zekânın en sık yaptığı hesapların maskeli ve gerçek sonucu: sütun toplamı ve ortalaması, diğer sütunlara göre grup toplamları. */
+  function scaledSums(log, sc, out, sh) {
+    const w = sh.w || (sh.rows[0] || []).length, rows = out.filter(row => row.some(v => v && v.n));
+    for (const c in sc.cols) {
+      if (sc.cols[c].action !== 'scale') continue;
+      const add = list => { if (list.length < 2) return; let m = 0, r = 0; for (const [a, b] of list) { m += a; r += b; } log.sum(m, r); log.sum(Math.round(m / list.length * 100) / 100, Math.round(r / list.length * 100) / 100); };
+      const all = rows.filter(row => row[c] && row[c].n); add(all.map(row => row[c].n));
+      // Dosyadaki "Toplam" satırı toplama iki kez girmesin.
+      const body = all.filter(row => !row.some(v => typeof v === 'string' && isTotal(v))); if (body.length !== all.length) add(body.map(row => row[c].n));
+      if (rows.length <= 5000) for (let g = 0; g < w; g++) {
+        if (g === +c || (sc.cols[g] && sc.cols[g].action === 'drop')) continue;
+        const m = new Map(); for (const row of all) { const k = row[g] == null ? '' : disp1(row[g]); if (!m.has(k)) m.set(k, []); m.get(k).push(row[c].n); if (m.size > 200) break; }
+        if (m.size <= 200 && m.size < all.length) for (const l of m.values()) add(l);
+      }
+    }
   }
   /** Hücrenin Excel'deki adresi (boş satırlar atlanmış olsa da gerçek satır ve sütun). */
   const cellAt = (os, r, c) => { const pos = os.x.sh.pos; return colName((pos ? pos.c0 : 0) + c) + ((pos ? pos.r[r] : r) + 1); };
@@ -966,78 +1312,139 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     const q = v => { const s = String(v); return (s.includes(d) || /["\r\n]/.test(s)) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     return toAOA(sheetOut).map(r => r.map(v => q(v instanceof Date ? fmtLocal(v, lang) : v)).join(d)).join('\n');
   }
-  function toTSV(sheetOut, lang) {
-    const safe = s => String(s).replace(/[\t\r\n]+/g, ' ');
-    return toAOA(sheetOut).map(r => r.map(v => safe(v instanceof Date ? fmtLocal(v, lang) : v)).join('\t')).join('\n');
+  /** src: kaynak sayfanın görünen metinleri (sheet.rows). Verilirse açık sayılar Excel'de göründüğü gibi, ölçeklenenler dilin ondalık ayırıcısıyla yazılır. */
+  function toTSV(sheetOut, lang, src) {
+    const safe = s => String(s).replace(/[\t\r\n]+/g, ' '), drop = new Set(sheetOut.dropped);
+    return sheetOut.rows.map((row, r) => row.map((v, c) => [v, c]).filter(([, c]) => !drop.has(c)).map(([v0, c]) => { const v = cellValue(v0); return safe(v instanceof Date ? fmtLocal(v, lang) : src && typeof v === 'number' ? (v0 && v0.p ? numText(v, lang) : src[r][c]) : v); }).join('\t')).join('\n');
   }
+  const numText = (n, lang) => (lang === 'en' ? String(n) : String(n).replace('.', ','));
 
   /* ---------------- 7. Geri açma ---------------- */
+  const asciiUp = s => foldText(s).toUpperCase();
+  /** Etiketin yapay zekânın bozduğu yazılışları: "[OPERASYON 1]", "[operasyon-1]", "[Müşteri1]" → OPERASYON_1 */
+  const tokenForm = s => asciiUp(s).replace(/[\s\\_‐-―-]+/g, '_').replace(/^_+|_+$/g, '').replace(/([A-Z])(\d+)((?:_(?:ILK|SON))?)$/, '$1_$2$3');
+  function tokenIndex(key) {
+    const map = new Map(), cats = new Set();
+    for (const e of Object.values(key.entries)) { map.set(e.token, e); cats.add(e.cat); }
+    return { map, cats };
+  }
+  const BRACKET = /\\?\[([^[\]\n]{1,160})\]|(?<![\p{L}\p{N}_[])([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON))?)(?![\p{L}\p{N}_])/gu;
+  /** Köşeli parantezin içi: etiketler ve aralarındaki metin. "[OPERASYON_1, OPERASYON_2]" ve "[OPERASYON_1/2]" listedir. Dönüş: [{ e, tok, text } | metin] ya da null */
+  function bracketParts(inner, T) {
+    const bits = inner.split(/(\s*(?:[,;/&+]|\s(?:ve|ile|veya|and|or)\s)\s*)/u), out = []; let cat = null, hit = 0;
+    for (let i = 0; i < bits.length; i++) {
+      const b = bits[i]; if (i % 2) { out.push(b); continue; }
+      let tok = tokenForm(b); if (/^\d+$/.test(tok) && cat) tok = cat + '_' + tok;
+      const ok = /^[A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON))?$/.test(tok), e = ok ? T.map.get(tok) : null, c = ok ? tok.replace(/_\d+(?:_(?:ILK|SON))?$/, '') : null;
+      const strict = /^\s*\\?[A-Za-z][A-Za-z0-9\\]*(?:\\?_[A-Za-z0-9]+)*\\?_\d+(?:_(?:ILK|SON))?\\?\s*$/i.test(b);
+      if (!e && !(ok && (strict || T.cats.has(c)))) return null;
+      if (c) cat = c; hit++; out.push({ e, tok, text: b });
+    }
+    return hit ? out : null;
+  }
+  /** Yapıştırılan tablo: her hücrenin başlığı ve sayfası. Dönüş: konum → { header, sheet, idx, cell } | null */
+  function tableAt(text, C) {
+    const rows = []; let pos = 0, block = [];
+    const flush = () => {
+      if (block.length > 1) {
+        const d = block[0].d, cut = l => { const o = []; let a = 0; const s = l.s; for (let i = 0; i <= s.length; i++) if (i === s.length || s[i] === d) { o.push({ a: l.o + a, b: l.o + i, t: s.slice(a, i).trim() }); a = i + 1; } if (d === '|' && /^\s*\|/.test(s)) { o.shift(); if (/\|\s*$/.test(s)) o.pop(); } return o; };
+        const head = cut(block[0]), hs = head.map(c => c.t), sheet = C.sheetOf(hs);
+        if (hs.length > 1 && (d !== ';' || sheet != null)) for (const l of block.slice(1)) if (!/^[\s|:-]+$/.test(l.s)) cut(l).forEach((c, i) => rows.push({ a: c.a, b: c.b, t: c.t, header: hs[i] || '', sheet, idx: i }));
+      }
+      block = [];
+    };
+    for (const s0 of text.split('\n')) {
+      const s = s0.replace(/\r$/, ''), d = s.includes('\t') ? '\t' : /^\s*\|.*\|/.test(s) || /\s\|\s/.test(s) ? '|' : (s.match(/;/g) || []).length ? ';' : '';
+      if (!d || (block.length && block[0].d !== d)) flush();
+      if (d) block.push({ s, o: pos, d });
+      pos += s0.length + 1;
+    }
+    flush(); let i = 0;
+    return p => { while (i > 0 && rows[i] && rows[i].a > p) i--; while (i < rows.length && rows[i].b < p) i++; const r = rows[i]; return r && p >= r.a && p <= r.b ? r : null; };
+  }
+  /** Başlık satırından, tablonun gönderildiği sayfa (CSV yanıtı için). */
+  const sheetFor = (key, headers) => restoreCtx(key).sheetOf(headers);
+  const PLAIN = { pre: '', sign: '-', suf: '' };
   /**
-   * opts: { off:[etiket türü], numbers:bool, dates:bool, numState:{sıra:bool} }
-   * Parçalar: metin | {v, t} (etiket) | {num:true, i, from, to, on} | {date:true, from, to}
+   * Bir metin parçasındaki sayı ve tarihleri değerlendirir. Dönüş: [{ index, text, ...parça }] (sıralı).
+   * Yalnız bu oturumda ölçeklenen ya da kaydırılan değere bağlanabilen çevrilir; emin olunamayan unsure ile işaretlenir.
+   */
+  function scanValues(str, key, opts, placeOf) {
+    const C = restoreCtx(key), out = [], lang = opts.lang, spans = [];
+    if (!/\d/.test(str)) return out;
+    const place = p => placeOf(p) || {}, cell = opts.place && opts.place.whole ? opts.place.st : null;
+    for (const d of C.hasDay && opts.dates ? shiftDates(str, C, { lang, st: cell, sentOpen: !!opts.place && opts.place.st === 'o' }) : []) {
+      spans.push([d.index, d.index + d.text.length]); const pl = place(d.index), r = !cell && pl.st ? shiftDates(d.text, C, { lang, st: pl.whole ? pl.st : null, sentOpen: pl.st === 'o' })[0] || d : d;
+      out.push({ index: d.index, text: d.text, part: { date: true, from: d.text, to: r.to, on: !!r.on, unsure: !!r.unsure, stuck: !!r.stuck } });
+    }
+    for (const d of datesIn(str)) spans.push([d.index, d.index + d.text.length]);
+    if (C.hasNum && opts.numbers) {
+      if (Object.keys(C.rec.ranges).length) for (const m of str.matchAll(RANGE)) if (C.rec.ranges[rangeKey(m[0])]) spans.push([m.index, m.index + m[0].length]);
+      for (const a of amountsIn(str, spans.length ? spans : [[-1, -1]], lang).list) {
+        const pl = place(a.index), env = around(str, a, C), json = str.slice(Math.max(0, a.index - 80), a.index).match(/"([^"]{1,60})"\s*:\s*[-−]?$/);
+        const st = pl.whole ? pl.st : json ? C.col(null, json[1]) : null;
+        const j = judgeNumber(a, C, { st: st === 's' || st === 'o' ? st : null, lang, sentOpen: pl.st === 'o', unit: env.unit, cue: env.cue || !!pl.cue || pl.st === 's' });
+        const v = realNumber(j, a.mult, key.factor), to = formatNumber(v.n, v.k, { ...PLAIN, grp: j.r.grp || (j.grouped && a.rs[0].n / a.mult < 1000 ? (j.r.dec === ',' ? '.' : ',') : ''), dec: j.r.dec });
+        const tail = str.slice(a.index + a.text.length).match(/^\s?(?:(?:bin|milyon|milyar|million|billion|thousand|mn|mr|bn|k|m)(?!\p{L})\s?)?(?:(?:TL|TRY|USD|EUR|GBP)(?!\p{L})|[₺$€£])?/iu)[0].trimEnd();
+        out.push({ index: a.index, text: a.text, part: { num: true, from: a.text, to, on: !!j.on, unsure: !!j.unsure, tail } });
+      }
+    }
+    return out.sort((x, y) => x.index - y.index);
+  }
+  /** Kullanıcının seçimi, sonra "emin olunamayanlar" tercihi (opts.unsure: 'on' | 'off'), sonra çekirdeğin kararı. */
+  const decide = (p, id, opts) => { const s = (opts.numState || {})[id]; return p.stuck ? false : s !== undefined ? s : p.unsure && opts.unsure ? opts.unsure === 'on' : p.on; };
+  /**
+   * opts: { off:[etiket türü], numbers:bool, dates:bool, numState:{sıra:bool}, unsure:'on'|'off', lang, place }
+   * Parçalar: metin | {v, t} (etiket) | {num:true, i, from, to, on, unsure} | {date:true, i, from, to, on, unsure, stuck}
+   * unsure: [{ i, from, to, on, stuck }] — emin olunamayan sayı ve tarihler; ekranda listelenir, kullanıcı seçer.
    */
   function restoreText(text, key, opts = {}) {
-    const map = new Map(Object.values(key.entries).map(e => [e.token, e]));
-    const off = new Set(opts.off || []);
-    const re = /\\?\[\s*([A-Za-z][A-Za-z0-9_\\]*)\s*\\?\]|(?<![\p{L}\p{N}_[])([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON))?)(?![\p{L}\p{N}_])/gu;
-    const out = []; let last = 0, done = 0;
+    text = String(text);
+    const T = tokenIndex(key), off = new Set(opts.off || []), out = []; let last = 0, done = 0;
     const unknown = new Set(), held = new Set(), harmony = [];
-    for (const m of text.matchAll(re)) {
-      const tok = m[2] || m[1].replace(/\\/g, '').toUpperCase();
-      if (!/_\d+(?:_(?:ILK|SON))?$/.test(tok)) continue;
-      const e = map.get(tok);
-      if (!e) { if (m[1]) unknown.add(tok); continue; }
-      if (off.has(e.cat)) { held.add(tok); continue; }
-      if (m.index > last) out.push(text.slice(last, m.index));
-      out.push({ v: e.value, t: tok, src: m[0] }); done++;
-      last = m.index + m[0].length;
-      const after = text.slice(last).match(/^['’](\p{L}+)/u);
+    const label = (e, tok, src) => { out.push({ v: e.value, t: tok, src }); done++; };
+    for (const m of text.matchAll(BRACKET)) {
+      const list = m[2] ? (T.map.get(m[2]) ? [{ e: T.map.get(m[2]), tok: m[2], text: m[2] }] : null) : bracketParts(m[1].replace(/\\$/, ''), T);
+      if (!list) continue;
+      const toks = list.filter(x => typeof x !== 'string');
+      for (const x of toks) if (!x.e) unknown.add(x.tok); else if (off.has(x.e.cat)) held.add(x.tok);
+      const open = toks.filter(x => x.e && !off.has(x.e.cat)); if (!open.length) continue;
+      const end = m.index + m[0].length, all = open.length === toks.length;
+      if (toks.length === 1) { if (m.index > last) out.push(text.slice(last, m.index)); label(open[0].e, open[0].tok, m[0]); } else {
+        // Liste: çözülenler yerine konur; parantez yalnız hepsi çözülünce kalkar.
+        const a0 = text.indexOf('[', m.index); out.push(text.slice(last, a0)); let at = a0 + 1;
+        if (!all) out.push('[');
+        toks.forEach((x, i) => {
+          const s = text.indexOf(x.text, at), gap = text.slice(at, s); if (gap) out.push(gap);
+          at = s + x.text.length; if (x.e && !off.has(x.e.cat)) label(x.e, x.tok, (all && i === 0 ? '[' : '') + x.text + (all && i === toks.length - 1 ? text.slice(at, end) : '')); else out.push(x.text);
+        });
+        if (!all) out.push(text.slice(at, end));
+      }
+      last = end;
+      const after = text.slice(last).match(/^['’](\p{L}+)/u), e = open[open.length - 1].e;
       if (after && badHarmony(e.value, after[1])) harmony.push(`${e.value}'${after[1]}`);
     }
     if (last < text.length) out.push(text.slice(last));
-    let parts = out, dates = 0, nums = 0;
-    if (opts.dates && key.dated.headers.length) parts = splitDates(parts, key, () => dates++);
-    if (opts.numbers && key.scaled.headers.length) parts = splitNumbers(parts, key, opts.numState || {}, () => nums++, opts.lang);
-    return { parts, done, dates, nums, unknown: [...unknown], held: [...held], harmony: [...new Set(harmony)] };
-  }
-  function splitDates(parts, key, count) {
-    const re = new RegExp(DATE_RE_SRC, 'gu');
-    return parts.flatMap(p => {
+    const r = { parts: out, done, dates: 0, nums: 0, unknown: [...unknown], held: [...held], harmony: [...new Set(harmony)], unsure: [] };
+    if (!opts.dates && !opts.numbers) return r;
+    const C = restoreCtx(key); if (!C.hasNum && !C.hasDay) return r;
+    const table = opts.place ? null : tableAt(text, C); let off0 = 0, n = 0, d = 0;
+    r.parts = out.flatMap(p => {
+      const at0 = off0; off0 += typeof p === 'string' ? p.length : p.src.length;
       if (typeof p !== 'string') return [p];
-      const o = []; let last = 0;
-      for (const m of p.matchAll(re)) {
-        const d = dateFromMatch(m); if (!d) continue;
-        if (m.index > last) o.push(p.slice(last, m.index));
-        o.push({ date: true, from: m[0], to: formatDate(addDays(d.d, -key.dayShift), d.fmt) }); count();
-        last = m.index + m[0].length;
+      const placeOf = q => { if (opts.place) return opts.place; const c = table(at0 + q); if (!c) return null; const st = C.col(c.sheet, c.header, c.idx); return { st, whole: !/\p{L}{2}/u.test(c.t.replace(/\[[^\]]*\]/g, '').replace(NOT_LETTER_NUM, '').replace(new RegExp(`(?:${MON_SRC}|st|nd|rd|th)`, 'giu'), '')), cue: C.cue.test(foldText(c.header)) }; };
+      const o = []; let l = 0;
+      for (const x of scanValues(p, key, opts, placeOf)) {
+        if (x.index > l) o.push(p.slice(l, x.index)); l = x.index + x.text.length;
+        const id = x.part.num ? n++ : 'd' + d++, on = decide(x.part, id, opts), q = { ...x.part, i: id, on };
+        if (on) r[q.num ? 'nums' : 'dates']++;
+        if (q.unsure) r.unsure.push({ i: id, from: q.from + (q.tail || ''), to: q.to + (q.tail || ''), on, stuck: q.stuck });
+        o.push(q);
       }
-      if (last < p.length) o.push(p.slice(last));
+      if (l < p.length) o.push(p.slice(l));
       return o;
     });
-  }
-  /** Yanıttaki sayılar: 100 ve üstü varsayılan olarak geri çevrilir; yüzde, yıl ve küçük sayılar dokunulmaz ama tıklanınca çevrilebilir. */
-  function splitNumbers(parts, key, state, count, lang) {
-    const re = /(?<![\p{L}\p{N}_.,%])[-−]?\d(?:[\d.,]*\d)?(?![\p{L}\p{N}_]|[.,]\d)/gu;
-    let i = 0;
-    return parts.flatMap(p => {
-      if (typeof p !== 'string') return [p];
-      const o = []; let last = 0;
-      for (const m of p.matchAll(re)) {
-        if (/^\s?%/.test(p.slice(m.index + m[0].length))) continue;
-        const pn = parseNumber(m[0], lang); if (!pn) continue;
-        if (/^(19|20)\d{2}$/.test(m[0])) continue;
-        const idx = i++;
-        const def = Math.abs(pn.n) >= 100;
-        const on = state[idx] !== undefined ? state[idx] : def;
-        const rr = roundest(pn.n / key.factor, pn.decimals, key.factor);
-        if (m.index > last) o.push(p.slice(last, m.index));
-        o.push({ num: true, i: idx, from: m[0], to: String(formatNumber(rr.n, rr.k, pn.style || { pre: '', sign: '-', grp: '', dec: '.', suf: '' })), on });
-        if (on) count();
-        last = m.index + m[0].length;
-      }
-      if (last < p.length) o.push(p.slice(last));
-      return o;
-    });
+    return r;
   }
   /**
    * Ölçeklenmiş sayıyı katsayıya bölerken: maskeli değerin son hanesi ±0,5 belirsizdir, bölünce bu ±0,5/katsayı olur.
@@ -1048,31 +1455,68 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     for (let k = 0; k <= d + 2; k++) { const r = Math.round(real * 10 ** k) / 10 ** k; if (Math.abs(r - real) <= tol) return { n: r, k }; }
     return { n: real, k: d };
   }
-  const restoredToText = parts => parts.map(p => typeof p === 'string' ? p : p.t ? p.v : p.date ? p.to : p.num ? (p.on ? p.to : p.from) : '').join('');
+  const restoredToText = parts => parts.map(p => typeof p === 'string' ? p : p.t ? p.v : p.date || p.num ? (p.on ? p.to : p.from) : '').join('');
 
-  /** Excel hücresi için geri açma. header: hücrenin sütun başlığı (ölçeklenen/kaydırılan sütunları tanımak için). */
+  /**
+   * Excel hücresi, JSON ya da XML alanı için geri açma. header: hücrenin sütun başlığı.
+   * opts'a ek: sheet (dosyadaki sayfa adı), idx (sütun sırası), path (alan yolu), cue (satır etiketi tutar diyor), cur (para biçimli hücre), pct (yüzde biçimli)
+   * Dönüş: { value, changed, unknown, unsure:[{from,to,on}] }
+   */
   function restoreValue(value, key, opts, header) {
-    const h = header != null ? normHeader(header) : null;
+    const C = restoreCtx(key), none = { value, changed: 0, unsure: [] };
+    const st = header != null || opts.path != null ? C.col(opts.sheet, header, opts.idx, opts.path) : null, hcue = (header != null && C.cue.test(foldText(header))) || (!!opts.label && C.cue.test(foldText(opts.label)));
     if (typeof value === 'number') {
-      if (opts.numbers && h && key.scaled.headers.includes(h)) return { value: roundest(value / key.factor, decimalsOf(value), key.factor).n, changed: 1 };
-      return { value, changed: 0 };
+      if (!opts.numbers || !C.hasNum || !value) return none;
+      const a = { text: String(Math.abs(value)), mult: 1, cur: !!opts.cur, rs: [{ n: Math.abs(value), k: decimalsOf(value), grp: '', dec: '.' }] };
+      const j = judgeNumber(a, C, { st: st === 's' || st === 'o' ? st : null, lang: opts.lang, cue: hcue || !!opts.cue, unit: false });
+      if (opts.pct && st !== 's' && j.real === undefined) return none;
+      const to = Math.sign(value) * realNumber(j, 1, key.factor).n, on = decide({ on: j.on, unsure: j.unsure }, 0, { unsure: opts.unsure });
+      return { value: on ? to : value, changed: on ? 1 : 0, unsure: j.unsure ? [{ from: value, to, on }] : [] };
     }
     if (value instanceof Date) {
-      if (opts.dates && h && key.dated.headers.includes(h)) return { value: addDays(value, -key.dayShift, true), changed: 1 };
-      return { value, changed: 0 };
+      if (!opts.dates || !C.hasDay || isNaN(value)) return none;
+      const ymd = [value.getFullYear(), value.getMonth() + 1, value.getDate()], k = dayKey(...ymd), real = C.rec.days[k], open = C.rec.openDays[k];
+      const on0 = st === 'd' ? !(open && !real) : real ? true : !open && st !== 'o', unsure = st !== 'd' && (real ? !!open || st === 'o' : on0);
+      const on = decide({ on: on0, unsure }, 0, { unsure: opts.unsure }), [y, m, d] = real ? real.split('-').map(Number) : ymdOf(addDays(new Date(Date.UTC(ymd[0], ymd[1] - 1, ymd[2])), -key.dayShift));
+      const to = new Date(y, m - 1, d, value.getHours(), value.getMinutes(), value.getSeconds(), value.getMilliseconds());
+      return { value: on ? to : value, changed: on ? 1 : 0, unsure: unsure ? [{ from: fmtLocal(value, opts.lang), to: fmtLocal(to, opts.lang), on }] : [] };
     }
-    if (typeof value !== 'string') return { value, changed: 0 };
-    const numCol = opts.numbers && h && key.scaled.headers.includes(h);
-    const dateCol = opts.dates && h && key.dated.headers.includes(h);
+    if (typeof value !== 'string') return none;
     // Hücrenin tamamı tek etiketse ve değer Excel'de sayı ya da tarihse hücre yine sayı ya da tarih olur.
-    const one = opts.typed && value.match(/^\s*\[([A-Z][A-Z0-9_]*_\d+)\]\s*$/);
-    const e1 = one && !(opts.off || []).length ? Object.values(key.entries).find(e => e.token === one[1]) : null;
-    if (e1 && e1.n != null) return { value: e1.n, changed: 1, entry: e1 };
-    if (e1 && e1.lit && opts.typed === 'json') return { value: LIT + e1.value, changed: 1, entry: e1 };
-    if (e1 && e1.d && opts.typed === true) return { value: rawOf(e1), changed: 1, entry: e1 };
-    const r = restoreText(value, key, { off: opts.off, numbers: numCol, dates: dateCol, numState: {}, lang: opts.lang });
+    const one = opts.typed && !(opts.off || []).length && value.match(/^\s*\\?\[([^[\]\n]{1,80})\]\s*$/), e1 = one ? tokenIndex(key).map.get(tokenForm(one[1].replace(/\\$/, ''))) : null;
+    if (e1 && e1.n != null) return { value: e1.n, changed: 1, entry: e1, unsure: [] };
+    if (e1 && e1.lit && opts.typed === 'json') return { value: LIT + e1.value, changed: 1, entry: e1, unsure: [] };
+    if (e1 && e1.d && opts.typed === true) return { value: rawOf(e1), changed: 1, entry: e1, unsure: [] };
+    const whole = !!parseNumber(value, opts.lang) || !!parseDate(value), r = restoreText(value, key, { off: opts.off, numbers: opts.numbers, dates: opts.dates, unsure: opts.unsure, lang: opts.lang, place: { st, whole, cue: hcue || !!opts.cue } });
     const changed = r.done + r.dates + r.nums;
-    return { value: changed ? restoredToText(r.parts) : value, changed, unknown: r.unknown };
+    return { value: changed ? restoredToText(r.parts) : value, changed, unknown: r.unknown, unsure: r.unsure };
+  }
+  /** Excel eklentisi tarihleri seri sayı olarak görür: gün kısmı geri kaydırılır, saat kesri kalır. */
+  function restoreSerial(n, key, opts, header) {
+    const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 864e5), r = restoreValue(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()), key, opts, header);
+    return r.changed ? { ...r, value: Math.round(Date.UTC(r.value.getFullYear(), r.value.getMonth(), r.value.getDate()) / 864e5) + 25569 + (n - Math.floor(n)) } : { ...r, value: n };
+  }
+  /**
+   * Yapay zekânın eklediği formül: tırnak içindeki etiketler gerçek değere, maskeli sayfa adları gerçek ada, bu oturumda üretilmiş
+   * sabitler gerçek sayıya döner. Dönüş: { formula, changed, unknown, unsure } (unsure: kayıtta olmayan büyük sabitler)
+   */
+  function restoreFormula(f, key, opts = {}, names = key.sheetNames) {
+    const C = restoreCtx(key), unsure = [], unknown = new Set(); let changed = 0;
+    const sheet = n => { const real = names[n]; if (!real) return null; changed++; return /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(real) && !/^[A-Z]{1,3}\d+$|^R\d*C\d*$/i.test(real) ? real : `'${real.replace(/'/g, "''")}'`; };
+    const formula = String(f).replace(/"((?:[^"]|"")*)"|'((?:[^']|'')+)'!|([\p{L}_][\p{L}\p{N}_.]*)!|(\$?[A-Za-z]{1,3}\$?\d+(?![\p{L}\p{N}_(])|[\p{L}_][\p{L}\p{N}_.]*)|(\d+(?:\.\d+)?)(?:[eE][+-]?\d+)?(%?)/gu, (m, q, s1, s2, ref, num, pct) => {
+      if (q !== undefined) {
+        const t = q.replace(/""/g, '"'), r = restoreText(t, key, { ...opts, numbers: false, dates: opts.dates, numState: {} }); r.unknown.forEach(u => unknown.add(u));
+        if (!r.done && !r.dates) return m; changed++; return '"' + restoredToText(r.parts).replace(/"/g, '""') + '"';
+      }
+      if (s1 !== undefined || s2 !== undefined) { const r = sheet((s1 || s2).replace(/''/g, "'")); return r ? r + '!' : m; }
+      if (ref !== undefined || pct || !opts.numbers || !C.hasNum || !/^\d+(?:\.\d+)?$/.test(m)) return m;
+      const n = Number(num), hit = C.rec.nums[canonNum(n)]; if (n < 100 && (hit === undefined || Number.isInteger(n))) return m;
+      if (C.rec.open[canonNum(n)] && hit === undefined) return m;
+      const to = hit !== undefined ? numOf(hit) : roundest(n / key.factor, decimalsOf(n), key.factor).n, sure = hit !== undefined && !C.rec.open[canonNum(n)], on = decide({ on: hit !== undefined, unsure: !sure }, 0, { unsure: opts.unsure });
+      if (!sure) unsure.push({ from: num, to: String(to), on });
+      if (!on) return m; changed++; return String(to);
+    });
+    return { formula, changed, unknown: [...unknown], unsure };
   }
 
   function badHarmony(value, suffix) {
@@ -1158,10 +1602,21 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
   function upgradeKey(k) {
     const base = newKey();
     if (Array.isArray(k.entries)) { const o = {}; k.entries.forEach(e => { o[e.key.replace(/^OZEL\|/, 'V|')] = Object.assign({}, e, { key: e.key.replace(/^OZEL\|/, 'V|') }); }); k.entries = o; }
+    // Aynı numaranın +90'lı ve 0'lı yazılışı tek girdidir (1.3.0); eski anahtarın girdileri yeni adlarıyla bulunur.
+    for (const [old, e] of Object.entries(k.entries || {})) if (/^TEL\|\d+$/.test(old)) { const nk = 'TEL|' + telKey(old.slice(4)); if (nk !== old && !k.entries[nk]) { delete k.entries[old]; k.entries[nk] = Object.assign({}, e, { key: nk }); } }
+    if (k.rec) k.rec = Object.assign(newRec(), k.rec);
     return Object.assign(base, k, { scaled: Object.assign({ headers: [] }, k.scaled), dated: Object.assign({ headers: [] }, k.dated), sheetNames: k.sheetNames || {}, excluded: k.excluded || [] });
   }
-  /** Birden çok anahtarı birleştirir (ilk anahtarın katsayısı ve kaydırması korunur). */
+  /** Yüklenen anahtarda bu oturumdakiyle aynı etiketi başka değere vermiş olanlar: [etiket]. Birleştirilince bu oturumun değeri geçerli kalır. */
+  function keyClashes(a, b) { const m = new Map(Object.values(a.entries).map(e => [e.token, e.key])); return Object.values(b.entries).filter(e => m.has(e.token) && m.get(e.token) !== e.key && !a.entries[e.key]).map(e => e.token); }
+  /** Birden çok anahtarı birleştirir (bu oturumda kullanıldıysa ilk anahtarın katsayısı ve kaydırması korunur). */
   function mergeKeys(into, other) {
+    // Bu oturumda henüz sayı ölçeklenmediyse (tarih kaydırılmadıysa) yüklenen anahtarın katsayısı geçerli olur: eski dosyalar onunla açılır.
+    ensureRec(into); const own = k => into[k].headers.length > 0;
+    if (!own('scaled') && other.scaled.headers.length) { into.factor = other.factor; into.scaled.headers.push(...other.scaled.headers); }
+    if (!own('dated') && other.dated.headers.length) { into.dayShift = other.dayShift; into.dated.headers.push(...other.dated.headers); }
+    for (const n in other.sheetNames) if (!into.sheetNames[n]) into.sheetNames[n] = other.sheetNames[n];
+    if (other.rec) mergeRec(into, other.rec); else if (other.scaled.headers.length || other.dated.headers.length) mergeRec(into, { ...newRec(), partial: true });
     for (const [k, e] of Object.entries(other.entries)) if (!into.entries[k]) {
       const clash = Object.values(into.entries).some(x => x.token === e.token && x.key !== k);
       if (!clash) into.entries[k] = e;
@@ -1217,7 +1672,8 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
       const outs = parts.map(partsToText), joined = outs.join('\n'); let at = 0, i = 0;
       for (const m of ctx.finder.find(joined)) if (m.sure && m.text.includes('\n')) { while (at + outs[i].length < m.index) at += outs[i++].length + 1; near.push({ i, value: m.text.replace(/\s+/g, ' '), label: m.item.label, kind: 'split' }); }
     }
-    return { parts, added: led.fresh, counts: led.counts, near, finder: ctx.finder, hidden: parts.reduce((a, ps) => a + ps.filter(p => typeof p !== 'string').length, 0) };
+    const log = recorder(); for (const ps of parts) log.parts(ps);
+    return { parts, added: led.fresh, counts: led.counts, keyUpdates: { rec: log.rec }, near, finder: ctx.finder, hidden: parts.reduce((a, ps) => a + ps.filter(p => typeof p !== 'string').length, 0) };
   }
 
   /* ---------------- 12. XML tarayıcı (biçimi koruyarak metin değiştirme) ---------------- */
@@ -1356,6 +1812,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
   const lastSeg = p => String(p).replace(/\[\]/g, '').split(/[./]/).filter(Boolean).pop() || p;
   /** Alanların listesi: yol, adet, tür, örnek. kind: 'json' | 'xml' */
   function structFields(text, kind) {
+    if (kind === 'jsonl') { text = linesToJSON(text); kind = 'json'; }
     const map = new Map();
     const add = (path, v) => {
       let f = map.get(path); if (!f) { f = { path, name: lastSeg(path).replace(/^@/, ''), count: 0, num: 0, date: 0, str: 0, samples: [] }; map.set(path, f); }
@@ -1375,17 +1832,20 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
    * cfg: { rules:{ yol: {action,label,groups} }, propagate, auto, cats, manual, lang }
    */
   function maskStruct(text, kind, key, cfg) {
+    if (kind === 'jsonl') { const r = maskStruct(linesToJSON(text), 'json', key, cfg); return { ...r, masked: jsonToLines(r.masked) }; }
     if (kind === 'xml') text = asUtf8(text);
     const lang = cfg.lang || 'tr', rules = cfg.rules || {}, prop = cfg.propagate !== false, hideNear = prop && !!cfg.hideNear;
     const excluded = new Set(key.excluded);
     const reserved = new Set([...String(text).matchAll(TOKEN_IN_TEXT)].map(m => m[1]));
     const led = makeLedger(key, reserved);
     const stats = { hidden: 0, spread: 0, auto: 0, scaled: 0, bucketed: 0, dated: 0, grouped: 0, dropped: [] };
-    const keyUpdates = { scaled: [], dated: [], sheetNames: {} };
+    const log = recorder(), keyUpdates = { scaled: [], dated: [], sheetNames: {}, rec: log.rec };
     const fields = structFields(text, kind), data = kind === 'json' ? parseJSON(text) : null, nodes = kind === 'json' ? null : xmlScan(text, { attrs: true, elements: true, extras: true });
     const eachValue = fn => { if (kind === 'json') walkJSON(data, (p, v) => fn(p, litNum(v))); else for (const n of nodes) if (n.kind === 'text' || n.kind === 'attr') fn(n.path, n.value); };
-    const steps = {}, pool = new Map();
+    const steps = {}, pool = new Map(), more = {}, order = {}, sums = {}, seenScaled = {}, slash = {};
     for (const f of fields) {
+      const a0 = (rules[f.path] || {}).action, st = { scale: 's', date: 'd', bucket: 'b', tag: 't' }[a0] || 'o', hk = '\u0001' + normHeader(f.name);
+      if (a0 !== 'drop') { log.rec.cols['\u0001/' + f.path] = st; log.rec.cols[hk] = log.rec.cols[hk] && log.rec.cols[hk] !== st ? '?' : st; }
       const r = rules[f.path]; if (!r) continue;
       if (r.action === 'scale') keyUpdates.scaled.push(normHeader(f.name));
       if (r.action === 'date') keyUpdates.dated.push(normHeader(f.name));
@@ -1398,9 +1858,12 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     eachValue((p, v) => {
       const r = ruleOf(p), t = cellText(v); if (!r || !t || typeof v === 'boolean') return;
       if (p in steps) { const n = parseNumber(typeof v === 'number' ? v : t, lang); if (n) steps[p] = Math.max(steps[p], Math.abs(n.n)); }
+      if (r.action === 'date') (slash[p] = slash[p] || []).push(t);
+      if (r.action === 'scale' && typeof v !== 'number') { const n = parseNumber(t, lang); if (n) { const m = seenScaled[p] = seenScaled[p] || new Map(), q = multOf(n.style), k = canonNum(scaleText(n, key.factor).n * q); if (m.has(k) && m.get(k) !== n.n * q) more[p] = true; m.set(k, n.n * q); } }
       const raw = typeof v === 'number' ? v : undefined, id = clean(t); if (!pool.has(id) && !excluded.has('V|' + id)) pool.set(id, { v: normValue(t), raw, path: p });
     });
     for (const p in steps) steps[p] = niceStep((steps[p] || 1) / 8);
+    for (const p in slash) { const o = (rules[p] || {}).order || dateOrder(slash[p]); if (o !== undefined) { order[p] = o || 'dmy'; log.rec.order = log.rec.order && log.rec.order !== order[p] ? 'mix' : order[p]; } }
     for (const m of manualItems(cfg.manual, excluded)) pool.set(clean(m.v), m);
     if (prop) for (const m of knownItems(Object.values(key.entries), excluded)) if (!pool.has(clean(m.v))) pool.set(clean(m.v), m);
     const checkFinder = makeFinder([...pool.values()]), finder = prop ? checkFinder : makeFinder([...pool.values()].filter(p => p.force));
@@ -1411,9 +1874,9 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
       const v = litNum(v0), lit = isLit(v0) && typeof v === 'string', r = rules[path]; if (!r || v == null || v === '' || typeof v === 'boolean') return null;
       const t = String(v).trim(), label = labelOf(path); if (!t) return null;
       const tag = () => { const e = led.get(label, t, 'V|' + clean(t), lit ? { lit: 1 } : rawProps(v)); if (excluded.has(e.key)) return null; stats.hidden++; return `[${e.token}]`; };
-      if (r.action === 'scale') { const p = parseNumber(typeof v === 'number' ? v : t, lang); if (p) { stats.scaled++; const x = formatNumber(p.n * key.factor, typeof v === 'number' ? p.decimals + 2 : p.decimals, typeof v === 'number' ? null : p.style); return typeof v === 'number' ? x : String(x); } }
-      else if (r.action === 'bucket') { const p = parseNumber(typeof v === 'number' ? v : t, lang); if (p) { stats.bucketed++; return bucketLabel(p.n, steps[path], lang); } }
-      else if (r.action === 'date') { const p = parseDate(t); if (p) { stats.dated++; return formatDate(addDays(p.d, key.dayShift), p.fmt) + (p.rest || ''); } }
+      if (r.action === 'scale') { const p = parseNumber(typeof v === 'number' ? v : t, lang); if (p) { stats.scaled++; const y = typeof v === 'number' ? null : scaleText(p, key.factor, more[path]), x = y ? y.n : formatNumber(p.n * key.factor, p.decimals + 2), mu = multOf(p.style); log.num(p.n * mu, x * mu, mu === 1 ? p.decimals : 0, !!(p.style && p.style.grp)); (sums[path] = sums[path] || []).push([x * mu, p.n * mu]); return y ? y.text : x; } }
+      else if (r.action === 'bucket') { const p = parseNumber(typeof v === 'number' ? v : t, lang); if (p) { stats.bucketed++; const lab = bucketLabel(p.n, steps[path], lang); log.range(lab); return lab; } }
+      else if (r.action === 'date') { const p = parseDate(t, order[path]); if (p) { stats.dated++; const d2 = addDays(p.d, key.dayShift); log.day(dayKey(...ymdOf(d2)), dayKey(...ymdOf(p.d))); return formatDate(d2, p.fmt) + (p.rest || ''); } }
       else if (r.action === 'group') { const g = r.groups && r.groups[clean(t)]; if (g) { stats.grouped++; return g; } }
       else if (r.action === 'drop') return undefined;
       return tag();
@@ -1469,6 +1932,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
         if (v && typeof v === 'object') return Object.keys(v).forEach(k => { const p = path ? path + '.' + k : k; judge(checkFinder.find(k), p); check(v[k], p); });
         if (v == null || typeof v === 'boolean') return;
         const n = litNum(v); if (rules[path] && ['scale', 'bucket', 'date', 'group'].includes(rules[path].action)) return;
+        if (typeof n === 'number') log.open(n); else log.text(n);
         if (typeof n === 'number') { const m = checkFinder.findRaw(n); if (m) judge([{ ...m, text: String(n) }], path); } else judge(checkFinder.find(n), path);
       };
       check(res, '');
@@ -1505,37 +1969,49 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
         if (n.kind === 'elem') { const nm = lastSeg(n.path); if (!seen.has(nm)) { seen.add(nm); judge(checkFinder.find(nm), q); } continue; }
         if (n.kind === 'attr' && !seen.has('@' + n.name)) { seen.add('@' + n.name); judge(checkFinder.find(n.name), q); }
         if (rules[n.path] && ['scale', 'bucket', 'date', 'group'].includes(rules[n.path].action)) continue;
+        log.text(n.value);
         if (n.mixed) { if (!mixedOut.has(n.mixed)) mixedOut.set(n.mixed, [q, '']); mixedOut.get(n.mixed)[1] += n.value; continue; }
         judge(checkFinder.find(n.value), q);
       }
       for (const [q, v] of mixedOut.values()) judge(checkFinder.find(v), q);
     }
+    for (const p in sums) { const l = sums[p]; if (l.length < 2) continue; let m = 0, q = 0; for (const [a, b] of l) { m += a; q += b; } log.sum(m, q); log.sum(Math.round(m / l.length * 100) / 100, Math.round(q / l.length * 100) / 100); }
     return { masked: out, added: led.fresh, counts: led.counts, stats, keyUpdates, fields, leaks, near };
   }
-  /** JSON ya da XML yanıtını geri açar; ölçeklenen/kaydırılan alanlar alan adıyla tanınır. */
+  /**
+   * JSON ya da XML yanıtını geri açar. Alan, gönderildiği yoluyla tanınır: aynı adlı ama seçilmemiş alana (siparis.tutar ile iade.tutar) dokunulmaz.
+   * Dönüş: { text, done, unknown, unsure:[{ from, to, on, stuck, where }] }
+   */
   function restoreStruct(text, kind, key, opts = {}) {
+    if (kind === 'jsonl') { const r = restoreStruct(linesToJSON(text), 'json', key, opts); return { ...r, text: jsonToLines(r.text) }; }
     if (kind === 'xml') text = asUtf8(text);
-    let done = 0; const unknown = new Set();
-    const one = (v, name) => { if (isLit(v)) { const n = litNum(v); if (typeof n !== 'number') return v; const x = restoreValue(n, key, opts, name); done += x.changed; return x.changed ? x.value : v; }
-      const r = restoreValue(v, key, Object.assign({ typed: kind === 'json' ? 'json' : undefined }, opts), name); done += r.changed; (r.unknown || []).forEach(u => unknown.add(u)); return r.value; };
+    let done = 0; const unknown = new Set(), unsure = [];
+    const one = (v, path) => {
+      const lit = isLit(v) ? litNum(v) : null; if (lit !== null && typeof lit !== 'number') return v;
+      const r = restoreValue(lit !== null ? lit : v, key, Object.assign({ typed: kind === 'json' ? 'json' : undefined }, opts, { path }), path == null ? null : lastSeg(path).replace(/^@/, ''));
+      done += r.changed; (r.unknown || []).forEach(u => unknown.add(u)); for (const u of r.unsure || []) unsure.push({ ...u, where: path || '' });
+      return lit !== null && !r.changed ? v : r.value;
+    };
     if (kind === 'json') {
-      let data; try { data = parseJSON(text); } catch { const r = restoreText(text, key, { off: opts.off }); return { text: restoredToText(r.parts), done: r.done, unknown: r.unknown }; }
-      const walk = (v, name) => {
-        if (Array.isArray(v)) return v.map(x => walk(x, name));
-        if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[one(k, null)] = walk(v[k], k); return o; }
-        return (typeof v === 'string' || typeof v === 'number') ? one(v, name) : v;
+      let data; try { data = parseJSON(text); } catch { const r = restoreText(text, key, opts); return { text: restoredToText(r.parts), done: r.done + r.nums + r.dates, unknown: r.unknown, unsure: r.unsure }; }
+      const walk = (v, path) => {
+        if (Array.isArray(v)) return v.map(x => walk(x, path + '[]'));
+        if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[/[A-Za-z]/.test(k) ? one(k, null) : k] = walk(v[k], path ? path + '.' + k : k); return o; }
+        return (typeof v === 'string' || typeof v === 'number') ? one(v, path) : v;
       };
       const indent = (text.match(/\n([ \t]+)"/) || [, '  '])[1];
-      return { text: stringifyJSON(walk(data, null), /\n/.test(text) ? indent : undefined), done, unknown: [...unknown] };
+      return { text: stringifyJSON(walk(data, ''), /\n/.test(text) ? indent : undefined), done, unknown: [...unknown], unsure };
     }
     const edits = [];
     for (const n of xmlScan(text, { attrs: true })) {
-      const r = restoreValue(n.value, key, opts, lastSeg(n.path).replace(/^@/, ''));
-      (r.unknown || []).forEach(u => unknown.add(u));
-      if (r.changed) { done += r.changed; const v = r.value instanceof Date ? formatDate(r.value, null) : r.value; edits.push({ start: n.start, end: n.end, text: n.cdata ? String(v) : encodeXml(v, n.kind === 'attr') }); }
+      const v = one(n.value, n.path); if (v === n.value) continue;
+      edits.push({ start: n.start, end: n.end, text: n.cdata ? String(v) : encodeXml(v instanceof Date ? formatDate(v, null) : v, n.kind === 'attr') });
     }
-    return { text: xmlApply(text, edits), done, unknown: [...unknown] };
+    return { text: xmlApply(text, edits), done, unknown: [...unknown], unsure };
   }
+  /** .jsonl / .ndjson: her satır ayrı bir JSON değeridir; dizi gibi işlenir, satır satır yazılır. */
+  const linesToJSON = text => '[' + String(text).replace(/^\ufeff/, '').split(/\r?\n/).filter(l => l.trim()).join(',') + ']';
+  const jsonToLines = text => parseJSON(text).map(v => stringifyJSON(v)).join('\n') + '\n';
 
   /* ================= Dosya sınırları ================= */
   // Büyük bir dosya, özellikle telefonda sekmeyi kilitleyip o anki çalışmayı kaybettirebilir. Okumadan önce:
@@ -1588,9 +2064,9 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     VERSION, CATS, DEFAULT_CATS,
     tl, clean, slug, colName, normHeader, foldText, makeFinder, decodeText, parseJSON, stringifyJSON,
     validTCKN, validVKN, validIBAN, luhn, isCodeLike,
-    suggestColumns, newKey, randomFactor, checkFactor, setFactor, upgradeKey, mergeKeys, commit, allEntries,
-    maskText, maskBook, toAOA, toTSV, toCSV, cellValue, partsToText,
-    restoreText, restoreValue, restoredToText,
+    suggestColumns, suggestAction, newKey, randomFactor, checkFactor, setFactor, upgradeKey, mergeKeys, keyClashes, commit, keyWith, allEntries,
+    maskText, maskBook, toAOA, toTSV, numText, toCSV, cellValue, partsToText,
+    restoreText, sheetFor, restoreValue, restoreSerial, restoreFormula, restoredToText, dateOrder, isPct, isTotal,
     parseNumber, formatNumber, parseDate, formatDate, fmtLocal, addDays, niceStep, bucketLabel,
     makeProfile, applyProfile, profileScore, validProfile,
     encryptKey, decryptKey, parseTable, makeSheet,

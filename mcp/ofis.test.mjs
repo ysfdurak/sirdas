@@ -212,7 +212,7 @@ test('M5 + M51: Excel görselinin baytları dosyada kalmaz; grafik, metin kutusu
   z.file(d, (await z.file(d).async('string')).replace('</xdr:wsDr>', '<xdr:twoCellAnchor><xdr:sp><xdr:txBody><a:p><a:r><a:t>Zümrüt Konak kutu</a:t></a:r></a:p></xdr:txBody></xdr:sp></xdr:twoCellAnchor><xdr:twoCellAnchor><xdr:graphicFrame><c:chart r:id="rId9"/></xdr:graphicFrame></xdr:twoCellAnchor></xdr:wsDr>'));
   z.file('xl/charts/chart1.xml', '<c:chart><a:t>Zümrüt Konak grafik</a:t></c:chart>');
   const bytes = await z.generateAsync({ type: 'uint8array' });
-  assert.deepEqual(await O.excelExtras(bytes), { charts: 1, shapes: 1, images: 1, pivots: 0 });
+  assert.deepEqual(await O.excelExtras(bytes), { charts: 1, shapes: 1, images: 1, pivots: 0, noResult: 0 });
   const book = O.bookFromSheetJS(XLSX, XLSX.read(bytes, { cellDates: true }), 'tr'), res = S.maskBook(book, S.newKey(), { sheets: [{ hdr: true, cols: { 0: { action: 'tag' } } }], propagate: true });
   const out = await O.excelMaskPreserve(bytes, book, res, {}), o = await JSZip.loadAsync(out.bytes);
   assert.deepEqual(Object.keys(o.files).filter(n => /media|drawing|chart/.test(n)), []);
@@ -237,4 +237,66 @@ test('M22 + M66: süre hücresi 24 saat kaymaz, tarih sayılmaz; saatli tarih sa
   const plain = O.plainWorkbook(XLSX, book, res, 'tr').Sheets.S; assert.deepEqual([plain.B2.t, plain.B2.v, plain.B2.z], ['n', 1.25, '[h]:mm']); assert.match(plain.C2.z, /hh:mm$/); assert.ok(!/hh/.test(plain.C3.z));
   const t = await xlsxMask(wb, { 1: { action: 'tag' } });
   assert.equal(seri((await O.excelRestore(t.out.bytes, t.key, {})).bytes, 'B2'), 1.25, 'etiketlenen süre geri açınca yine süredir');
+});
+
+// 16 Aralık 2026: yanıt dosyasını geri açma (M13, M16, M46, M47) ve dosya okuma (M29, M55, M67, M68).
+const RO = { numbers: true, dates: true, lang: 'tr' };
+const bytesOf = async wb => new Uint8Array(await wb.xlsx.writeBuffer());
+const iki = async () => {
+  const wb = new ExcelJS.Workbook(); wb.addWorksheet('Maliyet').addRows([['Operasyon', 'Tutar', 'Tarih'], ['Mavi Köprü', 850000, new Date(Date.UTC(2026, 2, 2))], ['Demir Yol', 1045, new Date(Date.UTC(2026, 2, 16))]]);
+  wb.addWorksheet('Özet').addRows([['Operasyon', 'Tutar', 'Tarih'], ['Genel', 45250, new Date(Date.UTC(2026, 0, 5))]]);
+  const bytes = await bytesOf(wb), book = O.bookFromSheetJS(XLSX, XLSX.read(bytes, { cellDates: true }), 'tr'), key = S.newKey(); key.factor = 2; key.dayShift = -259;
+  const res = S.maskBook(book, key, { sheets: [{ hdr: true, cols: { 0: { action: 'tag' }, 1: { action: 'scale' }, 2: { action: 'date' } } }, {}], propagate: true, hideSheetNames: true }); S.commit(key, res);
+  return { key, out: await O.excelMaskPreserve(bytes, book, res, { hideSheetNames: true }) };
+};
+
+test('M13 + M16 + M46 + M47: AI’ın yeni sayfası, hücreleri ve formülleri döner; dokunulmamış sayfa değişmez', async () => {
+  const { key, out } = await iki();
+  const ai = new ExcelJS.Workbook(); await ai.xlsx.load(out.bytes);
+  const y = ai.addWorksheet('Analiz'); y.addRows([['Kalem', 'Değer', 'Tarih'], ['Toplam tutar', 1702090, '2025-06-16'], ['[OPERASYON_1] en yüksek: 1.700.000 TL', 'x', new Date(Date.UTC(2025, 5, 16))], ['Satır sayısı', 1234], ['Oran', 0.5], ['Plan', 777777]]);
+  y.getCell('B5').numFmt = '0%'; y.getCell('B6').numFmt = '#,##0 "TL"';
+  y.getCell('A9').value = { formula: 'IF(\'Sayfa 1\'!A2="[OPERASYON_1]",1700000,0)', result: 1700000 }; y.getCell('A10').value = { formula: "SUM('Sayfa 1'!B2:B3)", result: 1702090 };
+  y.getCell('D2').value = { formula: "'Sayfa 1'!B2*2", result: 3400000, shareType: 'shared', ref: 'D2:D3' }; y.getCell('D3').value = { sharedFormula: 'D2', result: 4180 };
+  y.getCell('E2').dataValidation = { type: 'list', formulae: ['"[OPERASYON_1],[OPERASYON_2]"'] }; ai.definedNames.add("'Sayfa 1'!$B$2", 'enbuyuk');
+  const r = await O.excelRestore(await bytesOf(ai), key, RO), w = new ExcelJS.Workbook(); await w.xlsx.load(r.bytes);
+  assert.deepEqual(w.worksheets.map(s => s.name), ['Maliyet', 'Özet', 'Analiz']);
+  const [m, o, a] = w.worksheets; assert.deepEqual([m.getCell('A2').value, m.getCell('B2').value, m.getCell('B3').value], ['Mavi Köprü', 850000, 1045]);
+  assert.deepEqual([o.getCell('B2').value, o.getCell('C2').value.toISOString().slice(0, 10)], [45250, '2026-01-05']);
+  assert.deepEqual(['B2', 'C2', 'A3', 'B4', 'B5', 'B6'].map(c => a.getCell(c).value), [851045, '2026-03-02', 'Mavi Köprü en yüksek: 850.000 TL', 1234, 0.5, 388888.5]);
+  assert.equal(a.getCell('C3').value.toISOString().slice(0, 10), '2026-03-02');
+  assert.deepEqual([a.getCell('A9').formula, a.getCell('A9').result], ['IF(Maliyet!A2="Mavi Köprü",850000,0)', 850000]); assert.equal(a.getCell('A10').formula, 'SUM(Maliyet!B2:B3)');
+  assert.deepEqual([a.getCell('D2').formula, a.getCell('D3').formula], ['Maliyet!B2*2', 'Maliyet!B3*2'], 'paylaşılan formül');
+  assert.deepEqual(a.getCell('E2').dataValidation.formulae, ['"Mavi Köprü,Demir Yol"']); assert.match(JSON.stringify(w.definedNames.model), /Maliyet'?!\$B\$2/);
+  assert.deepEqual(r.unsure.map(u => [u.where, u.on]), [['Analiz!B4', false], ['Analiz!B6', true]], 'emin olunamayan yeriyle listelenir');
+  const off = await O.excelRestore(await bytesOf(ai), key, { ...RO, unsure: 'off' }); const w2 = new ExcelJS.Workbook(); await w2.xlsx.load(off.bytes); assert.equal(w2.getWorksheet('Analiz').getCell('B6').value, 777777);
+});
+
+test('M16: Word yanıtındaki tutar, toplam ve tarih de döner; emin olunamayan bildirilir', async () => {
+  const { key } = await iki();
+  const r = await O.docRestore(await word(P(R('[OPERASYON_1] toplam ') + R('1.700') + R('.000 TL')) + P(R('İkisi 1.702.090 TL, 16–30 Haziran 2025, 12 kişi, hedef 5.000.000 TL'))), key, RO);
+  assert.equal((await O.docInfo(r.bytes)).body, 'Mavi Köprü toplam 850.000 TL\nİkisi 851.045 TL, 2–16 Mart 2026, 12 kişi, hedef 2.500.000 TL');
+  assert.deepEqual(r.unsure.map(u => [u.from, u.on, u.where]), [['5.000.000 TL', true, 'gövde']]);
+});
+
+test('.xls ve .ods yanıtı aynı kurallarla açılır', async () => {
+  const { key, out } = await iki(), wb = XLSX.read(out.bytes, { cellDates: true, cellNF: true }); wb.Sheets['Sayfa 1'].D2 = { t: 'n', v: 1, f: 'IF(\'Sayfa 1\'!A2="[OPERASYON_1]",1,0)' }; wb.Sheets['Sayfa 1']['!ref'] = 'A1:D3';
+  O.sheetjsRestore(XLSX, wb, key, RO);
+  assert.deepEqual([wb.SheetNames, wb.Sheets.Maliyet.B2.v, wb.Sheets['Özet'].B2.v, wb.Sheets.Maliyet.D2.f], [['Maliyet', 'Özet'], 850000, 45250, 'IF(Maliyet!A2="Mavi Köprü",1,0)']);
+});
+
+test('M55: CSV’den gelen sayı ve tarih Excel’e sayı ve tarih olarak yazılır, kod metin kalır', () => {
+  const book = { sheets: [S.makeSheet('t', S.parseTable('Ad;Maliyet;Tarih;VKN;Tutar;Not;Oran\nMavi;45250;02.03.2026;0012345678;1.250,50 TL;3000 TL ödendi;%12,5\nDemir;3.000;16.03.2026;1234567890;(90);-;8%'))] }, key = S.newKey(); key.factor = 2;
+  const res = S.maskBook(book, key, { sheets: [{ hdr: true, cols: { 0: { action: 'tag' }, 1: { action: 'scale' } } }], lang: 'tr' }), ws = O.plainWorkbook(XLSX, book, res, 'tr').Sheets.t;
+  assert.deepEqual(['B2', 'B3', 'E2', 'E3', 'G2', 'G3'].map(c => [ws[c].t, ws[c].v]), [['n', 90500], ['n', 6000], ['n', 1250.5], ['n', -90], ['n', 0.125], ['n', 0.08]]);
+  assert.deepEqual([ws.C2.t, ws.C2.z, ws.D2.t, ws.D3.t, ws.F2.t, ws.A2.v, ws.E2.z], ['d', 'dd\\.mm\\.yyyy', 's', 's', 's', '[AD_1]', '#,##0.00" TL"']);
+});
+
+test('M29 + M67 + M68: gizli satır ve sütun, Türkçe ayırıcılı sayı, sonucu olmayan formül okunurken bilinir', async () => {
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('S'); ws.addRows([['Ad', 'Maliyet', 'Tutar', 'Oran'], ['x', 1250.75, 12507.5, 0.1], ['y', 5, 6, 0.185]]);
+  ws.getColumn(2).hidden = true; ws.getRow(3).hidden = true; ws.getColumn(3).numFmt = '#,##0.00 "₺"'; ws.getColumn(4).numFmt = '0.0%'; ws.getCell('E2').value = { formula: 'B2*2' };
+  const bytes = await bytesOf(wb), book = O.bookFromSheetJS(XLSX, XLSX.read(bytes, { cellDates: true, cellStyles: true }), 'tr'), sh = book.sheets[0];
+  assert.deepEqual([sh.hiddenCols, sh.hiddenRows], [[1], [2]]); assert.equal((await O.excelExtras(bytes)).noResult, 1);
+  const key = S.newKey(); key.factor = 0.7176; const res = S.maskBook(book, key, { sheets: [{ hdr: true, cols: { 1: { action: 'scale' } } }], lang: 'tr' });
+  assert.equal(S.toTSV(res.sheets[0], 'tr', sh.rows).split('\n')[1].split('\t').slice(0, 4).join('|'), 'x|897,5382|12.507,50 ₺|10,0%');
+  assert.equal(O.bookFromSheetJS(XLSX, XLSX.read(bytes, {}), 'en').sheets[0].rows[1][2], '12,507.50 ₺');
 });
