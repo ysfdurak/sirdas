@@ -80,19 +80,19 @@ const BICIM = {
   json: (h, b) => JSON.stringify(b.map(r => Object.fromEntries(h.map((x, i) => [x || 'ek', typeof r[i] === 'number' ? Math.round(r[i] * 100) / 100 : r[i]]))))
 };
 /** Yanıttaki eklenen değerlerin sonucu: [{ gönderilen, gerçek, çıkan, listeli }] */
-function matris(rowsN, adet) {
+function matris(rowsN, adet, P = PROJE) {
   const sorun = []; let n = 0, cevrilen = 0;
   for (const f of FACTORS) {
-    const { key, out } = maskRows(PROJE, { 0: 'tag', 1: 'scale' }, f), m = out.slice(1, 1 + rowsN).map(r => [r[0], Number(r[1].replace(',', '.')), Number(r[2])]), g = PROJE.slice(1, 1 + rowsN).map(r => [Number(r[1]), Number(r[2])]);
+    const { key, out } = maskRows(P, { 0: 'tag', 1: 'scale' }, f), m = out.slice(1, 1 + rowsN).map(r => [r[0], Number(r[1].replace(',', '.')), Number(r[2])]), g = P.slice(1, 1 + rowsN).map(r => [Number(r[1]), Number(r[2])]);
     for (const h of HEADS) for (const [hn, fn] of Object.entries(HESAP)) for (const [bn, yaz] of Object.entries(BICIM)) {
       const ek = m.map((r, i) => fn(r[1], r[2], i)), gercek = g.map((r, i) => fn(r[0], r[1], i)), text = yaz(['Proje', 'Tutar', ...(adet ? ['Adet'] : []), h], m.map((r, i) => [r[0], r[1], ...(adet ? [r[2]] : []), ek[i]])), r = open(text, key);
       const list = new Set(r.unsure.map(u => Number(String(u.from).replace(',', '.'))));
       ek.forEach((x, i) => {
         const x2 = Math.round(x * 100) / 100; n++;
         const part = r.parts.filter(p => typeof p !== 'string' && p.num && Math.abs(Number(p.from.replace(',', '.')) - x2) < 1e-6), conv = part.some(p => p.on && Math.abs(Number(p.to.replace(',', '.')) - gercek[i]) <= Math.max(0.02, Math.abs(gercek[i]) * 2e-3));
-        if (conv) cevrilen++; else if (!list.has(x2)) sorun.push(`${f} · ${h || '(boş)'} · ${hn} · ${bn}: ${x2}`);
+        if (conv) cevrilen++; else if (!list.has(x2) && !(P !== PROJE && (x2 <= 1 || (x2 < 100 && Number.isInteger(x2))))) sorun.push(`${f} · ${h || '(boş)'} · ${hn} · ${bn}: ${x2}`);
       });
-      for (let i = 0; i < rowsN; i++) assert.ok(r.text.includes(PROJE[i + 1][0]) && r.text.includes(PROJE[i + 1][1]), `ad ve tutar açılır: ${h} ${hn} ${bn}\n${r.text}`);
+      for (let i = 0; i < rowsN; i++) assert.ok(r.text.includes(P[i + 1][0]) && r.text.includes(P[i + 1][1]), `ad ve tutar açılır: ${h} ${hn} ${bn}\n${r.text}`);
       assert.ok(r.text.includes(h === '2027' ? '2027' : 'Proje'), 'başlık değişmez: ' + r.text);
     }
   }
@@ -100,6 +100,8 @@ function matris(rowsN, adet) {
 }
 test('yanıt matrisi: eklenen sütun hangi başlıkla, hesapla ve biçimde gelirse gelsin ya çevrilir ya listelenir', () => {
   for (const [rowsN, adet] of [[4, true], [4, false], [2, true], [1, true]]) { const { sorun, n, cevrilen } = matris(rowsN, adet); assert.deepEqual(sorun.slice(0, 20), [], `${sorun.length}/${n}`); if (rowsN === 4 && adet) assert.ok(cevrilen >= n * 0.6, `kanıt varken (altı hesabın dördü satırlardan bulunur) çoğu çevrilir: ${cevrilen}/${n}`); }
+  // Küçük tutarlar: 100'den küçük tam sayı (sıra, gün sayısı) ve 1'den küçük oran bilerek sorulmaz.
+  for (const n of [4, 1]) assert.deepEqual(matris(n, true, [['Proje', 'Tutar', 'Adet'], ['Yeşil Vadi', '377', '154'], ['Ak Tepe', '1018', '87'], ['Ova', '778', '45'], ['Kuzey Hattı', '1044', '190']]).sorun.slice(0, 20), []);
 });
 
 test('yanıt matrisi: düz metinde açılan adın yanındaki tutar ya çevrilir ya listelenir', () => {

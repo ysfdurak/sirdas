@@ -1577,7 +1577,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
   }
   const WITH_MULT = /(?:^|[\s(])(?:bin|milyon|milyar|thousand|million|billion|mn|mr|bn)(?![\p{L}\p{N}])/iu, PCT_HEAD = /(?<!\p{L})(?:yuzde|percent|pct)/u;
   /** Aralıkta en çok üç anlamlı haneli bir katsayı var mı? KDV 0,2 · komisyon 0,035 · bölüşüm 1/12. Pay (1/toplam) böyle çıkmaz. */
-  const roundIn = (lo, hi) => { const m = (lo + hi) / 2, near = x => Number(x.toPrecision(3)) >= lo && Number(x.toPrecision(3)) <= hi, u = Math.round(1 / Math.abs(m)); return near(m) || (u > 1 && u <= 366 && 1 / u >= Math.abs(lo) && 1 / u <= Math.abs(hi)); };
+  const roundIn = ([lo, hi]) => { const m = (lo + hi) / 2, near = x => Number(x.toPrecision(3)) >= lo && Number(x.toPrecision(3)) <= hi, u = Math.round(1 / Math.abs(m)); return near(m) || (u > 1 && u <= 366 && 1 / u >= Math.abs(lo) && 1 / u <= Math.abs(hi)); };
   /**
    * Yanıta eklenen sütun ölçekli bir sütundan mı hesaplanmış? "KDV" = Tutar × 0,2 · "Birim" = Tutar ÷ Adet · "Net" = Tutar − Gider. Başlığa değil satırlara bakılır:
    * ölçekli sayıyla çarpılan her şey ölçeklidir. Tek istisna aynı sütunun kendi değerine bölünmüşüdür (pay = tutar ÷ toplam, endeks = tutar ÷ en küçük): katsayı sadeleşir.
@@ -1591,10 +1591,10 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     for (let c = 0; c < w; c++) {
       const kind = headKind(heads[c]); if (sts[c] || kind === 'code') continue;
       const rs = rows.filter(r => r[c]); if (rs.length < 2 || rs.filter(r => isOpen(r[c])).length >= rs.length * 0.6) continue;
-      const span = fn => { // oran her satırda aynı mı (yuvarlama payıyla)? Dönüş: [en az, en çok] ya da null
-        let lo = -Infinity, hi = Infinity, n = 0; const seen = new Set();
-        for (const r of rs) { const z = fn(r); if (!z) continue; const k = r[c] / z[0], t = Math.abs(k) * Math.min(0.01, prec(r[c]) + z[1]) * 1.001; lo = Math.max(lo, k - t); hi = Math.min(hi, k + t); n++; seen.add(r[c]); if (lo > hi) return null; }
-        return n >= 2 && n >= rs.length * 0.6 && seen.size > 1 ? [lo, hi] : null;
+      const span = fn => { // oran her satırda aynı mı (yuvarlama payıyla)? Dönüş: [en az, en çok, kanıt satırı] ya da null. Yuvarlama payı %2'yi aşan küçük sayı (sıra 3, 2, 1) kanıt sayılmaz, yalnız çelişmemeli
+        let lo = -Infinity, hi = Infinity, n = 0, all = 0; const seen = new Set();
+        for (const r of rs) { const z = fn(r); if (!z) continue; const k = r[c] / z[0], p = prec(r[c]) + z[1], t = Math.abs(k) * p * 1.001; lo = Math.max(lo, k - t); hi = Math.min(hi, k + t); all++; if (p <= 0.02) { n++; seen.add(r[c]); } if (lo > hi) return null; }
+        return all >= rs.length * 0.6 && n >= 2 && seen.size > 1 ? [lo, hi, n] : null;
       };
       const test = fn => { const k = span(fn); return k && (k[0] + k[1]) / 2; };
       const strong = rs.filter(r => sig(r[c]) >= 4).length >= 2 || (rs.length >= 4 && rs.filter(r => sig(r[c]) >= 3).length >= 3), max = Math.max(...rs.slice(0, 5000).map(r => Math.abs(r[c])));
@@ -1603,10 +1603,10 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
         if (k) {
           if (!refs[a]) { const v = rows.map(r => r[a]).filter(x => x); refs[a] = [[v.reduce((x, y) => x + y, 0), ...tops], [...new Set(v)].slice(0, 2000)]; }
           const hits = (l, one) => l.some(T => (k[0] * T <= one && k[1] * T >= one) || (k[0] * T >= one && k[1] * T <= one)), ratio = (max <= 1.001 && hits(refs[a][0], 1)) || (max <= 100.1 && hits(refs[a][0], 100)) || hits(refs[a][1], 1) || hits(refs[a][1], 100);
-          const mult = [1e-3, 1e-6, 1e-9].some(m => k[0] <= m && k[1] >= m) && max >= 10, round = roundIn(...k);
+          const mult = [1e-3, 1e-6, 1e-9].some(m => k[0] <= m && k[1] >= m) && (max >= 10 || k[2] >= 3), round = roundIn(k);
           if (ratio) out[c] = round && kind !== 'rate' && max > 1.001 ? '?' : 'o';
           else if (mult || (strong && (round || max > 100 || (!kind && max > 1.001)))) out[c] = 's';
-          else if (strong || (max > 1.001 && rs.some(r => !Number.isInteger(r[c])))) out[c] = '?';
+          else if (strong || (max > 1.001 && (k[2] >= 3 || rs.some(r => !Number.isInteger(r[c]))))) out[c] = '?';
           break;
         }
         if (!strong) continue;
@@ -1620,16 +1620,15 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
    * Ne olduğu bulunamayan, yanıtta yeni bir sayı sütunu kullanıcıya sorulmalı mı? Sessiz kalınan haller, ölçekli tutar olamayacak olanlardır:
    * açık gönderilmiş sayılar, kod, yıl, yüzde, 1'den küçük oran, küçük tam sayı (sıra, gün, adet). Gerisi maskeli kalmış olabilir ve listelenir.
    */
-  function askColumn(vals, head, isOpen) {
+  function askColumn(vals, head, isOpen, scaled) {
     const v = vals.filter(x => x).map(Math.abs); if (!v.length || v.filter(isOpen).length >= v.length * 0.6) return false;
     const f = foldText(normHeader(head)), kind = headKind(head), ints = v.every(Number.isInteger), money = MONEY_HEAD.test(f) || WITH_MULT.test(foldText(head)), max = Math.max(...v.slice(0, 5000));
     if (kind === 'code' && ints) return false;
     if (money) return true;
     if (ints && v.every(x => x >= 1900 && x < 2100) && (v.length > 1 || /(?:^|\s)(?:yil|year|sene|donem|period)/.test(f))) return false;
-    if (max <= 100 && (PCT_HEAD.test(f) || (/%/.test(head) && !/\d/.test(head)))) return false;
-    if (kind === 'rate' && max < 10) return false; // katsayı 1,333 · kat 2,4
-    if (ints && kind === 'qty' && QTY_HEAD.has(f.split(' ').pop())) return false;
-    return v.some(x => x >= 100 || (!Number.isInteger(x) && x > 1));
+    if (max <= 100 && !/\d/.test(head) && (PCT_HEAD.test(f) || /%/.test(head))) return false; // "Marj %"; "KDV %20" tutardır
+    if (ints && kind === 'qty' && QTY_HEAD.has(f.split(' ').pop()) && max < Math.max(1000, scaled / 10)) return false; // tutarlarla aynı büyüklükteki "Gün" gün değildir
+    return v.some(x => x >= 100 || (!Number.isInteger(x) && x > 1) || (x >= 10 && x >= scaled / 10));
   }
   const cellNum = (v, lang) => { if (typeof v === 'number') return v; if (typeof v !== 'string' || isPct(v)) return null; const p = parseNumber(v.trim(), lang); return p ? p.n * multOf(p.style) : null; };
   /** Yanıt tablosunun sütunları. sheet: dosyadaki sayfa adı (undefined: başlıklardan bulunur). Dönüş: [{ st, derived, kind, cue, ask }] (ask: ne olduğu bilinmiyor, açılmayan her sayı listelenir) */
@@ -1644,8 +1643,9 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
       const base = sts.map((s, c) => { if (s) return s; const v = num.map(r => r[c]).filter(x => x), hit = v.filter(x => { const k = canonNum(x); return (C.rec.nums[k] !== undefined || C.rec.sums[k] !== undefined) && C.rec.open[k] === undefined; }).length; return v.length > 1 && hit > 1 && hit >= v.length * 0.6 ? 's' : s; });
       // Dosyada açık duran sayı sütunu (Adet) yanıtta başka başlıkla da bölen olabilir.
       const known = base.map((s, c) => { if (s) return s; const v = num.map(r => r[c]).filter(x => x); return v.length > 1 && v.filter(isOpen).length >= v.length * 0.6 ? 'o' : s; });
+      const big = num.reduce((m, r) => { for (let c = 0; c < r.length; c++) if (known[c] === 's' && Math.abs(r[c]) > m) m = Math.abs(r[c]); return m; }, 0);
       d = derivedColumns(num, known, heads, C.tops(), isOpen);
-      heads.forEach((h, c) => { if (!sts[c] && d[c] !== 's' && d[c] !== 'o') ask[c] = d[c] === '?' || askColumn(num.map(r => r[c]), h, isOpen); });
+      heads.forEach((h, c) => { if (!sts[c] && d[c] !== 's' && d[c] !== 'o') ask[c] = d[c] === '?' || askColumn(num.map(r => r[c]), h, isOpen, big); });
     }
     return heads.map((h, c) => { const kind = headKind(h); return { st: (d[c] !== '?' && d[c]) || sts[c], derived: d[c] === 's' || d[c] === 'o', kind, cue: !kind && C.cue.test(foldText(h)), ask: !!ask[c] }; });
   }
