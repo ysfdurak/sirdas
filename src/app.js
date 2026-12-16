@@ -15,10 +15,15 @@
   if (ENV.artifact) { const s = store.get('sirdas_dil'); if (s === 'en' || s === 'tr') LANG = s; }
 
   /* ---------------- Metinler ---------------- */
-  const { STR, CATN } = window.SIRDAS_I18N;
-  const t = (k, v) => { let s = STR[LANG][k] ?? STR.tr[k] ?? k; if (v) s = s.replace(/\{(\w+)\}/g, (_, n) => v[n] ?? ''); return s; };
+  const { STR, CATN, singular } = window.SIRDAS_I18N;
+  const t = (k, v) => { let s = STR[LANG][k] ?? STR.tr[k] ?? k; if (v && LANG === 'en') s = singular(s, v); if (v) s = s.replace(/\{(\w+)\}/g, (_, n) => v[n] ?? ''); return s; };
   const nf = n => n.toLocaleString(LANG === 'en' ? 'en-GB' : 'tr-TR');
-  const catLabel = c => CATN[LANG][c] || c.replace(/_/g, ' ').toLocaleLowerCase(LANG === 'en' ? 'en' : 'tr');
+  /** Etiket türünün okunur adı: bilinen tür, yoksa sütunun ya da alanın kendi başlığı ("Müşteri Kodu"); ikisi de yoksa küçük harfli etiket ("musteri kodu"). */
+  const catLabel = c => {
+    if (CATN[LANG][c]) return CATN[LANG][c];
+    const heads = state.book ? state.book.sheets.flatMap(sh => sh.rows[0] || []) : state.struct ? state.struct.fields.map(f => f.name) : [];
+    return heads.find(h => String(h).trim() && S.slug(h) === c) || c.replace(/_/g, ' ').toLowerCase();
+  };
   const ACTIONS = ['tag', 'drop', 'scale', 'bucket', 'date', 'group'];
 
   function applyStatic() {
@@ -171,7 +176,7 @@
       state.sres = null;
       if (state.struct) { try { state.sres = S.maskStruct(state.struct.text, state.struct.kind, state.key, { rules: state.srules, propagate: state.propagate, auto: state.auto, cats: state.cats, manual: state.manual, hideNear: state.hideNear, lang: LANG }); } catch { state.sres = null; } }
     } else {
-      state.xres = S.maskText($('source').value, state.key, { auto: state.textAuto, cats: state.cats, manual: state.manual, ignored: state.ignored });
+      state.xres = S.maskText($('source').value, state.key, { auto: state.textAuto, cats: state.cats, manual: state.manual, ignored: state.ignored, lang: LANG });
       if (state.doc) checkDoc(state.doc, my);
     }
     renderAll();
@@ -222,7 +227,7 @@
     b.sheets.forEach((sh, i) => {
       const sc = state.sheetCfg[i], btn = document.createElement('button');
       btn.type = 'button'; btn.setAttribute('role', 'tab'); btn.setAttribute('aria-selected', i === state.idx);
-      btn.className = sc.include ? '' : 'out'; btn.append(sh.name);
+      btn.className = sc.include ? '' : 'offsheet'; btn.append(sh.name);
       if (sh.hidden) { const h = document.createElement('span'); h.className = 'hid'; h.textContent = t('hiddenSheet'); btn.append(h); }
       const n = Object.keys(sc.cols).length + sc.cells.size;
       if (n) { const c = document.createElement('span'); c.className = 'n'; c.textContent = n; btn.append(c); }
@@ -467,10 +472,10 @@
   function renderNear(body, near) {
     if (state.hideNear && state.view !== 'text') body.append(notice('info', t('ck_nearOn'), null, [[t('undo'), () => { state.hideNear = false; refresh(); }]]));
     if (!near || !near.total) return false;
-    const sig = JSON.stringify([near.total, near.list, (near.cols || []).map(c => [c.si, c.c])]);
+    const calc = near.calc || [], sig = JSON.stringify([near.total, near.list, (near.cols || []).map(c => [c.si, c.c]), calc.map(c => [c.si, c.c])]);
     if (state.nearOk === sig) { body.append(notice('info', t('ck_nearLeft', { n: nf(near.total) }))); return true; }
     const hide = () => (state.propagate ? [[t('ck_fixNear'), () => { state.hideNear = true; refresh(); }], ok] : [ok]);
-    const ok = [t('ck_nearOk'), () => { state.nearOk = sig; renderAll(); }], cols = near.cols || [], cells = near.total - cols.length;
+    const ok = [t('ck_nearOk'), () => { state.nearOk = sig; renderAll(); }], cols = near.cols || [], cells = near.total - cols.length - calc.length;
     if (cells > 0) {
       const der = near.list.filter(x => x.kind === 'formula');
       if (der.length) body.append(notice('', t('ck_derived', { n: nf(der.length) }), der.slice(0, 25).map(x => `${x.value} (${whereText(x.where)})`), der.length === cells ? hide() : []));
@@ -484,9 +489,14 @@
       for (const c of cols) { const src = state.sheetCfg[c.from.si].cols[c.from.c]; if (src) state.sheetCfg[c.si].cols[c.c] = { action: src.action, label: src.label, groups: src.groups ? { ...src.groups } : undefined }; }
       refresh();
     }], ok]));
+    // Tutar = Adet × Birim Fiyat ve ikisi de açık: gizli değer bir çarpmayla, katsayı bir bölmeyle bulunur.
+    for (const c of calc) {
+      const sh = state.book.sheets[c.si], sc = state.sheetCfg[c.si], k = (sh.rows[0] || []).findIndex((h, i) => String(h).trim() === c.by[1] && !sc.cols[i]);
+      body.append(notice('', t('ck_calc', { h: c.header, l: c.by.join(' ' + c.op + ' ') }), null, [...(k >= 0 ? [[t('ck_fixCalc', { h: c.by[1] }), () => { sc.cols[k] = { action: S.suggestAction(sh.rows[0][k], sh.rows.slice(1).map(r => r[k]), sh.raw ? sh.raw.slice(1).map(r => r[k]) : null), label: '' }; refresh(); }]] : []), ok]));
+    }
     return true;
   }
-  const whereText = w => w.label ? t('ck_leakLabel', { t: w.label }) : w.place ? w.place : w.path ? w.path : w.cell ? t('ck_leakAt', { s: w.sheet, c: w.cell }) : t('ck_leakSheet', { s: w.sheet });
+  const whereText = w => w.label ? t('ck_leakLabel', { t: w.label }) : w.place ? w.place : w.path ? w.path : w.format ? t('ck_format') : w.cell ? t('ck_leakAt', { s: w.sheet, c: w.cell }) : t('ck_leakSheet', { s: w.sheet });
   const leakItems = L => L.list.map(l => `${l.value} (${whereText(l.where)})`);
   const extrasText = x => ['charts', 'shapes', 'pivots', 'images'].filter(k => x && x[k]).map(k => t('rep_' + k, { n: nf(x[k]) })).join(', ');
   function renderCheck() {
@@ -581,7 +591,7 @@
       if (txt.trim()) vals.push(txt);
     }
     if (!vals.length) return '';
-    let res; try { res = S.maskText(vals.join('\n'), S.newKey(), { auto: true, cats: state.cats, manual: [] }); } catch { return ''; }
+    let res; try { res = S.maskText(vals.join('\n'), S.newKey(), { auto: true, cats: state.cats, manual: [], lang: LANG }); } catch { return ''; }
     const n = {}; for (const k in res.counts || {}) { const cat = k.split('|')[0]; n[cat] = (n[cat] || 0) + 1; }
     return Object.entries(n).map(([cat, k]) => catLabel(cat) + ' ' + nf(k)).join(', ');
   }
@@ -814,7 +824,7 @@
   /* ---------------- Dosyalar ---------------- */
   function setBook(sheets, statusText, orig) {
     leaveSample(); state.orig = orig || null; state.hideNear = false; state.nearOk = '';
-    state.book = { sheets }; state.idx = 0;
+    state.book = { sheets, formats: orig && orig.formats }; state.idx = 0;
     state.sheetCfg = sheets.map(sh => Object.assign(newSheetCfg(), { include: !sh.hidden }));
     if (state.auto) sheets.forEach((sh, i) => autoCols(sh, state.sheetCfg[i]));
     $('fileStatus').textContent = statusText || '';
@@ -825,7 +835,7 @@
   function autoCols(sh, sc) {
     if (!sc.hdr) return;
     const s = S.suggestColumns(sh.rows[0], state.cats);
-    for (const c in s) if (!sc.cols[c]) sc.cols[c] = { action: 'tag', label: s[c], auto: true };
+    for (const c in s) if (!sc.cols[c]) sc.cols[c] = { action: 'tag', label: (LANG === 'en' && S.EN_TOKEN[s[c]]) || s[c], auto: true };
   }
   /* Dosya sınırları (core.js › LIMITS): okumadan önce boyut, açmadan önce zip içeriği, PDF'te sayfa sayısı.
      Sınırı aşan dosya açıklamayla reddedilir; ekrandaki çalışma değişmez. */
@@ -855,10 +865,11 @@
         const bytes = new Uint8Array(await file.arrayBuffer());
         const extras = await O.excelExtras(bytes); // açılan gerçek boyut sınırını da denetler (beyana güvenmez)
         const wb = XLSX.read(bytes, { type: 'array', cellDates: true, cellStyles: true });
-        const list = O.bookFromSheetJS(XLSX, wb, LANG).sheets;
+        if (ext === 'ods') await O.markHiddenSheets(await O.checkInflate(bytes), wb);
+        const book = O.bookFromSheetJS(XLSX, wb, LANG), list = book.sheets;
         if (!list.length) throw new Error('empty');
         closeDoc(true);
-        setBook(list, t('readOk', { f: name, s: list.length, r: nf(list.reduce((a, s) => a + s.rows.length, 0)) }), { bytes, ext, extras });
+        setBook(list, t('readOk', { f: name, s: list.length, r: nf(list.reduce((a, s) => a + s.rows.length, 0)) }), { bytes, ext, extras, formats: book.formats });
       } else if (['csv', 'tsv'].includes(ext)) {
         const { text, enc } = await fileText(file), rows = S.parseTable(text); if (!rows) throw new Error('empty');
         closeDoc(true);
@@ -906,7 +917,7 @@
     st.textContent = t('structLoaded', { f: state.struct.name, n: fields.length });
     setView('struct', true); refresh(); return true;
   }
-  const TOK_RE = /\[[A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON))?\]/g;
+  const TOK_RE = /\[[A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST))?\]/g;
   function renderTokText(el, text) {
     el.textContent = ''; let last = 0;
     for (const m of text.matchAll(TOK_RE)) { if (m.index > last) el.append(text.slice(last, m.index)); const sp = document.createElement('span'); sp.className = 'tok'; sp.textContent = m[0]; el.append(sp); last = m.index + m[0].length; }
