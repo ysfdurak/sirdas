@@ -241,7 +241,7 @@ test('tarama: 45 değer × 19 yazılış × 3 bağlam; açık kalan her değer g
 
 test('telefon ve uzun numara gruplama, parantez ve ülke kodu farkıyla da bulunur; para birimi iki kez yazılmaz', () => {
   const { r, out } = mask('Tel|Not / 0532 123 45 67|ara 05321234567 ya da +90 (532) 123-45-67 / TR330006100519786457841326|TR33 0006 1005 1978 6457 8413 26', { 0: tag });
-  assert.deepEqual(out[0].slice(1).map(x => x[1]), ['ara [TEL_1] ya da +[TEL_1]', '[TEL_2]']); assert.ok(green(r));
+  assert.deepEqual(out[0].slice(1).map(x => x[1]), ['ara [TEL_1] ya da [TEL_1]', '[TEL_2]']); assert.ok(green(r));
   const p = mask('Tutar|Not / 12.500 TL|12.500TL ödendi', { 0: tag }); S.commit(p.key, p.r);
   assert.equal(S.restoredToText(S.restoreText(p.out[0][1][1], p.key).parts), '12.500TL ödendi');
 });

@@ -64,6 +64,8 @@ Değişmeyen hücre özgün değerini korur (metin, sayı ya da tarih). Değişe
 Seçilen değer çıktıda çoğu zaman başka bir yazılışla kalır: `BLUE BRIDGE`, `yıldırım inşaat` (A.Ş. olmadan), `Mavi Köprünün`, `45.250 TL`, `2 Mart 2026`. `makeFinder(değerler)` bunları tek geçişte arar.
 - **Sözcükler:** Metin `foldText` ile katlanır (küçük harf, i/ı/I/İ aynı, aksan yok; uzunluk değişmediği için konumlar kaymaz) ve sözcük ağacında (trie) aranır. Değer sayısında sınır yoktur; eski tek büyük regex 5.000 değerden sonrasını aramıyordu.
 - **Sayı ve tarih:** Gizlenen sayı ve gün, yazılışına değil değerine göre aranır (`412345` = `412.345` = `412.345,00`; `02.03.2026` = `2 Mart 2026`). Başka hücrede bulununca etiketlenir; ölçeklenmez, çünkü geri açarken hangi hücrenin ölçeklendiği bilinemezdi.
+- **Bitişik, ters, kodlu:** `2026Zümrüt Konak`, `Öztürk, Mehmet`, `mehmet.ozturk@x.com`, `Mavi%20K%C3%B6pr%C3%BC`, `20260302` de bulunur. Bağlantı, e-posta ve dosya adındaki yazılış kendi etiketini alır ki geri açınca aynen dönsün. Excel sayı biçimindeki ad (`0" Zümrüt Konak"`) `book.formats` ile taranır.
+- **Yalnız listelenen:** küçük harfle bitişik ad, araya giren ikinci ad, yuvarlanmış tutar (`412 bin`), yılı yazılmamış gün (`2 Mart`), adet sütununda aynı sayı, açık iki sütundan hesaplanabilen gizli sütun (`near.calc`).
 - **Kesin / belirsiz:** Her eşleşme `sure` taşır. Kesin olan gizlenir. Belirsiz olan (1–2 harfli ad, küçük sayı, `Aliye` gibi ek olabilecek yazılış, tek sözcüğe inen firma adı) gizlenmez, `near` listesine yeriyle girer. `cfg.hideNear` onları da gizler.
 - **Formüller:** `bookFromSheetJS` formülleri `sheet.formulas` içinde verir; `derivedCells` gizli sayıdan hesaplanan ve seçilmemiş hücreleri (KDV = Tutar × 0,2) zinciriyle bulur.
 
@@ -130,6 +132,9 @@ pdf.js sayfaların metnini çıkarır ve metin Metin görünümünde maskelenir.
 | Hiçbiri | Bırakılır, **listelenir** |
 
 - **Sütunun hali:** Dosyada ve yapıştırılan tabloda sayfa ve başlık (`cols`) belirleyicidir; küçük sayılar ve yıla benzeyenler böyle tanınır.
+- **Yanıta eklenen sütun:** `answerColumns` başlığa değil satırlara bakar. Ölçekli sütunla oranı her satırda aynı olan (KDV), açık sütuna bölünmüş ya da iki ölçekli sütunun toplamı, farkı olan sütun çevrilir; pay ve oran sütunu çevrilmez. Tek satırda kanıt yoktur: tutar başlığıysa çevrilir ve listelenir.
+- **Virgüllü CSV ve JSON:** `tableAt` virgülle ayrılmış hücreleri tek tek okur, virgüllü adı tırnağa alır. Geçerli JSON parçaları (`jsonSpans`) kendi sayı yazımıyla okunup yazılır; sonuç yine geçerli JSON'dur.
+- **Para birimi** yalnız aynı satırda ve kendi sayısında geçerlidir: "296.772 TL" satırından sonraki "2." sıra numarasıdır.
 - **Seçim:** `opts.unsure` (`'on'` / `'off'`) ya da metinde `numState`. Web, eklenti ve MCP (`emin_olunamayan`) aynı listeyi kullanır.
 - **Eski anahtar:** Kaydı olmayan anahtar yüklenir (`partial`); eski kuralla çevrilen her sayı listeye girer.
 - **Anahtarın içinde** artık açık gönderilen sayılar da durur; dosya bu yüzden büyür (20.000 satırda yaklaşık 0,8 MB). Parolayla şifrelenir.

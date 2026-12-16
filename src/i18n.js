@@ -62,7 +62,8 @@ const STR = {
     ck_ok: 'Açık kalan gizli değer bulunmadı.',
     ck_near: 'Gizlediğin değerlerle eşleşebilecek {n} yer hâlâ açık. Emin olamadığım için dokunmadım, sen bak:',
     ck_derived: 'Gizlediğin hücrelerden formülle hesaplanan {n} sonuç gerçek haliyle gidiyor; gizlediğin sayı bunlardan bulunabilir:',
-    near_short: 'kısa değer', near_number: 'küçük sayı', near_date: 'tarih', near_suffix: 'ekle yazılmış olabilir', near_name: 'adın bir parçası', near_spell: 'başka yazılış', near_split: 'iki satıra bölünmüş',
+    near_short: 'kısa değer', near_number: 'küçük sayı', near_date: 'tarih', near_suffix: 'ekle yazılmış olabilir', near_name: 'adın bir parçası', near_spell: 'başka yazılış', near_split: 'iki satıra bölünmüş', near_glue: 'başka sözcüğe ya da koda bitişik', near_order: 'sözcük sırası değişik', near_round: 'yuvarlanmış tutar olabilir', near_day: 'gizlediğin bir tarihin gün ve ayı', near_qty: 'adet sütununda aynı sayı', near_year: 'yıla benzeyen sayı', near_url: 'bağlantı içinde',
+    ck_calc: 'Gizlediğin {h} sütunu açık giden iki sütundan hesaplanabiliyor: {l}. Değeri ve katsayıyı saklamak için bunlardan birini de gizle.', ck_fixCalc: '{h} sütununu da gizle', ck_format: 'sayı biçimi',
     ck_nearMore: '+{n} yer daha', ck_fixNear: 'Bunları da gizle', ck_nearOk: 'Baktım, açık kalsın', ck_nearLeft: '{n} olası eşleşmeyi bilerek açık bıraktın.', ck_nearOn: 'Kısa ve benzer yazılan değerler de gizleniyor.', undo: 'Geri al',
     ck_nearCol: 'Gizlediğin sütunla aynı adı taşıyan sütun başka yerde açık gidiyor: {h}', ck_fixCols: 'Orada da aynı işlemi uygula',
     ck_extras: 'Excel’e aktarınca dosyada kalmayacak: {l}. İçlerinde gerçek değerler olabildiği için çıkarılır.',
@@ -247,7 +248,8 @@ const STR = {
     ck_ok: 'No hidden value is left visible.',
     ck_near: '{n} places that may match a value you hid are still visible. I was not sure, so I left them; please check:',
     ck_derived: '{n} results calculated by formula from cells you hid go out with their real figures; the hidden number can be worked out from them:',
-    near_short: 'short value', near_number: 'small number', near_date: 'date', near_suffix: 'may be written with a suffix', near_name: 'part of the name', near_spell: 'different spelling', near_split: 'split over two lines',
+    near_short: 'short value', near_number: 'small number', near_date: 'date', near_suffix: 'may be written with a suffix', near_name: 'part of the name', near_spell: 'different spelling', near_split: 'split over two lines', near_glue: 'joined to another word or code', near_order: 'words in a different order', near_round: 'may be a rounded amount', near_day: 'day and month of a date you hid', near_qty: 'same number in a quantity column', near_year: 'number that looks like a year', near_url: 'inside a link',
+    ck_calc: 'The hidden {h} column can be calculated from two columns that go out as they are: {l}. To protect the values and the factor, hide one of those too.', ck_fixCalc: 'Hide the {h} column too', ck_format: 'number format',
     ck_nearMore: '+{n} more', ck_fixNear: 'Hide these too', ck_nearOk: 'Checked, leave them', ck_nearLeft: 'You chose to leave {n} possible matches visible.', ck_nearOn: 'Short and similarly written values are hidden too.', undo: 'Undo',
     ck_nearCol: 'A column with the same name as one you hid goes out as it is: {h}', ck_fixCols: 'Apply the same action there',
     ck_extras: 'These will not be kept when you export to Excel: {l}. They are removed because they can contain real values.',
@@ -378,6 +380,13 @@ const CATN = {
   tr: { AD: 'Ad soyad', TCKN: 'T.C. kimlik', VKN: 'Vergi no', IBAN: 'IBAN', KART: 'Kart no', EPOSTA: 'E-posta', TEL: 'Telefon', ADRES: 'Adres', FIRMA: 'Firma', PLAKA: 'Plaka', IP: 'IP adresi', TARIH: 'Tarih', TUTAR: 'Para tutarı' },
   en: { AD: 'Full name', TCKN: 'Turkish ID', VKN: 'Tax no', IBAN: 'IBAN', KART: 'Card no', EPOSTA: 'Email', TEL: 'Phone', ADRES: 'Address', FIRMA: 'Company', PLAKA: 'Plate', IP: 'IP address', TARIH: 'Date', TUTAR: 'Amount' }
 };
-const api = { STR, CATN };
+/** İngilizcede 1 için tekil: "{n} columns" → "1 column". Yalnız kalıptaki sözcüğe bakılır, kullanıcının metnine dokunulmaz. */
+const ONE = { matches: 'match', 'image(s)': 'image' };
+function singular(s, v) {
+  let any = false;
+  s = s.replace(/\{(\w+)\}((?: (?!is |was )[a-z]+){0,2}?) ([a-z]+s|image\(s\))(?![a-z(])/g, (m, k, mid, noun) => { if (String(v[k]) !== '1' || /^(?:as|is|was|has|this|its)$/.test(noun)) return m; any = true; return `{${k}}${mid} ${ONE[noun] || noun.replace(/s$/, '')}`; });
+  return any ? s.replace(/ are (?=still|visible|also|not)/, ' is ').replace(' go out', ' goes out').replace(' still appear ', ' still appears ').replace('so I left them', 'so I left it').replace(' formulas are not stored', ' formula is not stored') : s;
+}
+const api = { STR, CATN, singular };
 if (typeof module === 'object' && module.exports) module.exports = api; else root.SIRDAS_I18N = api;
 })(typeof self !== 'undefined' ? self : this);

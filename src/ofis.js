@@ -124,6 +124,7 @@
         const val = S.cellValue(v);
         const had = cell.value;
         if ((val === '' || val == null) && (had == null || had === '')) return;
+        if (v && v.raw !== undefined && cell.type !== FORMULA) return; // ad sayı biçiminde: hücre sayı kalır, biçim aşağıda temizlenir
         const changed = !!(v && v.p), formula = cell.type === FORMULA, link = !!cell.hyperlink;
         if (formula) rep.formulas++;
         if (link) rep.links++;
@@ -156,8 +157,24 @@
     try { rep.definedNames = (wb.definedNames.model || []).length; wb.definedNames.model = []; } catch { /* eski sürüm */ }
     for (const k of ['company', 'manager', 'title', 'subject', 'keywords', 'category', 'description']) wb[k] = '';
     wb.creator = wb.lastModifiedBy = 'Sırdaş';
-    const out = await wb.xlsx.writeBuffer();
-    return { bytes: new Uint8Array(out), report: rep };
+    let out = new Uint8Array(await wb.xlsx.writeBuffer());
+    if (Object.keys(res.formats || {}).length) out = await mapFormats(out, z => res.formats[z] || z);
+    return { bytes: out, report: rep };
+  }
+  /** Sayı biçimlerindeki yazıyı değiştirir: 0" Zümrüt Konak" → 0" [PROJE_1]" (hücreler sayı kalır). */
+  async function mapFormats(bytes, fn) {
+    const zip = await need('JSZip').loadAsync(bytes), n = 'xl/styles.xml', f = zip.file(n); if (!f) return bytes;
+    const x = await f.async('string'), y = x.replace(/(<numFmt\b[^>]*?\bformatCode=")([^"]*)"/g, (m, a, z) => { const o = S.decodeXml(z), q = fn(o); return q === o ? m : a + S.encodeXml(q, true) + '"'; });
+    if (y === x) return bytes; zip.file(n, y); return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+  }
+  const openFormat = key => z => (/\[[^\]]*\d\]/.test(z) ? S.restoredToText(S.restoreText(z, key, { numbers: false, dates: false }).parts) : z);
+  /** .ods'ta gizli sayfa: SheetJS okumaz (tablo biçiminde table:display="false"). Kitaba .xlsx'teki gibi işlenir. */
+  async function markHiddenSheets(zip, wb) {
+    const f = zip && zip.file && zip.file('content.xml'); if (!f) return;
+    const x = await f.async('string'), off = new Set(); for (const m of x.matchAll(/<style:style\b([^>]*)>((?:(?!<\/style:style>)[\s\S])*?)<\/style:style>/g)) if (/style:family="table"/.test(m[1]) && /table:display="false"/.test(m[2])) off.add((m[1].match(/style:name="([^"]*)"/) || [])[1]);
+    const names = new Set(); if (off.size) for (const m of x.matchAll(/<table:table\b([^>]*)>/g)) if (off.has((m[1].match(/table:style-name="([^"]*)"/) || [])[1])) names.add(S.decodeXml((m[1].match(/table:name="([^"]*)"/) || [, ''])[1]));
+    if (!names.size) return;
+    wb.Workbook = wb.Workbook || {}; wb.Workbook.Sheets = wb.SheetNames.map((n, i) => ({ ...((wb.Workbook.Sheets || [])[i] || {}), name: n, Hidden: names.has(n) ? 1 : 0 }));
   }
 
   /** Geri açmada adı değişecek sayfalar: { maskeliAd: gerçekAd } (aynı adlı sayfa zaten varsa değişmez) */
@@ -190,12 +207,14 @@
     for (const ws of wb.worksheets) {
       let headRow = 0; const heads = {}, fs = [], name = (!opts.maskedPlaces && ren[ws.name]) || ws.name;
       ws.eachRow({ includeEmpty: false }, (row, n) => { if (headRow) return; headRow = n; row.eachCell((c, ci) => { heads[ci] = textOf(c.value); }); });
-      const first = Math.min(...Object.keys(heads).map(Number));
+      const first = Math.min(...Object.keys(heads).map(Number)), body = [];
+      ws.eachRow({ includeEmpty: false }, (row, n) => { if (n <= headRow) return; const a = []; row.eachCell({ includeEmpty: false }, (c, ci) => { const v = c.type === FORMULA ? c.result : textOf(c.value); if (typeof v === 'number' || typeof v === 'string') a[ci - first] = v; }); body.push(a); });
+      const hs = []; for (const ci in heads) hs[ci - first] = heads[ci]; const cols = S.answerColumns(key, ws.name, Array.from(hs, h => h ?? ''), body, opts.lang);
       ws.eachRow({ includeEmpty: false }, (row, n) => {
         let label = ''; row.eachCell({ includeEmpty: false }, c => { const v = textOf(c.value); if (!label && typeof v === 'string' && !(c.type === FORMULA)) label = v; });
         row.eachCell({ includeEmpty: false }, (cell, ci) => {
           if (cell.isMerged && cell.master !== cell) return;
-          const o = Object.assign({ typed: true }, opts, { sheet: ws.name, idx: ci - first, label, ...fmtHint(cell.numFmt) }), head = n > headRow && heads[ci] != null ? String(heads[ci]) : n > headRow ? '' : null;
+          const o = Object.assign({ typed: true }, opts, { sheet: ws.name, idx: ci - first, label, ...fmtHint(cell.numFmt) }), head = n > headRow && heads[ci] != null ? String(heads[ci]) : n > headRow ? '' : null; if (head) o.col = cols[ci - first];
           if (cell.type === FORMULA) { fs.push({ cell, f: cell.formula, v: cell.value, res: cell.result, o, head }); return; }
           let v = textOf(cell.value); if (v == null) return;
           if (v instanceof Date) v = fromExcelDate(v);
@@ -219,22 +238,26 @@
     const left = new Map(wb.worksheets.filter(w => ren[w.name]).map(w => [w, ren[w.name]])); let i = 0;
     for (const w of left.keys()) w.name = '__g' + i++;
     for (const [w, n] of left) w.name = n;
-    return T.end({ bytes: new Uint8Array(await wb.xlsx.writeBuffer()), lost: { charts: lost.charts, shapes: lost.shapes, pivots: lost.pivots } });
+    return T.end({ bytes: await mapFormats(new Uint8Array(await wb.xlsx.writeBuffer()), openFormat(key)), lost: { charts: lost.charts, shapes: lost.shapes, pivots: lost.pivots } });
   }
   /** .xls ve .ods: SheetJS kitabını yerinde geri açar (web ve MCP ortak). Dönüş: { done, unknown, unsure } */
   function sheetjsRestore(XLSX, wb, key, opts = {}) {
     const T = tally(), ren = sheetRenames(wb.SheetNames, key);
     for (const n of wb.SheetNames) {
       const ws = wb.Sheets[n]; if (!ws || !ws['!ref']) continue;
-      const rg = XLSX.utils.decode_range(ws['!ref']), at = (r, c) => ws[XLSX.utils.encode_cell({ r, c })], labels = {};
+      const rg = XLSX.utils.decode_range(ws['!ref']), at = (r, c) => ws[XLSX.utils.encode_cell({ r, c })], labels = {}, heads = [], body = [];
+      for (let c = rg.s.c; c <= rg.e.c; c++) { const h = at(rg.s.r, c); heads.push(h ? String(h.v) : ''); }
+      for (let r = rg.s.r + 1; r <= rg.e.r; r++) body.push(heads.map((_, i) => { const x = at(r, rg.s.c + i); return x && (x.t === 'n' || x.t === 's') ? x.v : null; }));
+      const cols = S.answerColumns(key, n, heads, body, opts.lang);
       for (const addr of Object.keys(ws)) {
         if (addr[0] === '!') continue;
         const cell = ws[addr], pos = XLSX.utils.decode_cell(addr), where = `${(!opts.maskedPlaces && ren[n]) || n}!${addr}`;
         if (cell.f) { const r = S.restoreFormula(cell.f, key, opts, ren); T.add({ ...r, changed: r.changed ? 1 : 0 }, where); cell.f = r.formula; }
         const val = ['d', 'n'].includes(cell.t) ? cell.v : cell.t === 's' ? String(cell.v) : null; if (val == null) continue;
         if (labels[pos.r] === undefined) { labels[pos.r] = ''; for (let c = rg.s.c; c <= rg.e.c; c++) { const x = at(pos.r, c); if (x && x.t === 's') { labels[pos.r] = String(x.v); break; } } }
-        const h = at(rg.s.r, pos.c), r = S.restoreValue(val, key, Object.assign({ typed: true }, opts, { sheet: n, idx: pos.c - rg.s.c, label: labels[pos.r], ...fmtHint(cell.z) }), pos.r > rg.s.r ? (h ? String(h.v) : '') : null);
+        const h = at(rg.s.r, pos.c), r = S.restoreValue(val, key, Object.assign({ typed: true }, opts, { sheet: n, idx: pos.c - rg.s.c, label: labels[pos.r], ...fmtHint(cell.z), ...(pos.r > rg.s.r && heads[pos.c - rg.s.c] ? { col: cols[pos.c - rg.s.c] } : {}) }), pos.r > rg.s.r ? (h ? String(h.v) : '') : null);
         if (!cell.f) T.add(r, where);
+        if (cell.z) cell.z = openFormat(key)(cell.z);
         if (r.changed) { cell.v = r.value; cell.t = r.value instanceof Date ? 'd' : typeof r.value === 'number' ? 'n' : 's'; delete cell.w; delete cell.h; delete cell.r; }
       }
     }
@@ -246,7 +269,7 @@
   /* ================= Word ve PowerPoint ================= */
   const SKIP = /(^|\/)(styles|stylesWithEffects|theme\d*|fontTable|settings|webSettings|numbering|presProps|viewProps|tableStyles|fonts|glossary\/styles)\.xml$/;
   const TEXT_TAGS = ['w:t', 'w:delText', 'w:instrText', 'a:t', 'm:t', 'c:v', 'cx:pt', 'cx:v', 'p:text']; // p:text: eski PowerPoint yorumları
-  const BREAKS = { 'w:br': '\n', 'w:cr': '\n', 'w:tab': '\t', 'w:ptab': '\t', 'a:br': '\n', 'w:noBreakHyphen': '-', 'w:softHyphen': '\u00ad' };
+  const BREAKS = { 'w:br': '\n', 'w:cr': '\n', 'w:tab': '\t', 'w:ptab': '\t', 'a:br': '\n', 'w:noBreakHyphen': '-', 'w:softHyphen': '\u00ad', 'w:sym': ' ' }; // w:sym: simge yazı tipinden işaret (ok, onay); okunmazsa iki yanındaki sözcükler yapışık görünür
   const PARA_TAGS = ['w:p', 'a:p', 'c:pt', 'c:tx'];
   function kindOf(zip) { return zip.file('word/document.xml') ? 'docx' : zip.file('ppt/presentation.xml') ? 'pptx' : null; }
   const num = n => +(n.match(/(\d+)\.xml$/) || [0, 0])[1];
@@ -576,6 +599,32 @@
     const out = opts.dry ? null : await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
     return { bytes: out, kind, result: { keyUpdates: res.keyUpdates, added: { ...links.fresh, ...res.added }, counts: { ...links.counts, ...res.counts }, hidden: res.hidden, parts: groups.map((g, gi) => g.part.main ? res.parts[gi] : null).filter(Boolean) }, report: rep, preview: f.body, sections: f.sections, leaks, near };
   }
+  /** Tablolardaki hücreler: konum → { table, row, col } (iç içe tabloda en içteki). */
+  function tableCells(xml) {
+    const cells = [], st = []; let id = 0;
+    for (const m of xml.matchAll(/<(\/?)(?:w|a):(tbl|tr|tc)(?=[\s/>])[^>]*?(\/?)>/g)) {
+      const t = st[st.length - 1]; if (m[2] === 'tbl') { if (m[1]) st.pop(); else if (!m[3]) st.push({ id: id++, row: -1, col: -1 }); continue; }
+      if (!t || m[3]) continue;
+      if (m[2] === 'tr') { if (!m[1]) { t.row++; t.col = -1; } } else if (!m[1]) { t.col++; t.open = { table: t.id, row: t.row, col: t.col, a: m.index }; } else if (t.open) { cells.push({ ...t.open, b: m.index }); t.open = null; }
+    }
+    return p => { let best = null; for (const c of cells) if (p >= c.a && p < c.b && (!best || c.a > best.a)) best = c; return best; };
+  }
+  /** Word/PowerPoint tablosundaki her paragrafın sütunu (başlık: ilk satır). Dönüş: grup → restoreText place bilgisi */
+  function tablePlaces(groups, key, lang) {
+    const out = new Map(), tables = new Map(), finders = new Map();
+    for (const g of groups) {
+      if (g.view !== 'main' || !/<(?:w|a):tbl[\s>]/.test(g.part.xml)) continue;
+      if (!finders.has(g.part)) finders.set(g.part, tableCells(g.part.xml)); const c = finders.get(g.part)((g.nodes.find(n => !n.brk) || g.nodes[0]).start); if (!c) continue;
+      const id = g.part.name + '|' + c.table; if (!tables.has(id)) tables.set(id, { rows: [], at: [] }); const t = tables.get(id), row = t.rows[c.row] = t.rows[c.row] || [];
+      row[c.col] = row[c.col] == null ? joinNodes(g) : row[c.col] + ' ' + joinNodes(g); t.at.push([g, c]);
+    }
+    for (const t of tables.values()) {
+      const rows = Array.from(t.rows, r => r || []), heads = Array.from(rows[0] || [], h => (h || '').trim()); if (rows.length < 2 || heads.length < 2) continue;
+      const cols = S.answerColumns(key, undefined, heads, rows.slice(1), lang);
+      for (const [g, c] of t.at) if (c.row > 0 && heads[c.col]) { const v = joinNodes(g); out.set(g, { ...cols[c.col], whole: !!S.parseNumber(v, lang) || !!S.parseDate(v) }); }
+    }
+    return out;
+  }
   /** Etiketli Word ya da PowerPoint dosyasını gerçek değerlerle yazar. opts: restoreText seçenekleri */
   async function docRestore(bytes, key, opts = {}) {
     let links = 0; const T = tally(), byToken = new Map(Object.values(key.entries).map(e => [e.token, e]));
@@ -587,10 +636,11 @@
       }
     });
     const groups = groupsOf(parts), slideOf = await notesMap(zip); T.done = links;
+    const places = tablePlaces(groups, key, opts.lang);
     const outs = groups.map(g => {
       const txt = joinNodes(g);
       if (!/\d/.test(txt)) return g.nodes.map(n => n.value);
-      const r = S.restoreText(txt, key, opts), sl = g.part.main && kind === 'pptx' ? (opts.lang === 'en' ? 'slide ' : 'slayt ') + num(g.part.name) : ''; T.add({ ...r, changed: r.done + r.dates + r.nums }, sl || placeName(placeOf(g, slideOf), opts.lang));
+      const r = S.restoreText(txt, key, places.has(g) ? { ...opts, place: places.get(g) } : opts), sl = g.part.main && kind === 'pptx' ? (opts.lang === 'en' ? 'slide ' : 'slayt ') + num(g.part.name) : ''; T.add({ ...r, changed: r.done + r.dates + r.nums }, sl || placeName(placeOf(g, slideOf), opts.lang));
       return S.redistribute(g.nodes.map(n => n.value), r.parts, p => p.t ? p.v : p.on ? p.to : p.from);
     });
     const per = editsFor(groups, outs);
@@ -654,6 +704,7 @@
     const book = { sheets }, names = {};
     for (const d of (wb.Workbook && wb.Workbook.Names) || []) if (d.Name && d.Ref && !/^_xlnm/.test(d.Name)) names[d.Name] = d.Ref;
     if (Object.keys(names).length) book.names = names;
+    const fmts = Object.entries(wb.SSF || {}).filter(([i, z]) => +i > 80 && typeof z === 'string' && (z.match(/"[^"]*"/g) || []).some(q => /\p{L}{2}/u.test(q))).map(([, z]) => z); if (fmts.length) book.formats = [...new Set(fmts)];
     return book;
   }
   /** SheetJS sayıyı İngilizce ayırıcıyla yazar ("12,507.50 ₺"); Türkçede "12.507,50 ₺" gösterilir. Çok büyük ve üslü sayı olduğu gibi yazılır. */
@@ -695,8 +746,9 @@
       }
       XLSX.utils.book_append_sheet(wb, ws, so.outName.slice(0, 31));
     }
+    wb.SSF = { 0: 'General' }; // SheetJS son okunan dosyanın sayı biçimlerini (0" Zümrüt Konak") her çıktıya yazar; yalnız hücrelerin kendi biçimi girsin
     return wb;
   }
 
-  return { init, excelExtras, plainWorkbook, checkInflate, bookFromSheetJS, stripNotes, excelMaskPreserve, excelRestore, sheetjsRestore, docInfo, docMask, docRestore, pdfText };
+  return { init, markHiddenSheets, excelExtras, plainWorkbook, checkInflate, bookFromSheetJS, stripNotes, excelMaskPreserve, excelRestore, sheetjsRestore, docInfo, docMask, docRestore, pdfText };
 });

@@ -300,3 +300,35 @@ test('M29 + M67 + M68: gizli satır ve sütun, Türkçe ayırıcılı sayı, son
   assert.equal(S.toTSV(res.sheets[0], 'tr', sh.rows).split('\n')[1].split('\t').slice(0, 4).join('|'), 'x|897,5382|12.507,50 ₺|10,0%');
   assert.equal(O.bookFromSheetJS(XLSX, XLSX.read(bytes, {}), 'en').sheets[0].rows[1][2], '12,507.50 ₺');
 });
+
+// 16 Aralık 2026, düzeltmelerin bağımsız denetimi (N3, N5, N8, N19): dosya yolları.
+test('N8: ad taşıyan Excel sayı biçimi çıkan dosyada kalmaz; hücre sayı kalır, geri açınca biçim döner', async () => {
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('S'); ws.addRows([['Proje', 'Adet', 'Tutar'], ['Zümrüt Konak', 12, 100], ['Kuzey', 7, 200]]); ws.getCell('B2').numFmt = '0" Zümrüt Konak"'; ws.getCell('C2').numFmt = '0" Zümrüt Konak"'; ws.getCell('B3').numFmt = '0" kg"';
+  const bytes = await bytesOf(wb), book = O.bookFromSheetJS(XLSX, XLSX.read(bytes, { cellDates: true, cellStyles: true }), 'tr'), key = S.newKey(); key.factor = 2;
+  const res = S.maskBook(book, key, { sheets: [{ hdr: true, cols: { 0: { action: 'tag' }, 2: { action: 'scale' } } }], propagate: true, lang: 'tr' }); S.commit(key, res); assert.equal(res.leaks.total + res.near.total, 0);
+  const out = await O.excelMaskPreserve(bytes, book, res, {}); assert.ok(!/Zümrüt/.test(await allText(out.bytes)));
+  const w = new ExcelJS.Workbook(); await w.xlsx.load(out.bytes); assert.deepEqual(['B2', 'C2'].map(c => [w.worksheets[0].getCell(c).value, w.worksheets[0].getCell(c).numFmt]), [[12, '0" [PROJE_1]"'], [200, '0" [PROJE_1]"']]); assert.equal(w.worksheets[0].getCell('B3').numFmt, '0" kg"');
+  const duz = XLSX.write(O.plainWorkbook(XLSX, book, res, 'tr'), { type: 'buffer', bookType: 'xlsx' }); assert.ok(!/Zümrüt/.test(await allText(duz)), 'biçimsiz çıktıya da son okunan dosyanın biçimleri girmez');
+  const b = new ExcelJS.Workbook(); await b.xlsx.load((await O.excelRestore(out.bytes, key, RO)).bytes); assert.deepEqual(['B2', 'C2'].map(c => [b.worksheets[0].getCell(c).value, b.worksheets[0].getCell(c).numFmt]), [[12, '0" Zümrüt Konak"'], [100, '0" Zümrüt Konak"']]);
+});
+
+test('N3: Excel ve Word yanıtına eklenen KDV sütunu da açılır, pay sütunu aynen kalır', async () => {
+  const { key } = await iki(), rows = [['Operasyon', 'Tutar', 'Ek', 'Pay'], ['[OPERASYON_1]', 1700000, 340000, 0.9988], ['[OPERASYON_2]', 2090, 418, 0.0012], ['Toplam', 1702090, 340418, 1]];
+  const ai = new ExcelJS.Workbook(); ai.addWorksheet('Analiz').addRows(rows); const bytes = await bytesOf(ai), r = await O.excelRestore(bytes, key, RO), w = new ExcelJS.Workbook(); await w.xlsx.load(r.bytes);
+  const beklenen = [['Mavi Köprü', 850000, 170000, 0.9988], ['Demir Yol', 1045, 209, 0.0012], ['Toplam', 851045, 170209, 1]]; assert.deepEqual([2, 3, 4].map(n => w.worksheets[0].getRow(n).values.slice(1)), beklenen); assert.deepEqual(r.unsure.map(u => u.from), [2090], 'yalnız yıla benzeyen sayı sorulur');
+  const x = XLSX.read(bytes, { cellNF: true }), t = O.sheetjsRestore(XLSX, x, key, RO); assert.deepEqual(XLSX.utils.sheet_to_json(x.Sheets.Analiz, { header: 1 }).slice(1), beklenen); assert.equal(t.unsure.length, 1);
+  const tc = v => '<w:tc>' + P(R(typeof v === 'number' ? v.toLocaleString('tr-TR', { maximumFractionDigits: 4 }) : v)) + '</w:tc>', d = await O.docRestore(await word('<w:tbl>' + rows.map(q => '<w:tr>' + q.map(tc).join('') + '</w:tr>').join('') + '</w:tbl>' + P(R('son'))), key, RO);
+  assert.equal((await O.docInfo(d.bytes)).body, ['Operasyon', 'Tutar', 'Ek', 'Pay', 'Mavi Köprü', '850.000', '170.000', '0,9988', 'Demir Yol', '1.045', '209', '0,0012', 'Toplam', '851.045', '170.209', '1', 'son'].join('\n'));
+});
+
+test('N5: Word simgesinin (w:sym) ve rakamın hemen ardından gelen ad da gizlenir', async () => {
+  const m = await O.docMask(await word(P(R('Proje') + '<w:r><w:sym w:font="Wingdings" w:char="F0E0"/></w:r>' + R('Zümrüt Konak')) + P(R('2026') + R('Zümrüt Konak'))), S.newKey(), { manual: secret });
+  const t = await allText(m.bytes); assert.ok(!/Zümrüt|Konak/.test(t)); assert.match(t, /w:char="F0E0"/); clean(m);
+});
+
+test('N19: .ods dosyasının gizli sayfası okunurken bilinir', async () => {
+  const wb = XLSX.utils.book_new(); for (const n of ['Açık', 'Gizli']) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Ad'], ['x']]), n);
+  const z = await JSZip.loadAsync(XLSX.write(wb, { type: 'buffer', bookType: 'ods' })); let x = await z.file('content.xml').async('string');
+  x = x.replace(/<table:table table:name="Gizli"[^>]*>/, '<table:table table:name="Gizli" table:style-name="gz">').replace('<office:automatic-styles>', '<office:automatic-styles><style:style style:name="gz" style:family="table"><style:table-properties table:display="false"/></style:style>'); z.file('content.xml', x); const bytes = await z.generateAsync({ type: 'uint8array' });
+  const k = XLSX.read(bytes, { cellDates: true }); await O.markHiddenSheets(await O.checkInflate(bytes), k); assert.deepEqual(O.bookFromSheetJS(XLSX, k, 'tr').sheets.map(s => [s.name, s.hidden]), [['Açık', false], ['Gizli', true]]);
+});

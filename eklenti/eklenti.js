@@ -201,11 +201,11 @@
       const res = S.maskBook(book, st.key, cfg);
       box.textContent = '';
       if ((res.leaks.total || res.near.total) && !st.armed) {
-        const at = l => `${l.value} (${l.where.cell ? l.where.sheet + ' · ' + l.where.cell : l.where.label || l.where.sheet})`;
+        const at = l => `${l.value} (${l.where.cell ? l.where.sheet + ' · ' + l.where.cell : l.where.label || l.where.sheet || l.where.format})`;
         const n = document.createElement('div'); n.className = 'notice';
         const line = x => { const p = document.createElement('div'); p.textContent = x; n.append(p); };
         if (res.leaks.total) line(t('leaks', { n: nf(res.leaks.total), l: res.leaks.list.slice(0, 8).map(at).join(', ') }));
-        if (res.near.total) line(t('near', { n: nf(res.near.total), l: res.near.list.slice(0, 8).map(at).concat(res.near.cols.slice(0, 4).map(c => t('nearCol', { h: c.sheet + ' · ' + c.header }))).join(', ') }));
+        if (res.near.total) line(t('near', { n: nf(res.near.total), l: res.near.list.slice(0, 8).map(at).concat(res.near.cols.slice(0, 4).map(c => t('nearCol', { h: c.sheet + ' · ' + c.header })), (res.near.calc || []).map(c => `${c.header} = ${c.by.join(' ' + c.op + ' ')}`)).join(', ') }));
         const row = document.createElement('div'); row.className = 'row';
         if (cfg.propagate && res.near.list.length && !st.hideNear) row.append(btn(t('fixNear'), () => { st.hideNear = true; doMask(); }));
         if (!cfg.propagate) row.append(btn(t('fixProp'), () => { $('optProp').checked = true; st.armed = false; doMask(); }));
@@ -242,7 +242,7 @@
   const isDateFmt = f => /(^|[^\\"])(d|y)/i.test(String(f || '')) && !/^(General|Genel|0|#)/i.test(String(f || ''));
   /** Hücrenin geri açılmış hali: { value, changed, unknown, unsure }. x: { v, f, h (başlık), fmt, sheet, idx, label } */
   function openCell(x, key, unsure, ren) {
-    const o = { numbers: true, dates: true, lang: LANG, unsure, sheet: x.sheet, idx: x.idx, label: x.label, typed: 'n', cur: /[₺$€£]|TL|USD|EUR|GBP/.test(x.fmt), pct: /%/.test(x.fmt) };
+    const o = { numbers: true, dates: true, lang: LANG, unsure, sheet: x.sheet, idx: x.idx, label: x.label, col: x.col, typed: 'n', cur: /[₺$€£]|TL|USD|EUR|GBP/.test(x.fmt), pct: /%/.test(x.fmt) };
     if (typeof x.f === 'string' && x.f.startsWith('=')) { const r = S.restoreFormula(x.f, key, o, ren); return { ...r, value: r.formula }; } // sayfa adını Excel kendisi değiştirir
     return typeof x.v === 'number' && isDateFmt(x.fmt) ? S.restoreSerial(x.v, key, o, x.h) : S.restoreValue(x.v, key, o, x.h);
   }
@@ -257,10 +257,10 @@
         for (const { ws, u, name } of list) {
           if (u.isNullObject) continue;
           const F = u.formulas, V = u.values, N = u.numberFormat, real = key.sheetNames[name], to = real && !list.some(x => x.name === real) ? real.slice(0, 31) : name;
-          let changed = false;
+          let changed = false; const cols = S.answerColumns(key, name, V[0], V.slice(1), LANG);
           for (let r = 0; r < V.length; r++) for (let c = 0; c < V[r].length; c++) {
             if (V[r][c] === '' && !F[r][c]) continue;
-            const x = { v: V[r][c], f: F[r][c], h: r > 0 ? String(V[0][c]) : null, fmt: String(N[r][c] || ''), sheet: name, idx: c, label: String(V[r].find(q => typeof q === 'string' && q) || '') }, y = openCell(x, key, undefined, {});
+            const x = { v: V[r][c], f: F[r][c], h: r > 0 ? String(V[0][c]) : null, fmt: String(N[r][c] || ''), sheet: name, idx: c, col: r > 0 && V[0][c] !== '' ? cols[c] : undefined, label: String(V[r].find(q => typeof q === 'string' && q) || '') }, y = openCell(x, key, undefined, {});
             (y.unknown || []).forEach(q => unknown.add(q));
             if (y.unsure.length) maybe.push({ ...x, to, r: u.rowIndex + r, c: u.columnIndex + c, list: y.unsure });
             if (y.changed) { F[r][c] = y.value; done++; changed = true; }
