@@ -119,8 +119,12 @@ test('seçimsiz sayfa son kontrolde uyarılır', () => {
 
 test('etiket adı gizli değeri ele verirse uyarır', () => {
   const b = { sheets: [S.makeSheet('S', [['Ürün', 'Proje Atlas'], ['Proje Atlas', '5']])] };
-  const r = S.maskBook(b, S.newKey(), cfg({ 0: { action: 'tag' }, 1: { action: 'tag' } }));
+  // Başlıktan üretilen etiket artık gizli değeri taşımaz (SUTUN_B olur); kullanıcı etikete kendisi yazarsa uyarı sürer.
+  const r = S.maskBook(b, S.newKey(), cfg({ 0: { action: 'tag' }, 1: { action: 'tag', label: 'PROJE_ATLAS' } }));
   assert.ok(r.leaks.list.some(l => l.where.label));
+  const oto = S.maskBook(b, S.newKey(), cfg({ 0: { action: 'tag' }, 1: { action: 'tag' } }));
+  assert.equal(oto.leaks.total, 0);
+  assert.equal(S.toAOA(oto.sheets[0])[1][1], '[SUTUN_B_1]');
 });
 
 test('geri açma: kaçışlı, köşeli parantezsiz ve bilinmeyen etiketler', () => {

@@ -35,7 +35,7 @@ sirdas/
 | `restoreText` / `restoreValue` | Geri açma. Metin için parçalar döndürür, Excel hücresi için tek değer. |
 | `makeProfile` / `applyProfile` / `profileScore` | Şablonlar: sütun kurallarını **başlık adıyla** kaydeder, aynı başlıklı dosyaya uygular, ne kadar uyduğunu ölçer. |
 | `encryptKey` / `decryptKey` | Anahtar dosyası: PBKDF2-SHA256 (250.000 tur) ile paroladan anahtar türetilir, içerik AES-GCM 256 ile şifrelenir. |
-| `makeMatcher(değerler)` | Binlerce değeri tek geçişte arayan eşleyici (aşağıda). |
+| `makeFinder(değerler)` | Gizlenen değerleri her yazılışıyla, sayı ve tarihleri değeriyle arayan bulucu (aşağıda). |
 
 ### maskBook'un üç turu
 1. **Seçimler.** Her hücre için şu sıra izlenir: kullanıcı bu hücreyi açtıysa (delik) dokunulmaz; başlık satırıysa yalnızca açıkça seçildiyse gizlenir; sütun kuralı varsa işlem uygulanır (etiketle, çıkar, ölçekle, aralık, tarih, grup); tek hücre seçildiyse etiketlenir. Gizlenen her metin değeri bir “havuza” eklenir.
@@ -60,8 +60,14 @@ Değişmeyen hücre özgün değerini korur (metin, sayı ya da tarih). Değişe
 ### Sayı biçimi tuzağı
 `412.000` Türkçede dört yüz on iki bin, İngilizcede dört yüz on iki tam sıfırdır. `parseNumber(v, hint)` tek ayırıcı ve ardından tam üç hane gördüğünde dile bakar: `tr` ise binlik, `en` ise ondalık sayar. Excel'den gelen sayılar zaten sayı olarak (ham değer) gelir ve bu sorunu yaşamaz.
 
-### Hız: makeMatcher
-İlk sürüm her terim için `[pP][rR][oO]…` gibi harf sınıflı bir regex kuruyordu; 20.000 satır 5,2 saniye sürüyordu. Şimdi hücre Türkçe kurala göre küçük harfe çevriliyor ve düz metin regex'iyle aranıyor; aynı iş 0,9 saniye. Küçük harfe çevirince uzunluğu değişen nadir metinlerde eski yavaş yola düşülür, sonuç değişmez.
+### Gizlenen değeri her yazılışıyla bulmak: makeFinder
+Seçilen değer çıktıda çoğu zaman başka bir yazılışla kalır: `BLUE BRIDGE`, `yıldırım inşaat` (A.Ş. olmadan), `Mavi Köprünün`, `45.250 TL`, `2 Mart 2026`. `makeFinder(değerler)` bunları tek geçişte arar.
+- **Sözcükler:** Metin `foldText` ile katlanır (küçük harf, i/ı/I/İ aynı, aksan yok; uzunluk değişmediği için konumlar kaymaz) ve sözcük ağacında (trie) aranır. Değer sayısında sınır yoktur; eski tek büyük regex 5.000 değerden sonrasını aramıyordu.
+- **Sayı ve tarih:** Gizlenen sayı ve gün, yazılışına değil değerine göre aranır (`412345` = `412.345` = `412.345,00`; `02.03.2026` = `2 Mart 2026`). Başka hücrede bulununca etiketlenir; ölçeklenmez, çünkü geri açarken hangi hücrenin ölçeklendiği bilinemezdi.
+- **Kesin / belirsiz:** Her eşleşme `sure` taşır. Kesin olan gizlenir. Belirsiz olan (1–2 harfli ad, küçük sayı, `Aliye` gibi ek olabilecek yazılış, tek sözcüğe inen firma adı) gizlenmez, `near` listesine yeriyle girer. `cfg.hideNear` onları da gizler.
+- **Formüller:** `bookFromSheetJS` formülleri `sheet.formulas` içinde verir; `derivedCells` gizli sayıdan hesaplanan ve seçilmemiş hücreleri (KDV = Tutar × 0,2) zinciriyle bulur.
+
+**Kural:** Yeşil "Açık kalan gizli değer bulunmadı" yazısı ancak `leaks.total` ve `near.total` sıfırken çıkar. Yeni bir yazılış ya da saklanma yeri eklerken önce `test/acik-kalan.test.js` içine satır ekle.
 
 ## 3. Arayüz (src/app.js)
 - **`state`:** Açık kitap, sayfa ayarları (`sheetCfg`: kurallar, seçili hücreler, delikler), seçenekler, anahtar, son sonuç.
@@ -80,7 +86,8 @@ SheetJS hızlı okur ama ücretsiz sürümü biçimi yazamaz. ExcelJS biçimi ko
 - **Yazma (ExcelJS):** `excelMaskPreserve`, asıl dosyayı ExcelJS ile açar ve yalnızca hücre **değerlerini** değiştirir; stil olduğu gibi kalır.
 - **Temizlik:** Notlar ExcelJS'e verilmeden dosyadan sökülür (`stripNotes`). Hem değer sızdırırlar hem de bazı programların yazdığı not biçimini ExcelJS okuyamaz. Ardından formüller değere çevrilir; açılır listeler, koşullu biçimler, tablolar, görseller, tanımlı adlar, üst ve alt bilgiler ve belge özellikleri silinir.
 - **Birleştirilmiş hücreler:** ExcelJS'te alt hücreye yazmak ana hücreyi değiştirir, bu yüzden alt hücreler atlanır.
-- **Grafik ve pivot tablolar:** ExcelJS bunları yeniden yazmaz, böylece önbelleklerindeki gerçek veri de dosyaya girmez.
+- **Grafik, görsel, metin kutusu, pivot tablo:** Çizimler ve resim dosyaları ExcelJS'e verilmeden sökülür (`stripNotes`); görselin asıl baytları böylece dosyada kalmaz. `excelExtras` bunları sayar, arayüz indirmeden önce ve sonra söyler.
+- **Değişmeyen hücreye dokunulmaz:** Süre hücrelerini (`[h]:mm`) yeniden yazmak 24 saat kaydırıyordu; artık yalnız maskelenen hücre yazılır.
 
 ### Word ve PowerPoint: XML tarayıcı
 Bir .docx ya da .pptx, içinde XML dosyaları olan bir zip'tir. Metin `<w:t>` (Word) ve `<a:t>` (PowerPoint) öğelerinde durur; bir paragraf da (`<w:p>`, `<a:p>`) birden çok "parça"ya (run) bölünebilir. Örneğin "**Proje** Atlas" yazıldığında "Proje" kalın bir parça, "Atlas" ayrı bir parçadır.
@@ -88,7 +95,7 @@ Bir .docx ya da .pptx, içinde XML dosyaları olan bir zip'tir. Metin `<w:t>` (W
 2. **Maskeleme:** Paragrafın parçaları birleştirilir ve `maskTexts` ile maskelenir. Bütün paragraflar tek defterle, iki turda işlenir; 5. paragrafta bulunan ad 2. paragrafta da gizlenir.
 3. **Dağıtma:** `redistribute` etiketi değerin başladığı parçaya yazar ve değerin diğer parçalardaki harflerini siler. Etiket ilk parçanın biçimini alır.
 4. **Yazma:** `xmlApply`, yalnızca değişen metin aralıklarını yazar.
-5. **Temizlik:** `scrub` belge özelliklerini, yorum ve değişiklik yazarlarını, önizleme resmini ve gömülü nesneleri (grafiklerin Excel verisi) temizler. Bağlantı adreslerindeki değerler de maskelenir. 1.2.5'ten beri (denetim GH-017) **öznitelikteki** değerler de temizlenir: şekil/resim adı, alternatif metni ve başlığı (`wp:docPr`, `p:cNvPr` → "Nesne 7"), basit alan kodu talimatı (`w:fldSimple w:instr`), Word belge değişkenleri (`settings.xml → w:docVars`), iliştirilmiş şablon yolu ve özel özellik adları. Eski PowerPoint yorum metni (`p:text`) maskelenir.
+5. **Temizlik:** `scrub` belge özelliklerini, yorum ve değişiklik yazarlarını, önizleme resmini ve gömülü nesneleri (grafiklerin Excel verisi) temizler. Harici bağlantı adresleri `https://baglanti.invalid/BAGLANTI_1` olur, gerçeği anahtarda durur ve geri açınca döner. Yer imi, içerik denetimi ve slayt adları temizlenir. Üst bilgi, yorum, konuşmacı notu ve grafik metni ekranda ayrı bölüm olarak gösterilir; `docMask` bitmiş dosyayı bir kez daha tarar (`scanOut`). 1.2.5'ten beri (denetim GH-017) **öznitelikteki** değerler de temizlenir: şekil/resim adı, alternatif metni ve başlığı (`wp:docPr`, `p:cNvPr` → "Nesne 7"), basit alan kodu talimatı (`w:fldSimple w:instr`), Word belge değişkenleri (`settings.xml → w:docVars`), iliştirilmiş şablon yolu ve özel özellik adları. Eski PowerPoint yorum metni (`p:text`) maskelenir.
 
 ### Sızıntı korpusu (mcp/sizinti.test.mjs)
 Maskelemenin vaadi "dışarı çıkan dosyada sır yok"tur; bunu örnek dosyayla değil **saldırgan** dosyayla sınarız. Test, tek bir sırrı (kanarya) Word, PowerPoint ve Excel'in görünmeyen köşelerine saklar: dipnot, sonnot, yorum ve yazarı, izlenen silme, alan kodu, metin kutusu, resim alt metni, belge değişkeni, özel/çekirdek özellik, harici bağlantı, customXml, slayt şablonu, gizli ve çok gizli sayfa, not, formül, veri doğrulama listesi, koşullu biçim, üst/alt bilgi, tanımlı ad, tablo, sayfa adı. Maskeleme sonrası zip'teki **her** parçada (iç içe Office dosyaları dahil; ham bayt, XML çözülmüş metin ve UTF-16) kanaryayı arar. Hata yolunda yarım çıktı yazılmadığı ve hata iletisinde sır olmadığı da denetlenir.
@@ -102,7 +109,8 @@ Geri açma aynı yolu tersinden izler.
 ### JSON ve XML alanları
 `structFields`, JSON'da `kayitlar[].musteri.ad`, XML'de `Liste/Musteri/Ad` ve öznitelik için `Liste/Musteri/@vkn` biçiminde alan yolları çıkarır. `maskStruct` kuralları bu yollarla uygular.
 - **JSON:** Veri yeniden yazılır; girinti korunur.
-- **XML:** Yalnızca değişen aralıklar yazılır, böylece yorumlar, boşluklar ve öznitelik sırası aynen kalır.
+- **XML:** Yalnızca değişen aralıklar yazılır, böylece boşluklar ve öznitelik sırası aynen kalır. Gizlenen değer yorumda, işlem yönergesinde ve satır içi etiketle bölünmüş metinde de aranır; yazılan XML bir kez daha taranır.
+- **JSON sayıları:** `12345678901234567890` ve `1000.00` gibi yazımlar JavaScript sayısına çevrilince bozulur; `parseJSON` ve `stringifyJSON` bunları harfi harfine taşır.
 - **Geri açma:** Ölçeklenen ve kaydırılan alanlar alan adıyla tanınır, Excel'deki başlık adı mantığının aynısı.
 
 ### PDF
@@ -129,8 +137,9 @@ pdf.js sayfaların metnini çıkarır ve metin Metin görünümünde maskelenir.
 
 ## 5. Testler
 `npm test` üç şey çalıştırır:
-- **Çekirdek testleri (23):** Doğrulayıcılar, etiket tutarlılığı, değer yayma, sızıntı, çıkarma, ölçekleme ve geri çevirme, tarih kaydırma (haftanın günü), aralık ve grup, hücre ve delik, çok sayfa, şablon, şifreleme, sayı ayrıştırma, 20.000 satırlık hız testi; ayrıca bölünmüş paragraflar, JSON ve XML alanları.
-- **Ofis testleri (4):** Biçimli Excel (renk, sayı biçimi, temizlik, geri açma), Word, PowerPoint (grafik verisi dahil) ve PDF; deneme belgeleri `test/ornek/` içinde.
+- **Çekirdek testleri:** Doğrulayıcılar, etiket tutarlılığı, değer yayma, sızıntı, çıkarma, ölçekleme ve geri çevirme, tarih kaydırma (haftanın günü), aralık ve grup, hücre ve delik, çok sayfa, şablon, şifreleme, sayı ayrıştırma, 20.000 satırlık hız testi; ayrıca bölünmüş paragraflar, JSON ve XML alanları.
+- **Açık kalan değer testleri (`test/acik-kalan.test.js`):** Gizlenen değerin başka yazılışı, sayı ve tarih karşılığı, formül sonucu; her biri yeniden üretilmiş bir sızıntıdır.
+- **Ofis testleri:** Biçimli Excel (renk, sayı biçimi, temizlik, geri açma), Word, PowerPoint (grafik verisi dahil) ve PDF; deneme belgeleri `test/ornek/` içinde.
 - **MCP testi:** Gerçek bir MCP istemcisiyle sunucuyu başlatır, dosyayı maskeler, yanıtı kaydeder, dosyayı geri açar. Sonunda yapay zekâ tarafına giden her yanıtta gerçek değer aranır; bulunursa test başarısız olur.
 
 ## 6. Bilerek yapılmayanlar

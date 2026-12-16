@@ -136,3 +136,105 @@ test('yanlış beyanlı zip: dizin küçük der, açılan veri büyük; açılı
   assert.ok(await O.checkInflate(new Uint8Array(ornek('rapor.docx'))), 'normal dosya geçer');
   assert.equal(await O.checkInflate(new TextEncoder().encode('zip değil')), null);
 });
+
+// 16 Aralık 2026 incelemesi: gizlenen değer bitmiş dosyada açık kalmasın, kalıyorsa yeşil yazı çıkmasın (M5–M66).
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+const P = t => `<w:p>${t}</w:p>`, R = t => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`;
+const word = async (body, extra = {}) => { const z = new JSZip(); z.file('word/document.xml', `<w:document ${W}><w:body>${body}</w:body></w:document>`); for (const k in extra) z.file(k, extra[k]); return z.generateAsync({ type: 'uint8array' }); };
+const secret = [{ term: 'Zümrüt Konak', label: 'PROJE' }];
+const clean = m => { assert.deepEqual([m.leaks.total, m.near.total], [0, 0], JSON.stringify([m.leaks, m.near])); };
+const xlsxMask = async (wb, cols, opt = {}) => {
+  const bytes = new Uint8Array(await wb.xlsx.writeBuffer()), book = O.bookFromSheetJS(XLSX, XLSX.read(bytes, { cellDates: true }), 'tr'), key = S.newKey(); key.factor = 2;
+  const res = S.maskBook(book, key, { sheets: book.sheets.map((_, i) => (i ? {} : { hdr: true, cols })), propagate: true, ...opt }); S.commit(key, res);
+  return { bytes, book, key, res, out: await O.excelMaskPreserve(bytes, book, res, {}) };
+};
+
+test('M9: üst/alt bilgi, yorum, konuşmacı notu ve grafik metni ekranda gösterilir', async () => {
+  const b = await word(P(R('Gövde')), { 'word/header1.xml': `<w:hdr ${W}>${P(R('gizli 987654'))}</w:hdr>`, 'word/footer1.xml': `<w:ftr ${W}>${P(R('Baltacı özel'))}</w:ftr>`, 'word/comments.xml': `<w:comments ${W}><w:comment w:id="0" w:author="x">${P(R('kod ALFA-7'))}</w:comment></w:comments>` });
+  const i = await O.docInfo(b);
+  assert.equal(i.body, 'Gövde'); assert.equal(i.text, 'Gövde\n\n── üst bilgi ──\ngizli 987654\n\n── alt bilgi ──\nBaltacı özel\n\n── yorumlar ──\nkod ALFA-7');
+  assert.match((await O.docInfo(b, 'en')).text, /── header ──\ngizli 987654/);
+  assert.match((await O.docInfo(ornek('sunum.pptx'))).text, /── konuşmacı notu, slayt \d+ ──\n/);
+});
+
+test('M10: satır sonu ve sekmeyle bölünen ad Word ve PowerPoint’te gizlenir', async () => {
+  const b = await word(P('<w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs></w:pPr>' + '<w:r><w:t>Zümrüt</w:t><w:br/><w:t>Konak satır</w:t></w:r>') + P('<w:r><w:t>Zümrüt</w:t><w:tab/><w:t>Konak sekme</w:t></w:r>'));
+  const m = await O.docMask(b, S.newKey(), { manual: secret });
+  assert.equal(m.preview, '[PROJE_1] satır\n[PROJE_1] sekme'); assert.ok(!/Zümrüt|Konak/.test(await allText(m.bytes))); clean(m);
+  const z = new JSZip(); z.file('ppt/presentation.xml', '<p:presentation/>'); z.file('ppt/slides/slide1.xml', '<p:sld><p:cSld name="Zümrüt Konak"><a:p><a:r><a:t>Zümrüt</a:t></a:r><a:br/><a:r><a:t>Konak satır</a:t></a:r></a:p></p:cSld></p:sld>');
+  const s = await O.docMask(await z.generateAsync({ type: 'uint8array' }), S.newKey(), { manual: secret });
+  assert.equal(s.preview, '[PROJE_1] satır'); assert.ok(!/Zümrüt|Konak/.test(await allText(s.bytes)), 'slayt adı da (M36)'); clean(s);
+});
+
+test('M11: izlenen silmenin hemen ardından eklenen ad gizlenir; ikiye bölünen ad bildirilir', async () => {
+  const b = await word(P(R('Müşteri: ') + '<w:del w:id="1"><w:r><w:delText>Eski Firma</w:delText></w:r></w:del><w:ins w:id="2">' + R('Zümrüt Konak') + '</w:ins>'));
+  const m = await O.docMask(b, S.newKey(), { manual: secret });
+  assert.equal(m.preview, 'Müşteri: [PROJE_1]'); assert.ok(!/Zümrüt/.test(await allText(m.bytes))); clean(m);
+  const c = await O.docMask(await word(P(R('Zümrüt ') + '<w:del w:id="1"><w:r><w:delText>Konak</w:delText></w:r></w:del>')), S.newKey(), { manual: secret });
+  assert.ok(c.leaks.total + c.near.total > 0, 'değişiklik reddedilince okunacak ad');
+});
+
+test('M24: bağlantı adresleri nötrlenir, geri açınca asıl adres döner', async () => {
+  const urls = ['https://ornek.local/Zumrut%20Konak?x=1', 'mailto:zumrut@konak.com'];
+  const b = await word(P(R('metin') + '<w:r><w:instrText xml:space="preserve"> HYPERLINK "https://crm.local/Zumrut-Konak" </w:instrText></w:r>'), { 'word/_rels/document.xml.rels': `<Relationships>${urls.map((u, i) => `<Relationship Id="r${i}" Type="t/hyperlink" ${i ? `TargetMode="External" Target="${u}"` : `Target="${u}" TargetMode="External"`}/>`).join('')}</Relationships>` });
+  const key = S.newKey(), m = await O.docMask(b, key, { manual: secret }); S.commit(key, m.result);
+  assert.ok(!/zumrut|konak/i.test(await allText(m.bytes))); assert.equal(m.report.links, 3); clean(m);
+  const back = await allText((await O.docRestore(m.bytes, key)).bytes);
+  for (const u of [...urls, 'https://crm.local/Zumrut-Konak']) assert.ok(back.includes(u), u);
+});
+
+test('M36: içerik denetimi adı, yer imi ve ona giden alan kodu değeri taşımaz', async () => {
+  const b = await word(P('<w:sdt><w:sdtPr><w:alias w:val="Zümrüt Konak alanı"/><w:tag w:val="Zümrüt Konak"/></w:sdtPr><w:sdtContent>' + R('denetim') + '</w:sdtContent></w:sdt><w:bookmarkStart w:id="0" w:name="Zumrut_Konak"/><w:bookmarkEnd w:id="0"/><w:bookmarkStart w:id="1" w:name="_Toc1"/>' + '<w:r><w:instrText> REF Zumrut_Konak \\h </w:instrText></w:r><w:hyperlink w:anchor="Zumrut_Konak">' + R('git') + '</w:hyperlink>'));
+  const m = await O.docMask(b, S.newKey(), { manual: secret }), t = await allText(m.bytes);
+  assert.ok(!/z[uü]mr[uü]t/i.test(t), t); assert.match(t, /w:name="Yer_1"/); assert.match(t, /w:anchor="Yer_1"/); assert.match(t, / REF Yer_1 /); assert.match(t, /w:name="_Toc1"/); clean(m);
+});
+
+test('M36: gizlenemeyen bir köşede kalan değer bitmiş dosyada yakalanır', async () => {
+  const m = await O.docMask(await word(P(R('metin') + '<w:ozel w:x="Zümrüt Konak"/>')), S.newKey(), { manual: secret, dry: true });
+  assert.equal(m.bytes, null); assert.equal(m.leaks.total, 1); assert.equal(m.leaks.list[0].value, 'Zümrüt Konak');
+});
+
+test('M52: grafiğin sayı verisine etiket yazılmaz; gizlenen nokta çıkarılır ve sayılır', async () => {
+  const z = new JSZip(); z.file('ppt/presentation.xml', '<p:presentation/>'); z.file('ppt/slides/slide1.xml', '<p:sld><a:p><a:r><a:t>bütçe 412.345 TL</a:t></a:r></a:p></p:sld>');
+  z.file('ppt/charts/chart1.xml', '<c:chart><c:val><c:numRef><c:numCache><c:ptCount val="2"/><c:pt idx="0"><c:v>412345</c:v></c:pt><c:pt idx="1"><c:v>268500</c:v></c:pt></c:numCache></c:numRef></c:val></c:chart>');
+  const m = await O.docMask(await z.generateAsync({ type: 'uint8array' }), S.newKey(), { manual: [{ term: '412345', label: 'TUTAR' }] });
+  const x = await (await JSZip.loadAsync(m.bytes)).file('ppt/charts/chart1.xml').async('string');
+  assert.equal(x, '<c:chart><c:val><c:numRef><c:numCache><c:ptCount val="2"/><c:pt idx="1"><c:v>268500</c:v></c:pt></c:numCache></c:numRef></c:val></c:chart>');
+  assert.equal(m.report.chartPoints, 1); assert.equal(m.preview, 'bütçe [TUTAR_1] TL'); clean(m);
+});
+
+const ExcelJS = require('exceljs');
+test('M5 + M51: Excel görselinin baytları dosyada kalmaz; grafik, metin kutusu ve görsel indirmeden önce ve sonra sayılır', async () => {
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('S'); ws.addRows([['Ad', 'Tutar'], ['Zümrüt Konak', 5]]);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  ws.addImage(wb.addImage({ buffer: png, extension: 'png' }), 'D1:E2');
+  const z = await JSZip.loadAsync(await wb.xlsx.writeBuffer()), d = 'xl/drawings/drawing1.xml';
+  z.file(d, (await z.file(d).async('string')).replace('</xdr:wsDr>', '<xdr:twoCellAnchor><xdr:sp><xdr:txBody><a:p><a:r><a:t>Zümrüt Konak kutu</a:t></a:r></a:p></xdr:txBody></xdr:sp></xdr:twoCellAnchor><xdr:twoCellAnchor><xdr:graphicFrame><c:chart r:id="rId9"/></xdr:graphicFrame></xdr:twoCellAnchor></xdr:wsDr>'));
+  z.file('xl/charts/chart1.xml', '<c:chart><a:t>Zümrüt Konak grafik</a:t></c:chart>');
+  const bytes = await z.generateAsync({ type: 'uint8array' });
+  assert.deepEqual(await O.excelExtras(bytes), { charts: 1, shapes: 1, images: 1, pivots: 0 });
+  const book = O.bookFromSheetJS(XLSX, XLSX.read(bytes, { cellDates: true }), 'tr'), res = S.maskBook(book, S.newKey(), { sheets: [{ hdr: true, cols: { 0: { action: 'tag' } } }], propagate: true });
+  const out = await O.excelMaskPreserve(bytes, book, res, {}), o = await JSZip.loadAsync(out.bytes);
+  assert.deepEqual(Object.keys(o.files).filter(n => /media|drawing|chart/.test(n)), []);
+  assert.deepEqual([out.report.images, out.report.charts, out.report.shapes], [1, 1, 1]);
+  assert.ok(!/Zümrüt/.test(await allText(out.bytes)));
+});
+
+test('M6: formül sonucu kitaptan okunur ve bildirilir', async () => {
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('S'); ws.addRows([['Ad', 'Tutar', 'KDV'], ['x', 412345, { formula: 'B2*0.2', result: 82469 }]]);
+  const { res } = await xlsxMask(wb, { 1: { action: 'scale' } });
+  assert.deepEqual(res.near.list.map(x => [x.kind, x.where.cell]), [['formula', 'C2']]);
+});
+
+test('M22 + M66: süre hücresi 24 saat kaymaz, tarih sayılmaz; saatli tarih saatini korur', async () => {
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('S'); ws.addRows([['Ad', 'Süre', 'Saat'], ['x', 1.25, new Date(Date.UTC(2026, 2, 14, 9, 30))], ['y', 0.34375, new Date(Date.UTC(2026, 2, 15))], ['z', 2.5, null]]);
+  ws.getColumn(2).numFmt = '[h]:mm'; ws.getColumn(3).numFmt = 'dd.mm.yyyy hh:mm';
+  const seri = (b, a) => XLSX.read(b, {}).Sheets.S[a].v;
+  const { book, res, out, key } = await xlsxMask(wb, { 0: { action: 'tag' } });
+  assert.deepEqual(book.sheets[0].rows.slice(1).map(r => r[1]), ['30:00', '8:15', '60:00']);
+  assert.deepEqual(['B2', 'B3', 'B4'].map(a => seri(out.bytes, a)), [1.25, 0.34375, 2.5]);
+  assert.match(S.toTSV(res.sheets[0], 'tr'), /\t14\.03\.2026 09:30\n.*\t15\.03\.2026\n/);
+  const plain = O.plainWorkbook(XLSX, book, res, 'tr').Sheets.S; assert.deepEqual([plain.B2.t, plain.B2.v, plain.B2.z], ['n', 1.25, '[h]:mm']); assert.match(plain.C2.z, /hh:mm$/); assert.ok(!/hh/.test(plain.C3.z));
+  const t = await xlsxMask(wb, { 1: { action: 'tag' } });
+  assert.equal(seri((await O.excelRestore(t.out.bytes, t.key, {})).bytes, 'B2'), 1.25, 'etiketlenen süre geri açınca yine süredir');
+});

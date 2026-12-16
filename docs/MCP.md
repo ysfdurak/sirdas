@@ -46,7 +46,10 @@ claude mcp add -e SIRDAS_PAROLA=... sirdas -- node /yol/sirdas/mcp/sunucu.mjs /y
 | `sablonlari_listele` | Kayıtlı şablonları listeler. | Şablon adları, başlıklar ve işlemler. |
 | `anahtar_ozeti` | Anahtarda hangi türden kaç etiket olduğunu verir. | Sayılar. Gerçek değer dönmez. |
 
-Sızıntı uyarıları da değer içermez; yalnızca kaç tane olduğu ve hangi hücrede kaldığı söylenir.
+Sızıntı uyarıları da değer içermez; yalnızca kaç tane olduğu ve hangi hücrede kaldığı söylenir:
+- **`acik_kalan`:** Gizlenen değer çıktıda kesin olarak açık.
+- **`bakilacak`:** Gizlenen değere benzeyen ama emin olunamayan yerler (iki harfli ad, küçük sayı, ek almış ad, gizli sütundan hesaplanan formül sonucu, aynı adlı seçilmemiş sütun). `yakin_degerleri_gizle: true` sütun dışındakileri de gizler.
+- **`onizlemede_olmayan_bolumler`:** Word ve PowerPoint'te önizlemeye girmeyen ama dosyayla giden bölümler (üst bilgi, yorum, konuşmacı notu, grafik).
 
 ## Şablonlar
 Web sürümünde **Şablon → Dosyaya al** ile indirdiğin `.json` dosyasını `~/.sirdas/sablonlar/` klasörüne koy (Windows'ta `C:\Users\<ad>\.sirdas\sablonlar\`). Asistana “Haftalık şablonuyla maskele” demen yeterli. Şablon yoksa asistan önce `basliklari_goster` ile başlıkları görür, sonra hangi sütunları gizleyeceğini sana sorar.

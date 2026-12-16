@@ -17,6 +17,7 @@ const cfg = I.ayarlar(process.env, process.argv.slice(2));
 const server = new McpServer({ name: 'sirdas', version: I.S.VERSION }, {
   instructions: 'Sırdaş, kullanıcının dosyalarını yapay zekâya göndermeden önce maskeler. Gerçek değerleri sen hiç görmezsin; [OPERASYON_1] gibi etiketler, ölçeklenmiş sayılar ve kaydırılmış tarihler görürsün. ' +
     'Yanıtında etiketleri olduğu gibi, köşeli parantezleriyle yaz; ölçeklenmiş sayılarla hesap yapabilirsin (oranlar doğrudur). Gerçek değerleri tahmin etmeye çalışma. ' +
+    'Maskeleme özetinde “acik_kalan” ya da “bakilacak” doluysa dosya paylaşılmadan önce bunu yerleriyle kullanıcıya söyle. ' +
     'Sonucu kullanıcıya gerçek değerlerle vermek için yaniti_kaydet ya da geri_ac_dosya kullan; bunlar sonucu diske yazar, sana içerik döndürmez.'
 });
 const ok = obj => ({ content: [{ type: 'text', text: JSON.stringify(obj, null, 2) }], structuredContent: obj });
@@ -32,7 +33,7 @@ server.registerTool('basliklari_goster', {
 
 server.registerTool('maskele_dosya', {
   title: 'Dosyayı maskele',
-  description: 'Dosyayı maskeler, maskeli kopyayı diske yazar ve sana yalnızca maskeli önizlemeyi döndürür. Excel (.xlsx biçimiyle; formül, not, gizli sayfa temizlenir), CSV, Word ve PowerPoint (biçimiyle; terimler ve kişisel veriler belgenin her yerinde gizlenir), JSON/XML (alan yoluyla), PDF (yalnızca metin, .txt çıktı) ve düz metin. Anahtar kullanıcının bilgisayarında kalır; aynı değer her dosyada aynı etiketi alır.',
+  description: 'Dosyayı maskeler, maskeli kopyayı diske yazar ve sana yalnızca maskeli önizlemeyi döndürür. Excel (.xlsx biçimiyle; formül, not, grafik, gizli sayfa temizlenir), CSV, Word ve PowerPoint (biçimiyle; terimler ve kişisel veriler belgenin her yerinde gizlenir), JSON/XML (alan yoluyla), PDF (yalnızca metin, .txt çıktı) ve düz metin. Anahtar kullanıcının bilgisayarında kalır; aynı değer her dosyada aynı etiketi alır.',
   inputSchema: z.object({
     dosya: z.string().describe('Maskelenecek dosyanın tam yolu'),
     sablon: z.string().optional().describe('Kayıtlı şablonun adı ya da .json şablon dosyasının yolu (sablonlari_listele)'),
@@ -43,6 +44,7 @@ server.registerTool('maskele_dosya', {
     deger_yay: z.boolean().optional().describe('Gizlenen değerler başka hücrelerde geçerse onları da gizle (varsayılan açık)'),
     sayfa_adlarini_gizle: z.boolean().optional().describe('Varsayılan açık'),
     kisisel_veri: z.boolean().optional().describe('Kişisel verileri (ad, T.C. kimlik, IBAN, telefon…) otomatik bul'),
+    yakin_degerleri_gizle: z.boolean().optional().describe('Emin olunamayan eşleşmeleri de gizle: 1-2 harfli ad, küçük sayı, ekli yazılmış ad, gizli sütundan hesaplanan formül sonucu (varsayılan kapalı; özetteki “bakilacak” bunları yeriyle sayar)'),
     onizleme_satir: z.number().int().optional().describe('Sayfa başına önizleme satırı (1–500, varsayılan 50)'),
     cikti: z.string().optional().describe('Maskeli dosyanın yolu (varsayılan: kaynağın yanında .maskeli)')
   })

@@ -34,13 +34,13 @@
       needSel: 'Önce Excel’de bir hücre ya da aralık seç.', added: 'Eklendi: {w}.',
       ck_ready: '{n} kural hazır. Maskeli kopya yeni bir çalışma kitabı olarak açılır; bu kitaba dokunulmaz.', ck_none: 'Önce en az bir sütun ya da hücre seç.',
       working: 'Hazırlanıyor…', reading: 'Dosya okunuyor…', done: 'Maskeli kopya açıldı: {h} değer gizlendi, {s} sayı ölçeklendi, {d} tarih kaydırıldı. {r}',
-      leaks: 'Gizlediğin değerlerden {n} tanesi kopyada açık kalacak: {l}', fixProp: 'Başka hücrelerde de gizle', hiddenSheets: 'Gizli sayfalar kopyaya alınmadı: {s}.',
+      leaks: 'Gizlediğin değerlerden {n} tanesi kopyada açık kalacak: {l}', fixProp: 'Başka hücrelerde de gizle', near: 'Gizlediğin değerlerle eşleşebilecek {n} yer açık kalacak: {l}. Emin olamadığım için dokunmadım.', nearCol: 'aynı adlı sütun {h}', fixNear: 'Bunları da gizle', hiddenSheets: 'Gizli sayfalar kopyaya alınmadı: {s}.',
       popup: 'Tarayıcı maskeli kopyanın açılacağı yeni pencereyi engelledi. Bu site için açılır pencerelere izin verip tekrar dene.', popupCopied: 'Bu sırada maskeli sayfa panoya kopyalandı; yeni bir kitaba yapıştırabilirsin.',
       noCreate: 'Bu Excel sürümü yeni kitap açamıyor. Maskeli sayfa panoya kopyalandı; yeni bir kitaba yapıştırabilirsin.', fail: 'Olmadı: {e}',
       restored: '{n} hücre geri açıldı.', restoredNone: 'Bu kitapta anahtarla eşleşen etiket, sayı ya da tarih bulunamadı.', unknown: ' Anahtarda olmayan etiketler: {u}.',
       passShort: 'Parola en az 8 karakter olmalı.', keyStored: 'Saklandı. Aynı parolayla yükleyebilirsin.', keyLoaded: '{n} anahtar yüklendi.', keyBad: 'Açılamadı. Parolayı ve metni kontrol et.', keyNone: 'Bu bilgisayarda saklanan anahtar yok.', keyCopied: 'Kopyalandı. Parolayı ayrı bir yerde tut.', keyResetDone: 'Yeni oturum başladı.',
       tplApplied: '“{n}” uygulandı: {m} sütun eşleşti.', tplSaved: '“{n}” kaydedildi.', tplNeedName: 'Şablona bir ad ver.', tplNeedCols: 'Şablon yalnızca sütun kurallarını saklar; önce bir sütun ekle.',
-      fmt_formulas: '{n} formül değere çevrildi', fmt_notes: '{n} not', fmt_validations: '{n} açılır liste', fmt_conditional: '{n} koşullu biçim kuralı', fmt_tables: '{n} tablo tanımı', fmt_images: '{n} görsel', fmt_sheetsRemoved: '{n} sayfa', fmt_cleaned: 'Temizlenenler: {l}.'
+      fmt_formulas: '{n} formül değere çevrildi', fmt_notes: '{n} not', fmt_validations: '{n} açılır liste', fmt_conditional: '{n} koşullu biçim kuralı', fmt_tables: '{n} tablo tanımı', fmt_images: '{n} görsel', fmt_charts: '{n} grafik', fmt_shapes: '{n} metin kutusu ya da şekil', fmt_pivots: '{n} özet tablo', fmt_sheetsRemoved: '{n} sayfa', fmt_cleaned: 'Temizlenenler: {l}.'
     },
     en: {
       title: '<span class="bar">[OPERATION_1]</span> never reaches the AI.', lede: 'Pick the columns and cells to hide, open a masked copy with its formatting, and unmask the answer in this workbook. Data stays on your computer.',
@@ -63,13 +63,13 @@
       needSel: 'Select a cell or range in Excel first.', added: 'Added: {w}.',
       ck_ready: '{n} rules ready. The masked copy opens as a new workbook; this one is not changed.', ck_none: 'Pick at least one column or cell first.',
       working: 'Working…', reading: 'Reading the file…', done: 'Masked copy opened: {h} values hidden, {s} numbers scaled, {d} dates shifted. {r}',
-      leaks: '{n} of the values you hid would stay visible in the copy: {l}', fixProp: 'Hide in other cells too', hiddenSheets: 'Hidden sheets were left out of the copy: {s}.',
+      leaks: '{n} of the values you hid would stay visible in the copy: {l}', fixProp: 'Hide in other cells too', near: '{n} places that may match a value you hid would stay visible: {l}. I was not sure, so I left them.', nearCol: 'same-named column {h}', fixNear: 'Hide these too', hiddenSheets: 'Hidden sheets were left out of the copy: {s}.',
       popup: 'The browser blocked the new window the masked copy opens in. Allow pop-ups for this site and try again.', popupCopied: 'Meanwhile the masked sheet was copied to the clipboard; you can paste it into a new workbook.',
       noCreate: 'This version of Excel cannot open a new workbook. The masked sheet was copied to the clipboard; paste it into a new workbook.', fail: 'That did not work: {e}',
       restored: '{n} cells unmasked.', restoredNone: 'No label, number or date in this workbook matched the key.', unknown: ' Labels not in the key: {u}.',
       passShort: 'The password must be at least 8 characters.', keyStored: 'Saved. Load it with the same password.', keyLoaded: '{n} keys loaded.', keyBad: 'Could not open it. Check the password and the text.', keyNone: 'No key is saved on this computer.', keyCopied: 'Copied. Keep the password somewhere else.', keyResetDone: 'New session started.',
       tplApplied: '“{n}” applied: {m} columns matched.', tplSaved: '“{n}” saved.', tplNeedName: 'Give the template a name.', tplNeedCols: 'Templates keep column rules only; add a column first.',
-      fmt_formulas: '{n} formulas turned into values', fmt_notes: '{n} notes', fmt_validations: '{n} drop-down lists', fmt_conditional: '{n} conditional formatting rules', fmt_tables: '{n} table definitions', fmt_images: '{n} images', fmt_sheetsRemoved: '{n} sheets', fmt_cleaned: 'Removed: {l}.'
+      fmt_formulas: '{n} formulas turned into values', fmt_notes: '{n} notes', fmt_validations: '{n} drop-down lists', fmt_conditional: '{n} conditional formatting rules', fmt_tables: '{n} table definitions', fmt_images: '{n} images', fmt_charts: '{n} charts', fmt_shapes: '{n} text boxes or shapes', fmt_pivots: '{n} pivot tables', fmt_sheetsRemoved: '{n} sheets', fmt_cleaned: 'Removed: {l}.'
     }
   };
   const t = (k, v) => { let s = STR[LANG][k] ?? STR.tr[k] ?? k; if (v) s = s.replace(/\{(\w+)\}/g, (_, n) => v[n] ?? ''); return s; };
@@ -77,7 +77,7 @@
   const ACTS = ['tag', 'drop', 'scale', 'bucket', 'date'];
 
   /* ---------- durum ---------- */
-  const st = { key: S.newKey(), rules: [], heads: null, armed: false };
+  const st = { key: S.newKey(), rules: [], heads: null, armed: false, hideNear: false };
   // kural: { kind:'col', sheet, col (Excel'de 0'dan sütun), header, action, label } | { kind:'cells', sheet, r0, c0, r1, c1, address, action:'tag' }
 
   /* ---------- Excel yardımcıları ---------- */
@@ -183,7 +183,7 @@
       if (r.kind === 'col') { const c = r.col - c0; if (c >= 0 && c < sh.w) sc.cols[c] = { action: r.action, label: r.label }; }
       else sh.pos.r.forEach((abs, ri) => { if (abs < r.r0 || abs > r.r1) return; for (let c = r.c0; c <= r.c1; c++) { const ci = c - c0; if (ci >= 0 && ci < sh.w) sc.cells.push(`${ri},${ci}`); } });
     }
-    return { sheets, propagate: $('optProp').checked, auto: $('optAuto').checked, hideSheetNames: $('optSheets').checked, lang: LANG, manual: [], keepRows: 0 };
+    return { sheets, propagate: $('optProp').checked, auto: $('optAuto').checked, hideSheetNames: $('optSheets').checked, hideNear: st.hideNear, lang: LANG, manual: [], keepRows: 0 };
   }
   async function doMask() {
     const sEl = $('maskStatus'), box = $('check');
@@ -197,9 +197,14 @@
       const cfg = buildCfg(book);
       const res = S.maskBook(book, st.key, cfg);
       box.textContent = '';
-      if (res.leaks.total && !st.armed) {
-        const n = notice('', t('leaks', { n: nf(res.leaks.total), l: res.leaks.list.slice(0, 8).map(l => l.value).join(', ') }));
+      if ((res.leaks.total || res.near.total) && !st.armed) {
+        const at = l => `${l.value} (${l.where.cell ? l.where.sheet + ' · ' + l.where.cell : l.where.label || l.where.sheet})`;
+        const n = document.createElement('div'); n.className = 'notice';
+        const line = x => { const p = document.createElement('div'); p.textContent = x; n.append(p); };
+        if (res.leaks.total) line(t('leaks', { n: nf(res.leaks.total), l: res.leaks.list.slice(0, 8).map(at).join(', ') }));
+        if (res.near.total) line(t('near', { n: nf(res.near.total), l: res.near.list.slice(0, 8).map(at).concat(res.near.cols.slice(0, 4).map(c => t('nearCol', { h: c.sheet + ' · ' + c.header }))).join(', ') }));
         const row = document.createElement('div'); row.className = 'row';
+        if (cfg.propagate && res.near.list.length && !st.hideNear) row.append(btn(t('fixNear'), () => { st.hideNear = true; doMask(); }));
         if (!cfg.propagate) row.append(btn(t('fixProp'), () => { $('optProp').checked = true; st.armed = false; doMask(); }));
         row.append(btn(t('maskAnyway'), () => { st.armed = true; doMask(); }));
         n.append(row); box.append(n); sEl.textContent = ''; return;
@@ -209,7 +214,7 @@
       await needOfis();
       const out = await O.excelMaskPreserve(bytes, book, res, { hideSheetNames: cfg.hideSheetNames });
       S.commit(st.key, res);
-      const items = []; for (const k of ['formulas', 'notes', 'validations', 'conditional', 'tables', 'images', 'sheetsRemoved']) if (out.report[k]) items.push(t('fmt_' + k, { n: nf(out.report[k]) }));
+      const items = []; for (const k of ['formulas', 'notes', 'validations', 'conditional', 'tables', 'charts', 'shapes', 'pivots', 'images', 'sheetsRemoved']) if (out.report[k]) items.push(t('fmt_' + k, { n: nf(out.report[k]) }));
       const s = res.stats, msg = t('done', { h: nf(s.hidden + s.spread + s.auto), s: nf(s.scaled), d: nf(s.dated), r: items.length ? t('fmt_cleaned', { l: items.join(', ') }) : '' });
       if (window.Excel && Excel.createWorkbook) {
         try { await Excel.createWorkbook(b64(out.bytes)); sEl.textContent = msg; }
@@ -224,7 +229,7 @@
       else {
         const so = res.sheets.find(x => x.include); await navigator.clipboard.writeText(S.toTSV(so, LANG)); sEl.textContent = t('noCreate');
       }
-      st.armed = false; renderKey();
+      st.armed = st.hideNear = false; renderKey();
     } catch (e) { sEl.textContent = t('fail', { e: (e && (e.message || e.code)) || e }); }
   }
 
@@ -251,7 +256,7 @@
               if (hn && key.dated.headers.includes(hn) && isDateFmt(N[r][c])) nv = v - key.dayShift;
               else if (hn && key.scaled.headers.includes(hn)) nv = S.roundest(v / key.factor, S.decimalsOf(v), key.factor).n;
             } else if (typeof v === 'string' && v) {
-              const x = S.restoreValue(v, key, opts, h); (x.unknown || []).forEach(q => unknown.add(q));
+              const x = S.restoreValue(v, key, { ...opts, typed: 'n' }, h); (x.unknown || []).forEach(q => unknown.add(q));
               if (x.changed) nv = x.value instanceof Date ? x.value : x.value;
             }
             if (nv !== null && nv !== v) { F[r][c] = nv; done++; changed = true; }
@@ -309,7 +314,7 @@
   async function keyAction(kind) {
     const s = $('keyStatus'), pass = $('pass').value;
     try {
-      if (kind === 'reset') { st.key = S.newKey(); s.textContent = t('keyResetDone'); renderKey(); return; }
+      if (kind === 'reset') { st.key = S.newKey(); st.hideNear = false; s.textContent = t('keyResetDone'); renderKey(); return; }
       if (kind === 'loadText' || kind === 'loadLocal') {
         let raw = kind === 'loadLocal' ? store.get(KEY) : $('keyText').value.trim();
         if (!raw) { s.textContent = t('keyNone'); return; }
