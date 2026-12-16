@@ -231,7 +231,7 @@ export async function maskeleDosya(cfg, a) {
 export async function geriAcDosya(cfg, a) {
   const file = izinliYol(cfg, a.dosya);
   const key = await anahtarYukle(cfg);
-  const opts = { numbers: a.sayilar !== false, dates: a.tarihler !== false, unsure: belirsiz(a), lang: cfg.lang };
+  const opts = { numbers: a.sayilar !== false, dates: a.tarihler !== false, unsure: belirsiz(a), lang: cfg.lang, maskedPlaces: true };
   const out = a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'acilmis');
   // Dönen sonuçta gerçek değer yoktur: yalnız adet ve yer (hücre, alan, slayt).
   const bitti = r => ({ cikti: out, geri_acilan: r.done, bilinmeyen_etiketler: [...r.unknown], emin_olunamayan: eminDegil(r.unsure), ...(r.lost && (r.lost.charts || r.lost.shapes || r.lost.pivots) ? { dosyada_kalmayan: { grafik: r.lost.charts, sekil: r.lost.shapes, ozet_tablo: r.lost.pivots } } : {}) });

@@ -809,7 +809,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
   }
 
   /* Yanıttaki sayılar */
-  const UNITS = 'adet kisi gun ay hafta yil saat dakika dk saniye kg ton gr gram km m2 m² cm mm lt litre satir sayfa parca koli palet siparis fatura kayit musteri proje operasyon personel calisan arac sefer kez kat defa puan madde hucre urun depo sube magaza bolge pcs piece pieces people person day days week weeks month months year years hour hours minute minutes row rows item items unit units order orders customer customers project projects operation operations employee employees time times point points record records region regions'.split(' ');
+  const UNITS = 'adet kisi gun ay hafta yil saat dakika dk saniye kg ton gr gram km m m2 m² cm mm lt litre satir sayfa parca koli palet siparis fatura kayit musteri proje operasyon personel calisan arac sefer kez kat defa puan madde hucre urun depo sube magaza bolge pcs piece pieces people person day days week weeks month months year years hour hours minute minutes row rows item items unit units order orders customer customers project projects operation operations employee employees time times point points record records region regions'.split(' ');
   const CODE_PRE = /(?:^|[^\p{L}])(?:satir|no|nolu|nu|numara|numarasi|kod|kodu|madde|sayfa|sira|hat|row|line|page|number|code|id|ref|tel|telefon|faks|phone|fax|#)\s*[:.#]?\s*$/u;
   const CUES = 'topla ortalam tutar maliyet butce gider gelir ciro bakiye fark ucret fiyat maas masraf harca borc alacak odeme odedi zarar total sum average mean cost budget amount price revenue expense differen balance salary spend spent paid'.split(' ');
   // Telefon, IBAN, IP: içlerindeki sayı kümeleri tutar değildir.
@@ -832,7 +832,8 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     const hit = (a, b) => bad.some(([x, y]) => a < y && b > x);
     const push = (a, body) => {
       let b = a + body.length; if (/^0\d/.test(body) || hit(a, b)) return;
-      const pre = str.slice(Math.max(0, a - 12), a), post = str.slice(b, b + 24), mu = post.match(MULT_RE), after = mu ? post.slice(mu[0].length) : post;
+      const pre = str.slice(Math.max(0, a - 12), a), post = str.slice(b, b + 24), mu0 = post.match(MULT_RE), mu = mu0 && !/^\s[kmb]$/.test(mu0[0]) ? mu0 : null, // "1200 m" metredir, "4.2 M" milyon
+        after = mu ? post.slice(mu[0].length) : post;
       const curP = CUR_PRE.test(pre), curS = CUR_POST.test(after), p1 = pre.slice(-1), q1 = post[0] || '';
       if (/[\p{L}\p{N}_]/u.test(p1) && !curP) return;
       if (/[\p{L}_]/u.test(q1) && !mu && !curS) return;

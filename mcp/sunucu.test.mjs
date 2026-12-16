@@ -58,6 +58,13 @@ test('MCP: maskele, AI yanıtını kaydet, dosyayı geri aç; gerçek değer AI 
   assert.deepEqual([y2.emin_olunamayan.adet, y2.emin_olunamayan.cevrilen], [1, 1]); assert.ok(!/Hedef 777\.777/.test(readFileSync(path.join(dir, 'y2.md'), 'utf8')));
   await call('yaniti_kaydet', { metin: belirsiz('777.777'), cikti: path.join(dir, 'y3.md'), emin_olunamayan: 'birak' }); assert.equal(readFileSync(path.join(dir, 'y3.md'), 'utf8'), belirsiz('777.777'));
 
+  // Yapay zekânın eklediği, bağlanamayan sayı hücre adresiyle bildirilir; gerçek sayfa adı yazılmaz (sondaki sızıntı taraması da bakar).
+  const aiWb = XLSX.read(readFileSync(m.cikti), { cellDates: true }); aiWb.Sheets['Sayfa 1'].E4 = { t: 's', v: 'Hedef 777.777 TL' }; aiWb.Sheets['Sayfa 1']['!ref'] = 'A1:E4';
+  for (const ext of ['xlsx', 'ods']) {
+    const ai = path.join(dir, 'ai.' + ext); writeFileSync(ai, XLSX.write(aiWb, { type: 'buffer', bookType: ext, cellDates: true }));
+    assert.deepEqual((await call('geri_ac_dosya', { dosya: ai })).emin_olunamayan.yerler, ['Sayfa 1!E4'], ext);
+  }
+
   const g = await call('geri_ac_dosya', { dosya: m.cikti });
   const back = XLSX.read(readFileSync(g.cikti), { cellDates: true });
   assert.deepEqual(back.SheetNames, ['ACME Müşteri']);

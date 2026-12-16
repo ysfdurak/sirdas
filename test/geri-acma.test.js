@@ -114,8 +114,8 @@ test('M23: kod sütunu etiketlenir; ölçeklense bile iki ayrı değer aynı say
 });
 
 test('M41: telefon, IBAN, satır no ve adet bölünmez', () => {
-  const r = open('Tel 0532 123 45 67 · IBAN TR33 0006 1005 · satır 1200 · 10.000 adet · 1.250 kişi · saat 14:30 · %125 · U12345678 · 2026/145', A());
-  assert.equal(r.text, 'Tel 0532 123 45 67 · IBAN TR33 0006 1005 · satır 1200 · 10.000 adet · 1.250 kişi · saat 14:30 · %125 · U12345678 · 2026/145'); assert.deepEqual(r.maybe, []);
+  const r = open('Tel 0532 123 45 67 · IBAN TR33 0006 1005 · satır 1200 · 10.000 adet · 1.250 kişi · 1.200 m kablo · saat 14:30 · %125 · U12345678 · 2026/145', A());
+  assert.equal(r.text, 'Tel 0532 123 45 67 · IBAN TR33 0006 1005 · satır 1200 · 10.000 adet · 1.250 kişi · 1.200 m kablo · saat 14:30 · %125 · U12345678 · 2026/145'); assert.deepEqual(r.maybe, []);
   const { key } = mask('Müşteri No|Tutar / 1001|5000 / 1002|6000', { 1: 'scale' }, { factor: 0.7176 });
   assert.equal(open('1001 ve 1002', key).text, '1001 ve 1002', 'açık gönderilen kodlar');
 });

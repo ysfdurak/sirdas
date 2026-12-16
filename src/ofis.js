@@ -176,6 +176,7 @@
    * Yapay zekânın döndürdüğü Excel'i biçimini koruyarak geri açar. Başlık satırı: ilk dolu satır.
    * Sütun, gönderildiği sayfa ve başlıkla tanınır; yeni sayfa ve hücrelerdeki sayılar değeriyle. Formüllerdeki etiket, sayfa adı ve
    * maskeli sabitler de döner. Dönüş: { bytes, done, unknown, unsure:[{ from, to, on, where }], lost (dosyada kalamayan grafik, şekil, özet tablo) }
+   * opts.maskedPlaces: yer bildiriminde gerçek sayfa adı yazılmaz (MCP: yapay zekâya gider)
    */
   async function excelRestore(bytes, key, opts = {}) {
     const ExcelJS = need('ExcelJS');
@@ -187,7 +188,7 @@
     const fx = (f, where) => { const r = S.restoreFormula(f, key, opts, ren); T.add({ ...r, changed: r.changed ? 1 : 0 }, where); return r.formula; };
     let formulas = 0;
     for (const ws of wb.worksheets) {
-      let headRow = 0; const heads = {}, fs = [], name = ren[ws.name] || ws.name;
+      let headRow = 0; const heads = {}, fs = [], name = (!opts.maskedPlaces && ren[ws.name]) || ws.name;
       ws.eachRow({ includeEmpty: false }, (row, n) => { if (headRow) return; headRow = n; row.eachCell((c, ci) => { heads[ci] = textOf(c.value); }); });
       const first = Math.min(...Object.keys(heads).map(Number));
       ws.eachRow({ includeEmpty: false }, (row, n) => {
@@ -228,7 +229,7 @@
       const rg = XLSX.utils.decode_range(ws['!ref']), at = (r, c) => ws[XLSX.utils.encode_cell({ r, c })], labels = {};
       for (const addr of Object.keys(ws)) {
         if (addr[0] === '!') continue;
-        const cell = ws[addr], pos = XLSX.utils.decode_cell(addr), where = `${ren[n] || n}!${addr}`;
+        const cell = ws[addr], pos = XLSX.utils.decode_cell(addr), where = `${(!opts.maskedPlaces && ren[n]) || n}!${addr}`;
         if (cell.f) { const r = S.restoreFormula(cell.f, key, opts, ren); T.add({ ...r, changed: r.changed ? 1 : 0 }, where); cell.f = r.formula; }
         const val = ['d', 'n'].includes(cell.t) ? cell.v : cell.t === 's' ? String(cell.v) : null; if (val == null) continue;
         if (labels[pos.r] === undefined) { labels[pos.r] = ''; for (let c = rg.s.c; c <= rg.e.c; c++) { const x = at(pos.r, c); if (x && x.t === 's') { labels[pos.r] = String(x.v); break; } } }
