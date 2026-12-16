@@ -233,7 +233,7 @@ export async function maskeleDosya(cfg, a) {
 export async function geriAcDosya(cfg, a) {
   const file = izinliYol(cfg, a.dosya);
   const key = await anahtarYukle(cfg);
-  const opts = { numbers: a.sayilar !== false, dates: a.tarihler !== false, unsure: belirsiz(a), lang: cfg.lang, maskedPlaces: true };
+  const opts = { T: S.tokenIndex(key), numbers: a.sayilar !== false, dates: a.tarihler !== false, unsure: belirsiz(a), lang: cfg.lang, maskedPlaces: true };
   const out = a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'acilmis');
   // Dönen sonuçta gerçek değer yoktur: yalnız adet ve yer (hücre, alan, slayt).
   const bitti = r => ({ cikti: out, geri_acilan: r.done, bilinmeyen_etiketler: [...r.unknown], emin_olunamayan: eminDegil(r.unsure), ...(r.lost && (r.lost.charts || r.lost.shapes || r.lost.pivots) ? { dosyada_kalmayan: { grafik: r.lost.charts, sekil: r.lost.shapes, ozet_tablo: r.lost.pivots } } : {}) });
@@ -247,7 +247,7 @@ export async function geriAcDosya(cfg, a) {
   const text = okuMetin(file);
   if (!TABLE.test(file)) { const r = S.restoreText(text, key, opts); writeFileSync(out, S.restoredToText(r.parts)); return bitti({ ...r, done: r.done + r.dates + r.nums }); }
   const rows = S.parseTable(text) || [], d = text.includes('\t') ? '\t' : text.split('\n')[0].includes(';') ? ';' : ',', sheet = S.sheetFor(key, rows[0] || []), cols = S.answerColumns(key, sheet, rows[0] || [], rows.slice(1), d === ',' ? 'en' : cfg.lang), t = { done: 0, unknown: new Set(), unsure: [] };
-  const outRows = rows.map((row, r) => row.map((v, c) => { const x = S.restoreValue(v, key, { ...opts, sheet, idx: c, label: row[0], ...(r > 0 && rows[0][c] ? { col: cols[c] } : {}) }, r > 0 ? rows[0][c] : null); (x.unknown || []).forEach(u => t.unknown.add(u)); x.unsure.forEach(u => t.unsure.push({ ...u, where: S.colName(c) + (r + 1) })); t.done += x.changed; return String(x.value); }));
+  const outRows = rows.map((row, r) => row.map((v, c) => { const x = S.restoreValue(v, key, { ...opts, sheet, idx: c, label: row[0], ...(r > 0 ? { col: cols[c] } : {}) }, r > 0 ? rows[0][c] : null); (x.unknown || []).forEach(u => t.unknown.add(u)); x.unsure.forEach(u => t.unsure.push({ ...u, where: S.colName(c) + (r + 1) })); t.done += x.changed; return String(x.value); }));
   writeFileSync(out, outRows.map(r => r.map(v => (v.includes(d) || /["\r\n]/.test(v)) ? `"${v.replace(/"/g, '""')}"` : v).join(d)).join('\n'));
   return bitti(t);
 }

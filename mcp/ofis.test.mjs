@@ -332,3 +332,42 @@ test('N19: .ods dosyasının gizli sayfası okunurken bilinir', async () => {
   x = x.replace(/<table:table table:name="Gizli"[^>]*>/, '<table:table table:name="Gizli" table:style-name="gz">').replace('<office:automatic-styles>', '<office:automatic-styles><style:style style:name="gz" style:family="table"><style:table-properties table:display="false"/></style:style>'); z.file('content.xml', x); const bytes = await z.generateAsync({ type: 'uint8array' });
   const k = XLSX.read(bytes, { cellDates: true }); await O.markHiddenSheets(await O.checkInflate(bytes), k); assert.deepEqual(O.bookFromSheetJS(XLSX, k, 'tr').sheets.map(s => [s.name, s.hidden]), [['Açık', false], ['Gizli', true]]);
 });
+
+// Gidiş dönüş (CSV, JSON ve yapıştırma: test/gidis-donus.test.js): maskeli dosya hiç değiştirilmeden geri açılınca her hücre kaynakla aynı değerde ve türdedir.
+const hucreler = wb => wb.worksheets.map(w => { const o = {}; w.eachRow(r => r.eachCell(c => { o[c.address] = c.value instanceof Date ? c.value.toISOString() : c.value; })); return [w.name, o]; });
+const gun = (y, m, d) => new Date(Date.UTC(y, m - 1, d));
+const XL = {
+  'tablo, notta başka yazılışlar, ikinci sayfa': [[['Veri', [['Müşteri', 'Telefon', 'Tutar', 'Tarih', 'Not'], ['Selin Arıkan', '0544 765 43 21', 96400.5, gun(2025, 11, 17), 'Arıkan, Selin 96.400,50 TL; 0090 544 765 43 21'], ['Öz Gıda A.Ş.', '0212 555 01 02', -51300, gun(2025, 12, 1), '17 Kasım 2025 sonrası, 45 bin TL'], ['Kaan Uslu', '0533 000 11 22', 1250000, gun(2026, 1, 5), '1,25 milyon TL, 2. kat'], ['Toplam', null, 1295100.5]]], ['Özet', [['Ad', 'Değer'], ['Selin Arıkan', 96400.5], ['Kaan Uslu’ya', 7]]]], { 0: 'tag', 1: 'tag', 2: 'tag', 3: 'tag' }, '#,##0.00 "TL"'],
+  'ölçekli tutar, kaydırılan tarih, doğru/yanlış ve boş hücre': [[['S1', [['Proje', 'Aktif', 'Tutar', 'Vade', 'Oran'], ['Mavi Köprü', true, 412345.67, gun(2026, 3, 2), 0.125], ['Demir "X" Yol', false, 0, gun(2026, 3, 16), 0.5], [null, true, 88.2, null, null], ['Kuzey', null, 2026, gun(2024, 2, 29), 1]]]], { 0: 'tag', 1: 'tag', 2: 'scale', 3: 'date' }, '#,##0.00']
+};
+for (const [ad, [sheets, cols, fmt]] of Object.entries(XL)) test('gidiş dönüş, Excel: ' + ad, async () => {
+  const wb = new ExcelJS.Workbook(); for (const [n, rows] of sheets) { const w = wb.addWorksheet(n); w.addRows(rows); w.eachRow((r, i) => { if (i > 1) r.eachCell(c => { if (c.value instanceof Date) c.numFmt = 'dd.mm.yyyy'; else if (typeof c.value === 'number' && c.col === 3) c.numFmt = fmt; }); }); }
+  const bytes = await bytesOf(wb);
+  for (const factor of [2.4731, 0.7312, 0.4127]) {
+    const book = O.bookFromSheetJS(XLSX, XLSX.read(bytes, { cellDates: true, cellStyles: true }), 'tr'), key = S.newKey(); key.factor = factor; key.dayShift = 147;
+    const res = S.maskBook(book, key, { sheets: book.sheets.map((_, i) => ({ hdr: true, cols: i ? {} : Object.fromEntries(Object.entries(cols).map(([c, a]) => [c, { action: a }])) })), propagate: true, lang: 'tr' }); S.commit(key, res); assert.equal(res.leaks.total, 0);
+    const out = await O.excelMaskPreserve(bytes, book, res, {}), t = await allText(out.bytes); for (const s of ['Arıkan', 'Köprü', '96400.5', '412345', '765 43 21']) assert.ok(!t.includes(s), s);
+    const back = new ExcelJS.Workbook(); await back.xlsx.load((await O.excelRestore(out.bytes, key, RO)).bytes); const src = new ExcelJS.Workbook(); await src.xlsx.load(bytes);
+    assert.deepEqual(hucreler(back), hucreler(src), 'katsayı ' + factor);
+  }
+});
+
+test('gidiş dönüş, Word: paragraf, bölünmüş ad, tablo ve aynı değerin başka yazılışları', async () => {
+  const tc = v => '<w:tc>' + P(R(v)) + '</w:tc>', src = await word(P(R('Selin Arıkan ile 17.11.2025 tarihli sözleşme; imza 17 Kasım 2025 günü.')) + P(R('Bedel 96.400,50 TL, kalan 48.200 TL. Tel: 0532 123 45 67 ya da +90 532 123 45 67')) + '<w:tbl>' + [['Ad', 'Tutar'], ['Selin Arıkan', '96.400,50'], ['Öz Gıda', '1.250']].map(r => '<w:tr>' + r.map(tc).join('') + '</w:tr>').join('') + '</w:tbl>' + P(R('Arı') + R('kan, Se') + R('lin imzaladı; SELİN ARIKAN')));
+  const key = S.newKey(), m = await O.docMask(src, key, { manual: [{ term: 'Selin Arıkan', label: 'AD' }, { term: '17.11.2025', label: 'TARIH' }, { term: '96.400,50', label: 'TUTAR' }, { term: '0532 123 45 67', label: 'TEL' }], lang: 'tr' }); S.commit(key, m.result); clean(m);
+  const t = await allText(m.bytes); for (const s of ['Arıkan', '17 Kasım', '96.400', '123 45']) assert.ok(!t.includes(s), s);
+  const back = await O.docRestore(m.bytes, key, RO); assert.equal((await O.docInfo(back.bytes)).body, (await O.docInfo(src)).body); assert.deepEqual(back.unsure, []);
+});
+
+test('yanıt dosyası: Excel ve Word’e hangi başlıkla eklenirse eklensin, türetilen sütun ya çevrilir ya listelenir', async () => {
+  const { key } = await iki(), T = [1700000, 2090, 96000], ad = ['[OPERASYON_1]', '[OPERASYON_2]', 'Yeni'];
+  for (const h of ['KDV %20', '%20 KDV', 'Artış %10', 'Pay (TL)', 'Share (USD)', 'Adet Başına', '', 'Yıl Sonu']) for (const fn of [x => x * 0.2, x => x / 12, (x, i) => x * [0.31, 0.07, 0.55][i]]) for (const n of [3, 1]) {
+    const ek = T.slice(0, n).map((x, i) => Math.round(fn(x, i) * 100) / 100), rows = [['Operasyon', 'Tutar', h], ...ek.map((e, i) => [ad[i], T[i], e])];
+    const bak = (geri, r, yer) => ek.forEach((e, i) => assert.ok(Math.abs(geri[i] - e / 2) < 0.011 || r.unsure.some(u => Math.abs(Number(String(u.from).replace(/\./g, yer === 'word' ? '' : '.').replace(',', '.')) - e) < 1e-6), `${yer} · "${h}" · ${n} satır · ${e} → ${geri[i]}`));
+    const ai = new ExcelJS.Workbook(); ai.addWorksheet('Analiz').addRows(rows); const bytes = await bytesOf(ai), r = await O.excelRestore(bytes, key, RO), w = new ExcelJS.Workbook(); await w.xlsx.load(r.bytes);
+    bak(ek.map((_, i) => w.worksheets[0].getCell(i + 2, 3).value), r, 'excel'); assert.equal(w.worksheets[0].getCell('B2').value, 850000);
+    const x = XLSX.read(bytes, { cellNF: true }), y = O.sheetjsRestore(XLSX, x, key, RO); bak(ek.map((_, i) => x.Sheets.Analiz['C' + (i + 2)].v), y, 'sheetjs');
+    const tc = v => '<w:tc>' + P(R(typeof v === 'number' ? v.toLocaleString('tr-TR') : v)) + '</w:tc>', d = await O.docRestore(await word('<w:tbl>' + rows.map(q => '<w:tr>' + q.map(tc).join('') + '</w:tr>').join('') + '</w:tbl>' + P(R('son'))), key, RO), hc = (await O.docInfo(d.bytes)).body.split('\n');
+    bak(ek.map((_, i) => Number(hc[(i + 1) * 3 + 2].replace(/\./g, '').replace(',', '.'))), d, 'word');
+  }
+});

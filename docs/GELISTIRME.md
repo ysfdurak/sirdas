@@ -132,8 +132,10 @@ pdf.js sayfaların metnini çıkarır ve metin Metin görünümünde maskelenir.
 | Hiçbiri | Bırakılır, **listelenir** |
 
 - **Sütunun hali:** Dosyada ve yapıştırılan tabloda sayfa ve başlık (`cols`) belirleyicidir; küçük sayılar ve yıla benzeyenler böyle tanınır.
-- **Yanıta eklenen sütun:** `answerColumns` başlığa değil satırlara bakar. Ölçekli sütunla oranı her satırda aynı olan (KDV), açık sütuna bölünmüş ya da iki ölçekli sütunun toplamı, farkı olan sütun çevrilir; pay ve oran sütunu çevrilmez. Tek satırda kanıt yoktur: tutar başlığıysa çevrilir ve listelenir.
-- **Virgüllü CSV ve JSON:** `tableAt` virgülle ayrılmış hücreleri tek tek okur, virgüllü adı tırnağa alır. Geçerli JSON parçaları (`jsonSpans`) kendi sayı yazımıyla okunup yazılır; sonuç yine geçerli JSON'dur.
+- **Yanıta eklenen sütun:** `answerColumns` başlığa değil satırlara bakar. Ölçekli sütunla oranı her satırda aynı olan (KDV), açık sütuna bölünmüş ya da iki ölçekli sütunun toplamı, farkı olan sütun çevrilir. Çevrilmeyen tek hesap, sütunun kendi toplamına ya da kendi bir değerine bölünmüş halidir (pay, endeks): katsayı sadeleşir.
+- **Sessiz kalma yok (`askColumn`):** Satırlardan çıkarılamayan yeni sütun, başlığı ne olursa olsun “olduğu gibi bırakıldı” diye listelenir ve çevirme seçeneği verilir. Yalnız ölçekli tutar olamayacaklar sessiz geçilir: açık gönderilmiş sayı, kod, yıl, yüzde, 10'dan küçük oran, küçük tam sayı, adet. Yeni bir sessiz yol eklersen `test/gidis-donus.test.js` içindeki matris kırmızıya düşmeli.
+- **Aynı değerin başka yazılışı (`rec.forms`):** “+90 532 …” ile “0532 …”, “17 Kasım 2025” ile “17.11.2025” tek etiket alır (yapay zekâ aynı değer olduğunu görür). Hangi yazılışın nerede durduğu, etiketin iki yanındaki en çok 16 harfle anahtara yazılır; cümle değişmediyse metin kendi yazılışıyla döner, değiştiyse değerin kendisi yazılır.
+- **Virgüllü CSV ve JSON:** `tableAt` başlığı tanınan tabloda satırı içindeki metne bakmadan hücrelerine ayırır (“ilk 3 ay; sonra”), virgüllü değer açılan hücreyi tırnağa alır. Geçerli JSON parçaları (`jsonSpans`) kendi sayı yazımıyla okunup yazılır; sonuç yine geçerli JSON'dur.
 - **Para birimi** yalnız aynı satırda ve kendi sayısında geçerlidir: "296.772 TL" satırından sonraki "2." sıra numarasıdır.
 - **Seçim:** `opts.unsure` (`'on'` / `'off'`) ya da metinde `numState`. Web, eklenti ve MCP (`emin_olunamayan`) aynı listeyi kullanır.
 - **Eski anahtar:** Kaydı olmayan anahtar yüklenir (`partial`); eski kuralla çevrilen her sayı listeye girer.
@@ -163,6 +165,7 @@ pdf.js sayfaların metnini çıkarır ve metin Metin görünümünde maskelenir.
 - **Çekirdek testleri:** Doğrulayıcılar, etiket tutarlılığı, değer yayma, sızıntı, çıkarma, ölçekleme ve geri çevirme, tarih kaydırma (haftanın günü), aralık ve grup, hücre ve delik, çok sayfa, şablon, şifreleme, sayı ayrıştırma, 20.000 satırlık hız testi; ayrıca bölünmüş paragraflar, JSON ve XML alanları.
 - **Açık kalan değer testleri (`test/acik-kalan.test.js`):** Gizlenen değerin başka yazılışı, sayı ve tarih karşılığı, formül sonucu; her biri yeniden üretilmiş bir sızıntıdır.
 - **Geri açma testleri:** `test/geri-acma.test.js`: açık ve maskeli sayı ayrımı, tarih ve etiket yazılışları, formüller, eski anahtar; rastgele tabloların her katsayıda birebir dönmesi.
+- **Gidiş dönüş ve yanıt matrisi (`test/gidis-donus.test.js`, Excel ve Word için `mcp/ofis.test.mjs`):** Maskeli çıktı değiştirilmeden geri konunca kaynağın aynısı çıkmalı. Matris, türetilmiş sütunu 25 başlık, 6 hesap, 5 biçim ve 4 katsayıyla dener: her değer ya doğru çevrilir ya listelenir.
 - **Ofis testleri:** Biçimli Excel (renk, sayı biçimi, temizlik, geri açma), Word, PowerPoint (grafik verisi dahil) ve PDF; deneme belgeleri `test/ornek/` içinde.
 - **MCP testi:** Gerçek bir MCP istemcisiyle sunucuyu başlatır, dosyayı maskeler, yanıtı kaydeder, dosyayı geri açar. Sonunda yapay zekâ tarafına giden her yanıtta gerçek değer aranır; bulunursa test başarısız olur.
 

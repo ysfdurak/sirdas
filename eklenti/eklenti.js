@@ -241,8 +241,8 @@
   /* ---------- geri açma ---------- */
   const isDateFmt = f => /(^|[^\\"])(d|y)/i.test(String(f || '')) && !/^(General|Genel|0|#)/i.test(String(f || ''));
   /** Hücrenin geri açılmış hali: { value, changed, unknown, unsure }. x: { v, f, h (başlık), fmt, sheet, idx, label } */
-  function openCell(x, key, unsure, ren) {
-    const o = { numbers: true, dates: true, lang: LANG, unsure, sheet: x.sheet, idx: x.idx, label: x.label, col: x.col, typed: 'n', cur: /[₺$€£]|TL|USD|EUR|GBP/.test(x.fmt), pct: /%/.test(x.fmt) };
+  function openCell(x, key, unsure, ren, T) {
+    const o = { T, numbers: true, dates: true, lang: LANG, unsure, sheet: x.sheet, idx: x.idx, label: x.label, col: x.col, typed: 'n', cur: /[₺$€£]|TL|USD|EUR|GBP/.test(x.fmt), pct: /%/.test(x.fmt) };
     if (typeof x.f === 'string' && x.f.startsWith('=')) { const r = S.restoreFormula(x.f, key, o, ren); return { ...r, value: r.formula }; } // sayfa adını Excel kendisi değiştirir
     return typeof x.v === 'number' && isDateFmt(x.fmt) ? S.restoreSerial(x.v, key, o, x.h) : S.restoreValue(x.v, key, o, x.h);
   }
@@ -253,14 +253,14 @@
         const sheets = ctx.workbook.worksheets; sheets.load('items/name'); await ctx.sync();
         const list = sheets.items.map(ws => { const u = ws.getUsedRangeOrNullObject(true); u.load('formulas, values, numberFormat, rowIndex, columnIndex'); return { ws, u, name: ws.name }; });
         await ctx.sync();
-        let done = 0; const unknown = new Set(), maybe = [];
+        let done = 0; const unknown = new Set(), maybe = [], T = S.tokenIndex(key);
         for (const { ws, u, name } of list) {
           if (u.isNullObject) continue;
           const F = u.formulas, V = u.values, N = u.numberFormat, real = key.sheetNames[name], to = real && !list.some(x => x.name === real) ? real.slice(0, 31) : name;
           let changed = false; const cols = S.answerColumns(key, name, V[0], V.slice(1), LANG);
           for (let r = 0; r < V.length; r++) for (let c = 0; c < V[r].length; c++) {
             if (V[r][c] === '' && !F[r][c]) continue;
-            const x = { v: V[r][c], f: F[r][c], h: r > 0 ? String(V[0][c]) : null, fmt: String(N[r][c] || ''), sheet: name, idx: c, col: r > 0 && V[0][c] !== '' ? cols[c] : undefined, label: String(V[r].find(q => typeof q === 'string' && q) || '') }, y = openCell(x, key, undefined, {});
+            const x = { v: V[r][c], f: F[r][c], h: r > 0 ? String(V[0][c]) : null, fmt: String(N[r][c] || ''), sheet: name, idx: c, col: r > 0 ? cols[c] : undefined, label: String(V[r].find(q => typeof q === 'string' && q) || '') }, y = openCell(x, key, undefined, {}, T);
             (y.unknown || []).forEach(q => unknown.add(q));
             if (y.unsure.length) maybe.push({ ...x, to, r: u.rowIndex + r, c: u.columnIndex + c, list: y.unsure });
             if (y.changed) { F[r][c] = y.value; done++; changed = true; }
@@ -279,7 +279,7 @@
   function showMaybe(cells, key) {
     const box = $('restoreMaybe'); box.textContent = ''; if (!cells.length) return;
     const all = cells.flatMap(x => x.list.map(u => ({ ...u, at: `${x.to} · ${colLetter(x.c)}${x.r + 1}` }))), num = x => (typeof x === 'number' ? S.numText(x, LANG) : x);
-    const n = notice('', t('unsure', { n: nf(all.length), a: nf(all.filter(u => u.on).length), l: all.slice(0, 8).map(u => `${u.at}: ${num(u.from)} ${u.on ? '→' : '≠'} ${num(u.to)}`).join(', ') }));
+    const n = notice('', t('unsure', { n: nf(all.length), a: nf(all.filter(u => u.on).length), l: S.spreadList(all).slice(0, 8).map(u => `${u.at}: ${num(u.from)} ${u.on ? '→' : '≠'} ${num(u.to)}`).join(', ') }));
     const row = document.createElement('div'); row.className = 'row';
     const pick = mode => Excel.run(async ctx => {
       for (const x of cells) { const y = openCell(x, key, mode, {}); ctx.workbook.worksheets.getItem(x.to).getRangeByIndexes(x.r, x.c, 1, 1).formulas = [[y.changed ? y.value : (typeof x.f === 'string' && x.f.startsWith('=') ? x.f : x.v)]]; x.list = y.unsure; }
@@ -292,7 +292,7 @@
     const r = S.restoreText(reply, st.key, { numbers: true, dates: true, lang: LANG, unsure: st.unsure }), box = $('replyMaybe');
     $('restored').textContent = S.restoredToText(r.parts); box.textContent = '';
     if (!r.unsure.length) return;
-    const n = notice('', t('unsure', { n: nf(r.unsure.length), a: nf(r.unsure.filter(u => u.on).length), l: r.unsure.slice(0, 8).map(u => `${u.from} ${u.on ? '→' : '≠'} ${u.to}`).join(', ') })), row = document.createElement('div'); row.className = 'row';
+    const n = notice('', t('unsure', { n: nf(r.unsure.length), a: nf(r.unsure.filter(u => u.on).length), l: S.spreadList(r.unsure).slice(0, 8).map(u => `${u.where ? u.where + ': ' : ''}${u.from} ${u.on ? '→' : '≠'} ${u.to}`).join(', ') })), row = document.createElement('div'); row.className = 'row';
     row.append(btn(t('unsureAll'), () => { st.unsure = 'on'; restoreText(); }), btn(t('unsureNone'), () => { st.unsure = 'off'; restoreText(); })); n.append(row); box.append(n);
   }
 

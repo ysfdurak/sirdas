@@ -196,6 +196,7 @@
    * opts.maskedPlaces: yer bildiriminde gerçek sayfa adı yazılmaz (MCP: yapay zekâya gider)
    */
   async function excelRestore(bytes, key, opts = {}) {
+    opts = { T: S.tokenIndex(key), ...opts };
     const ExcelJS = need('ExcelJS');
     const wb = new ExcelJS.Workbook();
     const lost = await excelExtras(await checkInflate(bytes));
@@ -214,7 +215,7 @@
         let label = ''; row.eachCell({ includeEmpty: false }, c => { const v = textOf(c.value); if (!label && typeof v === 'string' && !(c.type === FORMULA)) label = v; });
         row.eachCell({ includeEmpty: false }, (cell, ci) => {
           if (cell.isMerged && cell.master !== cell) return;
-          const o = Object.assign({ typed: true }, opts, { sheet: ws.name, idx: ci - first, label, ...fmtHint(cell.numFmt) }), head = n > headRow && heads[ci] != null ? String(heads[ci]) : n > headRow ? '' : null; if (head) o.col = cols[ci - first];
+          const o = Object.assign({ typed: true }, opts, { sheet: ws.name, idx: ci - first, label, ...fmtHint(cell.numFmt) }), head = n > headRow && heads[ci] != null ? String(heads[ci]) : n > headRow ? '' : null; if (n > headRow && cols[ci - first]) o.col = cols[ci - first];
           if (cell.type === FORMULA) { fs.push({ cell, f: cell.formula, v: cell.value, res: cell.result, o, head }); return; }
           let v = textOf(cell.value); if (v == null) return;
           if (v instanceof Date) v = fromExcelDate(v);
@@ -242,6 +243,7 @@
   }
   /** .xls ve .ods: SheetJS kitabını yerinde geri açar (web ve MCP ortak). Dönüş: { done, unknown, unsure } */
   function sheetjsRestore(XLSX, wb, key, opts = {}) {
+    opts = { T: S.tokenIndex(key), ...opts };
     const T = tally(), ren = sheetRenames(wb.SheetNames, key);
     for (const n of wb.SheetNames) {
       const ws = wb.Sheets[n]; if (!ws || !ws['!ref']) continue;
@@ -255,10 +257,10 @@
         if (cell.f) { const r = S.restoreFormula(cell.f, key, opts, ren); T.add({ ...r, changed: r.changed ? 1 : 0 }, where); cell.f = r.formula; }
         const val = ['d', 'n'].includes(cell.t) ? cell.v : cell.t === 's' ? String(cell.v) : null; if (val == null) continue;
         if (labels[pos.r] === undefined) { labels[pos.r] = ''; for (let c = rg.s.c; c <= rg.e.c; c++) { const x = at(pos.r, c); if (x && x.t === 's') { labels[pos.r] = String(x.v); break; } } }
-        const h = at(rg.s.r, pos.c), r = S.restoreValue(val, key, Object.assign({ typed: true }, opts, { sheet: n, idx: pos.c - rg.s.c, label: labels[pos.r], ...fmtHint(cell.z), ...(pos.r > rg.s.r && heads[pos.c - rg.s.c] ? { col: cols[pos.c - rg.s.c] } : {}) }), pos.r > rg.s.r ? (h ? String(h.v) : '') : null);
+        const h = at(rg.s.r, pos.c), r = S.restoreValue(val, key, Object.assign({ typed: true }, opts, { sheet: n, idx: pos.c - rg.s.c, label: labels[pos.r], ...fmtHint(cell.z), ...(pos.r > rg.s.r ? { col: cols[pos.c - rg.s.c] } : {}) }), pos.r > rg.s.r ? (h ? String(h.v) : '') : null);
         if (!cell.f) T.add(r, where);
         if (cell.z) cell.z = openFormat(key)(cell.z);
-        if (r.changed) { cell.v = r.value; cell.t = r.value instanceof Date ? 'd' : typeof r.value === 'number' ? 'n' : 's'; delete cell.w; delete cell.h; delete cell.r; }
+        if (r.changed) { cell.v = r.value; cell.t = r.value instanceof Date ? 'd' : typeof r.value === 'number' ? 'n' : typeof r.value === 'boolean' ? 'b' : 's'; delete cell.w; delete cell.h; delete cell.r; }
       }
     }
     const sheets = {}; wb.SheetNames = wb.SheetNames.map(n => { sheets[ren[n] || n] = wb.Sheets[n]; return ren[n] || n; }); wb.Sheets = sheets;
@@ -621,12 +623,13 @@
     for (const t of tables.values()) {
       const rows = Array.from(t.rows, r => r || []), heads = Array.from(rows[0] || [], h => (h || '').trim()); if (rows.length < 2 || heads.length < 2) continue;
       const cols = S.answerColumns(key, undefined, heads, rows.slice(1), lang);
-      for (const [g, c] of t.at) if (c.row > 0 && heads[c.col]) { const v = joinNodes(g); out.set(g, { ...cols[c.col], whole: !!S.parseNumber(v, lang) || !!S.parseDate(v) }); }
+      for (const [g, c] of t.at) if (c.row > 0 && cols[c.col]) { const v = joinNodes(g); out.set(g, { ...cols[c.col], whole: !!S.parseNumber(v, lang) || !!S.parseDate(v) }); }
     }
     return out;
   }
   /** Etiketli Word ya da PowerPoint dosyasını gerçek değerlerle yazar. opts: restoreText seçenekleri */
   async function docRestore(bytes, key, opts = {}) {
+    opts = { T: S.tokenIndex(key), ...opts };
     let links = 0; const T = tally(), byToken = new Map(Object.values(key.entries).map(e => [e.token, e]));
     const { zip, kind, parts } = await loadParts(bytes, async z => {
       for (const n of Object.keys(z.files)) {

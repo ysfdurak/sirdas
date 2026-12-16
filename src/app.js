@@ -169,12 +169,13 @@
       if (state.book.sheets.some(s => s.rows.length > 3000)) showBusy(true); else busyTimer = setTimeout(() => showBusy(true), 150);
       let res;
       try { res = await engine.mask(state.book, state.key, coreCfg({ keepRows: 200 })); }
+      catch { res = null; }
       finally { if (my === seq) { clearTimeout(busyTimer); showBusy(false); } }
       if (my !== seq) return;
-      state.tres = res;
+      state.tres = res; state.failed = !res;
     } else if (state.view === 'struct') {
       state.sres = null;
-      if (state.struct) { try { state.sres = S.maskStruct(state.struct.text, state.struct.kind, state.key, { rules: state.srules, propagate: state.propagate, auto: state.auto, cats: state.cats, manual: state.manual, hideNear: state.hideNear, lang: LANG }); } catch { state.sres = null; } }
+      if (state.struct) { try { state.sres = S.maskStruct(state.struct.text, state.struct.kind, state.key, { rules: state.srules, propagate: state.propagate, auto: state.auto, cats: state.cats, manual: state.manual, hideNear: state.hideNear, lang: LANG }); state.failed = false; } catch { state.sres = null; state.failed = true; } }
     } else {
       state.xres = S.maskText($('source').value, state.key, { auto: state.textAuto, cats: state.cats, manual: state.manual, ignored: state.ignored, lang: LANG });
       if (state.doc) checkDoc(state.doc, my);
@@ -510,7 +511,7 @@
     copyBtn.textContent = state.view === 'table' ? t('copyTable') : t('copyText');
     const none = !r || (state.view === 'table' ? !state.book : state.view === 'struct' ? !state.struct : !$('source').value);
     copyBtn.disabled = none; xl.disabled = none; sd.disabled = none;
-    if (none) { body.append(notice('info', t('ck_nothing'))); return; }
+    if (none) { const failed = state.failed && (state.view === 'table' ? state.book : state.view === 'struct' && state.struct); body.append(failed ? notice('', t('ck_failed')) : notice('info', t('ck_nothing'))); return; }
     const hidden = hiddenCount();
     if (state.view === 'table') {
       const s = r.stats, sheets = r.sheets.filter(x => x.include).length;
@@ -804,7 +805,7 @@
   function unsureBox(list, bulk, one) {
     const on = list.filter(u => u.on).length, n = notice('', t('unsureH', { n: nf(list.length), a: nf(on), b: nf(list.length - on) })), p = document.createElement('div'); p.textContent = t('unsureP'); n.append(p);
     const val = x => (typeof x === 'number' ? S.numText(x, LANG) : x);
-    for (const u of list.slice(0, 12)) {
+    for (const u of S.spreadList(list).slice(0, 12)) {
       const row = document.createElement('div'); row.className = 'row'; const c = document.createElement('code'); c.textContent = val(u.from);
       const w = document.createElement('span'); w.textContent = (u.stuck ? t('unsureStuck') : t(u.on ? 'unsureOn' : 'unsureOff', { b: val(u.to) })) + (u.where ? ' · ' + u.where : ''); row.append(c, w);
       if (one && !u.stuck) { const b = document.createElement('button'); b.type = 'button'; b.className = 'b'; b.dataset.rid = 'u' + u.i; b.textContent = t(u.on ? 'unsureKeep' : 'unsureConv'); b.setAttribute('aria-label', u.from + ': ' + b.textContent); b.onclick = () => one(u); row.append(b); }

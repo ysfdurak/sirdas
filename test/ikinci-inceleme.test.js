@@ -108,7 +108,7 @@ test('N12: gizlenen sütun açık iki sütunun çarpımıysa bir kez uyarılır;
 
 test('N13: telefon parantezi ve artı işaretiyle bütün gizlenir', () => {
   const x = note('Telefon', '0532 123 45 67', 'tag', 'Ara: +90 532 123 45 67 ya da (0532) 1234567.', '0533 000 00 00');
-  assert.equal(x.out, 'Ara: [TELEFON_1] ya da [TELEFON_1].'); assert.equal(x.back, 'Ara: 0532 123 45 67 ya da 0532 123 45 67.');
+  assert.equal(x.out, 'Ara: [TELEFON_1] ya da [TELEFON_1].'); assert.equal(x.back, 'Ara: +90 532 123 45 67 ya da (0532) 1234567.', 'etiket tek, yazılış yerinden geri gelir');
 });
 
 test('N14 + N15: JSON türü ve cümledeki yazılış, XML öğe adı ve DOCTYPE geri açınca aynen kalır', () => {
