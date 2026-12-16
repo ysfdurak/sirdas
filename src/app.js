@@ -38,6 +38,8 @@
       let el;
       if (ENV.artifact) { el = document.createElement('button'); el.type = 'button'; el.onclick = () => setLang(l); }
       else { el = document.createElement('a'); el.href = (l === 'en' ? '/en/' : '/') + '?lang=' + l; }
+      // Kendi verisi varken dil değişimi sayfayı yenilemez: tablo ve anahtar yerinde kalır.
+      if (!ENV.artifact) el.addEventListener('click', e => { if (state.sample || e.ctrlKey || e.metaKey || e.shiftKey || !hasWork()) return; e.preventDefault(); if (l !== LANG) { setLang(l); history.replaceState(null, '', l === 'en' ? '/en/' : '/'); } });
       el.textContent = l.toUpperCase(); el.setAttribute('aria-current', l === LANG); el.lang = l;
       box.append(el);
     }
@@ -45,9 +47,10 @@
   function setLang(l) {
     if (l === LANG) return;
     LANG = l; store.set('sirdas_dil', l);
-    applyStatic();
+    applyStatic(); renderCats(); renderTplSel(); syncOpts();
     if (state.sample) loadSample(); else refresh();
   }
+  const hasWork = () => !!(state.book || state.struct || state.doc || $('source').value || Object.keys(state.key.entries).length);
 
   /* ---------------- Durum ---------------- */
   const newSheetCfg = () => ({ hdr: true, include: true, cols: {}, cells: new Set(), holes: new Set() });
@@ -55,7 +58,7 @@
     view: 'table', book: null, idx: 0, sheetCfg: [],
     propagate: true, auto: false, cats: S.DEFAULT_CATS.slice(), hideSheetNames: true, manual: [], ignored: [],
     textAuto: true,
-    key: S.newKey(), tres: null, xres: null, sample: true,
+    key: S.newKey(), keyDirty: false, factorSet: false, unsure: undefined, gridPos: [-1, 0], tres: null, xres: null, sample: true,
     backOff: new Set(), backNum: true, backDate: true, numState: {}, lastReply: '',
     orig: null, doc: null, struct: null, srules: {}, sres: null,
     hideNear: false, nearOk: '' // belirsiz eşleşmeler: gizlensin mi; kullanıcının “açık kalsın” dediği listenin imzası
@@ -68,14 +71,26 @@
     propagate: state.propagate, auto: state.auto, cats: state.cats, manual: state.manual, hideSheetNames: state.hideSheetNames, hideNear: state.hideNear, lang: LANG
   }, extra || {});
   /** Henüz kopyalanmamış yeni etiketler de dahil, ekranda geçerli anahtar. */
-  function eff() {
-    const k = state.key, r = cur() || {};
-    const e = { ...k, entries: { ...k.entries, ...(r.added || {}) }, scaled: { headers: k.scaled.headers.slice() }, dated: { headers: k.dated.headers.slice() }, sheetNames: { ...k.sheetNames } };
-    const u = r.keyUpdates;
-    if (u) { u.scaled.forEach(h => e.scaled.headers.includes(h) || e.scaled.headers.push(h)); u.dated.forEach(h => e.dated.headers.includes(h) || e.dated.headers.push(h)); Object.assign(e.sheetNames, u.sheetNames); }
-    return e;
+  let effMemo = null;
+  const eff = () => effMemo || (effMemo = S.keyWith(state.key, cur()));
+  /** Ekrandaki sonucu anahtara işler (kopyalama, indirme, görünüm değişimi). Kendi verisinde anahtar "kaydedilmedi" sayılır. */
+  function commitCurrent(res) {
+    const r = res || cur(); if (!r) return;
+    S.commit(state.key, r); effMemo = null;
+    if (!state.sample && (Object.keys(r.added || {}).length || (r.stats && r.stats.scaled + r.stats.dated))) state.keyDirty = true;
   }
-  function commitCurrent(res) { S.commit(state.key, res || cur() || {}); }
+  /**
+   * Örnekten çıkış: kullanıcının ilk metni, dosyası ya da anahtarı gelince örneğin etiketleri, katsayısı, tarih kaydırması ve yanıtı silinir.
+   * Kalırsa örnekteki adlar kullanıcının anahtarına karışır, yanıtındaki gerçek sayılar da bölünürdü.
+   */
+  function leaveSample() {
+    if (!state.sample) return;
+    const f = state.factorSet ? state.key.factor : null;
+    Object.assign(state, { sample: false, key: S.newKey(), keyDirty: false, manual: [], ignored: [], backOff: new Set(), book: null, sheetCfg: [], idx: 0, tres: null, xres: null, sres: null, orig: null, numState: {}, unsure: undefined, hideNear: false, nearOk: '' });
+    if (f) S.setFactor(state.key, f);
+    effMemo = null;
+    if (!$('replyTag').hidden) { $('reply').value = ''; $('replyTag').hidden = true; }
+  }
 
   /* ---------------- Hesaplayıcı (Worker) ---------------- */
   const engine = (() => {
@@ -89,7 +104,7 @@
     return {
       async mask(book, key, cfg) {
         if (w) {
-          try { if (loaded !== book) { await call({ type: 'load', book }); loaded = book; } return await call({ type: 'mask', key, cfg }); }
+          try { if (loaded !== book) { await call({ type: 'load', book }); loaded = book; } return await call({ type: 'mask', key: { ...key, rec: undefined }, cfg }); }
           catch { w = null; }
         }
         return S.maskBook(book, key, cfg);
@@ -145,10 +160,11 @@
     const my = ++seq;
     if (state.view === 'table') {
       if (!state.book) { state.tres = null; renderAll(); return; }
-      clearTimeout(busyTimer); busyTimer = setTimeout(() => showBusy(true), 150);
+      clearTimeout(busyTimer);
+      if (state.book.sheets.some(s => s.rows.length > 3000)) showBusy(true); else busyTimer = setTimeout(() => showBusy(true), 150);
       let res;
       try { res = await engine.mask(state.book, state.key, coreCfg({ keepRows: 200 })); }
-      finally { clearTimeout(busyTimer); showBusy(false); }
+      finally { if (my === seq) { clearTimeout(busyTimer); showBusy(false); } }
       if (my !== seq) return;
       state.tres = res;
     } else if (state.view === 'struct') {
@@ -173,8 +189,11 @@
     let b = document.querySelector('#gridWrap .busy');
     if (on && !b) { b = document.createElement('div'); b.className = 'busy'; b.textContent = t('busy'); $('gridWrap').append(b); }
     if (!on && b) b.remove();
+    // Hesap sürerken eski sonuç kopyalanmasın ya da indirilmesin; düğmeler sonuç gelince renderCheck'te açılır.
+    if (on) { $('stats').textContent = t('busy'); $('copyOut').disabled = $('saveXlsx').disabled = true; }
   }
   function renderAll() {
+    effMemo = null;
     if (state.view === 'table') { renderSheets(); renderGrid(); renderColPanel(); }
     else if (state.view === 'struct') renderStruct();
     else renderText();
@@ -184,7 +203,7 @@
     $('catChips').hidden = !(state.view === 'text' ? state.textAuto : state.auto);
   }
   const isWhole = v => !!(v && v.p && v.p.length === 1 && typeof v.p[0] !== 'string');
-  const disp = v => v instanceof Date ? S.fmtLocal(v, LANG) : v == null ? '' : String(v);
+  const disp = v => v instanceof Date ? S.fmtLocal(v, LANG) : v == null ? '' : typeof v === 'number' ? S.numText(v, LANG) : String(v);
   function renderParts(el, parts) {
     for (const p of parts) {
       if (typeof p === 'string') { el.append(p); continue; }
@@ -216,7 +235,7 @@
   const MAX_ROWS = 200;
   function renderGrid() {
     const wrap = $('gridWrap'), sh = sheet(), act = document.activeElement;
-    const focusKey = act && act.dataset && act.dataset.r != null ? [act.dataset.r, act.dataset.c] : null;
+    const keep = wrap.contains(act), G = state.gridPos;
     wrap.textContent = '';
     $('clearSel').disabled = !sh;
     if (!sh) {
@@ -233,32 +252,35 @@
     hr.append(document.createElement('th'));
     for (let c = 0; c < sh.w; c++) {
       const th = document.createElement('th'), b = document.createElement('button'), rule = sc.cols[c];
-      b.type = 'button'; b.textContent = S.colName(c); b.dataset.col = c;
+      b.type = 'button'; b.textContent = S.colName(c); b.dataset.col = c; b.dataset.g = `-1,${c}`; b.tabIndex = -1;
       b.className = rule ? (rule.action === 'drop' ? 'drop' : 'on') : '';
       b.setAttribute('aria-pressed', !!rule); b.setAttribute('aria-label', t('colAria', { c: S.colName(c) }));
-      th.append(b); hr.append(th);
+      th.append(b); if ((sh.hiddenCols || []).includes(c)) { const x = document.createElement('span'); x.className = 'hid'; x.textContent = t('hiddenSheet'); th.append(x); b.title = t('hiddenColTitle'); }
+      hr.append(th);
     }
     thead.append(hr); tb.append(thead);
     const body = document.createElement('tbody');
     rows.slice(0, MAX_ROWS).forEach((row, r) => {
       const tr = document.createElement('tr'); if (sc.hdr && r === 0) tr.className = 'headrow';
       const rn = document.createElement('td'); rn.className = 'rn';
-      const rb = document.createElement('button'); rb.type = 'button'; rb.textContent = r + 1; rb.dataset.row = r; rb.setAttribute('aria-label', t('rowAria', { r: r + 1 }));
+      const rb = document.createElement('button'); rb.type = 'button'; rb.textContent = r + 1; rb.dataset.row = r; rb.dataset.g = `${r},-1`; rb.tabIndex = -1; if ((sh.hiddenRows || []).includes(r)) { rb.title = t('hiddenRowTitle'); rn.classList.add('hidrow'); } rb.setAttribute('aria-label', t('rowAria', { r: r + 1 }));
       const src = sh.rows[r];
       if (src.some(Boolean) && row.every((v, c) => !String(src[c]).trim() || drop.has(c) || isWhole(v))) rb.className = 'on';
       rn.append(rb); tr.append(rn);
       row.forEach((v, c) => {
-        const td = document.createElement('td'); td.dataset.r = r; td.dataset.c = c; td.tabIndex = 0;
+        const td = document.createElement('td'); td.dataset.r = r; td.dataset.c = c; td.dataset.g = `${r},${c}`; td.tabIndex = -1;
         if (drop.has(c) && !(sc.hdr && r === 0)) { td.className = 'dropcol'; td.textContent = src[c]; }
         else if (v && v.p) renderParts(td, v.p);
-        else td.textContent = disp(v);
+        else td.textContent = typeof v === 'number' ? src[c] : disp(v);
         td.setAttribute('aria-label', t('cellAria', { a: S.colName(c) + (r + 1), v: src[c] || t('emptyCell') }) + (isWhole(v) ? t('hiddenSuffix') : ''));
         tr.append(td);
       });
       body.append(tr);
     });
     tb.append(body); wrap.append(tb);
-    if (focusKey) { const x = wrap.querySelector(`td[data-r="${focusKey[0]}"][data-c="${focusKey[1]}"]`); if (x) x.focus({ preventScroll: true }); }
+    // Klavyede tablo tek duraktır: Tab bir kez girer, ok tuşları harf, satır numarası ve hücreler arasında gezer.
+    const stop = wrap.querySelector(`[data-g="${G[0]},${G[1]}"]`) || wrap.querySelector('[data-g="-1,0"]');
+    if (stop) { stop.tabIndex = 0; if (keep) stop.focus({ preventScroll: true }); }
     const note = $('gridNote'); note.hidden = false;
     note.textContent = (sh.rows.length > MAX_ROWS ? t('gridMore', { n: nf(MAX_ROWS), total: nf(sh.rows.length) }) : '') + t('gridNote');
   }
@@ -279,22 +301,27 @@
   function toggleCol(c) {
     const sc = scfg(), sh = sheet();
     if (sc.cols[c]) delete sc.cols[c];
-    else { const p = colProfile(sh, sc, c); sc.cols[c] = { action: p.date >= 0.7 ? 'date' : p.num >= 0.7 ? 'scale' : 'tag', label: '' }; }
+    else {
+      const from = sc.hdr ? 1 : 0, vals = sh.rows.slice(from).map(r => r[c]);
+      sc.cols[c] = { action: S.suggestAction(sc.hdr ? sh.rows[0][c] : '', vals, sh.raw ? sh.raw.slice(from).map(r => r[c]) : null), label: '' };
+      // Sütunu yeniden seçmek, defterde "Maskeleme" denmiş değerleri de yeniden gizler.
+      const ks = new Set(vals.map(v => 'V|' + S.clean(v))); state.key.excluded = state.key.excluded.filter(x => !ks.has(x));
+    }
     for (const set of [sc.cells, sc.holes]) for (const k of [...set]) { const [r, cc] = k.split(',').map(Number); if (cc === c && !(sc.hdr && r === 0)) set.delete(k); }
     refresh();
   }
   function headerOf(sh, sc, c) { return (sc.hdr && String(sh.rows[0][c] || '').trim()) || t('colOf', { c: S.colName(c) }); }
   function renderColPanel() {
-    const box = $('colPanel'), sh = sheet(); box.textContent = '';
+    const box = $('colPanel'), sh = sheet(), fid = box.contains(document.activeElement) ? document.activeElement.id : ''; box.textContent = '';
     const sc = sh && scfg();
-    box.hidden = !sh || !Object.keys(sc.cols).length; if (box.hidden) return;
+    box.hidden = !sh || !Object.keys(sc.cols).length; if (box.hidden) { if (fid) focusGrid(); return; }
     Object.keys(sc.cols).map(Number).sort((a, b) => a - b).forEach(c => {
       const rule = sc.cols[c], prof = colProfile(sh, sc, c), name = headerOf(sh, sc, c);
       const row = document.createElement('div'); row.className = 'colrow';
       const b = document.createElement('b'); b.textContent = name;
       const sel = document.createElement('select'); sel.className = 's'; sel.id = `act-${state.idx}-${c}`; sel.setAttribute('aria-label', t('colActAria', { h: name }));
       for (const a of ACTIONS) { const o = document.createElement('option'); o.value = a; o.textContent = t('act_' + a); sel.append(o); }
-      sel.value = rule.action; sel.onchange = () => { rule.action = sel.value; if (sel.value === 'group' && !rule.groups) rule.groups = {}; refresh(); };
+      sel.value = rule.action; sel.onchange = () => { rule.action = sel.value; delete rule.auto; if (sel.value === 'group' && !rule.groups) rule.groups = {}; refresh(); };
       const inp = document.createElement('input'); inp.className = 'i mono'; inp.id = `lab-${state.idx}-${c}`; inp.maxLength = 24;
       const so = state.tres && state.tres.sheets.find(s => s.index === state.idx);
       inp.value = rule.label || (so && so.labels && so.labels[c]) || (sc.hdr && !sc.cells.has(`0,${c}`) && S.slug(sh.rows[0][c] || '')) || (LANG === 'en' ? 'COL_' : 'SUTUN_') + S.colName(c);
@@ -302,17 +329,35 @@
       inp.onchange = () => { rule.label = S.slug(inp.value); refresh(); };
       inp.disabled = ['scale', 'bucket', 'date'].includes(rule.action) && prof.num + prof.date >= 0.999;
       const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = t('uniq', { n: nf(prof.uniq.size) });
-      const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'b'; rm.textContent = t('remove'); rm.onclick = () => toggleCol(c);
+      const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'b'; rm.id = `rm-${state.idx}-${c}`; rm.textContent = t('remove'); rm.setAttribute('aria-label', name + ': ' + t('remove')); rm.onclick = () => toggleCol(c);
       row.append(b, sel, inp, meta, rm);
       const note = (k, w) => { const n = document.createElement('span'); n.className = 'note' + (w ? ' w' : ''); n.textContent = t(k); row.append(n); };
-      if (rule.action === 'tag') { if (prof.num >= 0.7) note('note_tag_num', true); }
+      const from = sc.hdr ? 1 : 0, vals = sh.rows.slice(from).map(r => r[c]), hint = prof.num >= 0.7 ? S.suggestAction(sc.hdr ? sh.rows[0][c] : '', vals, sh.raw ? sh.raw.slice(from).map(r => r[c]) : null) : null;
+      if (rule.action === 'tag') { if (prof.num >= 0.7) note(hint === 'tag' ? 'note_code' : 'note_tag_num', hint !== 'tag'); }
       else note('note_' + rule.action);
+      if (rule.action === 'scale' && hint === 'tag') note('note_scale_code', true);
+      if (hint === 'bucket' && (rule.action === 'scale' || rule.action === 'bucket')) note(rule.action === 'scale' ? 'note_scale_pct' : 'note_pct', rule.action === 'scale');
+      if (rule.action === 'date') { // 03/04/2026: gün mü önce, ay mı? Değerlerden anlaşılmıyorsa sorulur.
+        const o = S.dateOrder(vals);
+        if (o === null) {
+          const l = document.createElement('label'); l.className = 'note' + (LANG === 'en' ? ' w' : ''); const os = document.createElement('select'); os.className = 's'; os.id = `ord-${state.idx}-${c}`;
+          for (const k of ['dmy', 'mdy']) { const x = document.createElement('option'); x.value = k; x.textContent = t('order_' + k); os.append(x); }
+          os.value = rule.order || 'dmy'; os.onchange = () => { rule.order = os.value; refresh(); }; l.append(t('note_order') + ' ', os); row.append(l);
+        } else if (o === 'mdy') note('note_mdy');
+      }
+      const ex = new Set(state.key.excluded), shown = new Map(vals.filter(v => ex.has('V|' + S.clean(v))).map(v => [S.clean(v), v]));
+      if (shown.size) {
+        const n = document.createElement('span'); n.className = 'note w'; n.textContent = t('note_open', { n: nf(shown.size), l: [...shown.values()].slice(0, 5).join(', ') }) + ' ';
+        const b2 = document.createElement('button'); b2.type = 'button'; b2.className = 'b'; b2.id = `hide-${state.idx}-${c}`; b2.textContent = t('note_openFix'); b2.onclick = () => { state.key.excluded = state.key.excluded.filter(x => !shown.has(x.slice(2))); refresh(); }; n.append(b2); row.append(n);
+      }
       if ((rule.action === 'scale' || rule.action === 'bucket') && prof.num < 0.999 && prof.n) note('note_notnum', true);
       if (rule.action === 'date' && prof.date < 0.999 && prof.n) note('note_notnum', true);
       if (rule.action === 'group') row.append(groupEditor(rule, prof, c));
       box.append(row);
     });
+    if (fid) { const x = $(fid); if (x) x.focus({ preventScroll: true }); else focusGrid(); }
   }
+  const focusGrid = () => { const x = document.querySelector('#gridWrap [data-g][tabindex="0"]'); if (x) x.focus({ preventScroll: true }); };
   function groupEditor(rule, prof, c) {
     const d = document.createElement('details'); d.className = 'groups'; d.open = !Object.keys(rule.groups || {}).length;
     const sm = document.createElement('summary'); sm.textContent = t('groupsSum', { n: nf(prof.uniq.size) }); d.append(sm);
@@ -359,11 +404,15 @@
       if (row) { const r = +row.dataset.row, sc = scfg(); const on = !row.classList.contains('on'); sheet().rows[r].forEach((_, c) => setCell(sc, r, c, on)); return refresh(); }
       if (e.pointerType && e.pointerType !== 'mouse') { const p = pos(e.target); if (p) applyRange(p, p, !isWhole(cellOut(p.r, p.c))); }
     });
+    wrap.addEventListener('focusin', e => {
+      const x = e.target.closest('[data-g]'); if (!x) return;
+      wrap.querySelectorAll('[data-g][tabindex="0"]').forEach(o => { o.tabIndex = -1; }); x.tabIndex = 0; state.gridPos = x.dataset.g.split(',').map(Number);
+    });
     wrap.addEventListener('keydown', e => {
-      const p = pos(e.target); if (!p) return;
-      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); applyRange(p, p, !isWhole(cellOut(p.r, p.c))); return; }
+      const g = e.target.closest('[data-g]'), p = pos(e.target); if (!g) return;
+      if (p && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); applyRange(p, p, !isWhole(cellOut(p.r, p.c))); return; }
       const d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key]; if (!d) return;
-      const x = wrap.querySelector(`td[data-r="${p.r + d[0]}"][data-c="${p.c + d[1]}"]`); if (x) { e.preventDefault(); x.focus(); }
+      const [r, c] = g.dataset.g.split(',').map(Number), x = wrap.querySelector(`[data-g="${r + d[0]},${c + d[1]}"]`); if (x) { e.preventDefault(); x.focus(); }
     });
   }
 
@@ -447,7 +496,7 @@
     $('keepFmtWrap').hidden = xl.hidden || !(state.orig && /^xlsx|xlsm$/.test(state.orig.ext));
     const docKind = state.view === 'text' && state.doc ? state.doc.kind : state.view === 'struct' && state.struct ? state.struct.kind : null;
     sd.hidden = !docKind || !canSave();
-    if (docKind) sd.textContent = t({ docx: 'saveDocx', pptx: 'savePptx', json: 'saveJson', xml: 'saveXml' }[docKind]);
+    if (docKind) sd.textContent = t({ docx: 'saveDocx', pptx: 'savePptx', json: 'saveJson', jsonl: 'saveJsonl', xml: 'saveXml' }[docKind]);
     copyBtn.textContent = state.view === 'table' ? t('copyTable') : t('copyText');
     const none = !r || (state.view === 'table' ? !state.book : state.view === 'struct' ? !state.struct : !$('source').value);
     copyBtn.disabled = none; xl.disabled = none; sd.disabled = none;
@@ -478,6 +527,14 @@
       if (s.headersOpen.length) body.append(notice('info', t('ck_heads', { h: [...new Set(s.headersOpen)].slice(0, 12).join(', ') })));
       const hid = state.book.sheets.filter((sh, i) => sh.hidden && !state.sheetCfg[i].include).map(sh => sh.name);
       if (hid.length) body.append(notice('info', t('ck_hiddenSheets', { s: hid.join(', ') })));
+      state.book.sheets.forEach((sh, i) => {
+        const sc = state.sheetCfg[i]; if (!sc.include) return;
+        const hc = (sh.hiddenCols || []).filter(c => !(sc.cols[c] && sc.cols[c].action === 'drop')), hr = (sh.hiddenRows || []).filter(r => !(sc.hdr && r === 0)), pre = state.book.sheets.length > 1 ? sh.name + ' › ' : '';
+        const openRows = hr.filter(r => sh.rows[r].some((v, c) => String(v).trim() && !sc.cells.has(`${r},${c}`) && !sc.cols[c]));
+        if (hc.length) body.append(notice('', t('ck_hiddenCols', { n: nf(hc.length), h: pre + hc.map(c => headerOf(sh, sc, c)).join(', ') }), null, [[t('ck_dropCols'), () => { for (const c of hc) sc.cols[c] = { action: 'drop', label: '' }; refresh(); }]]));
+        if (openRows.length) body.append(notice('', t('ck_hiddenRows', { n: nf(openRows.length), h: pre + openRows.slice(0, 12).map(r => r + 1).join(', ') }), null, [[t('ck_maskRows'), () => { const was = state.idx; state.idx = i; for (const r of openRows) sh.rows[r].forEach((_, c) => setCell(sc, r, c, true)); state.idx = was; refresh(); }]]));
+      });
+      if (state.orig && state.orig.extras && state.orig.extras.noResult) body.append(notice('', t('ck_noResult', { n: nf(state.orig.extras.noResult) })));
       const ex = extrasText(state.orig && state.orig.extras); if (ex) body.append(notice('info', t('ck_extras', { l: ex })));
       if (!L.total && !open) body.prepend(notice('ok', t('ck_ok')));
     } else if (state.view === 'struct') {
@@ -538,7 +595,9 @@
       const so = r.sheets.find(x => x.index === i), pre = state.book.sheets.length > 1 ? sh.name + ' › ' : '';
       for (let c = 0; c < sh.w; c++) {
         const h = pre + headerOf(sh, sc, c), rule = sc.cols[c];
+        const cells = so ? so.rows.reduce((a, row, r) => a + (!(sc.hdr && r === 0) && row[c] && row[c].p ? 1 : 0), 0) : 0;
         if (rule) chg.push(h + ': ' + t('sum_' + rule.action, { e: firstTag(so, c) || '[…]' }));
+        else if (cells && !isFree(sh, sc, c)) chg.push(h + ': ' + t('sum_part', { n: nf(cells) + (so.total > so.rows.length ? '+' : '') })); // seçilmedi ama içinde gizlenen hücre var
         else if (isFree(sh, sc, c)) {
           // Kişisel veri tespiti kapalıyken serbest metinde e-posta, telefon gibi değerler açık gider: türünü ve sayısını söyle.
           free++;
@@ -655,7 +714,7 @@
   /** Katsayıyı elle ver (val) ya da yenisini üret (val yok). Kural çekirdekte: S.setFactor. Önizleme yeni katsayıyla yeniden hesaplanır. */
   function factorAction(val) {
     const s = $('factorStatus');
-    try { const r = S.setFactor(state.key, val); s.textContent = t(r.code === 'round' ? 'factorRound' : 'factorDone', { f: fmtFactor(state.key.factor) }); refresh(); }
+    try { const r = S.setFactor(state.key, val); state.factorSet = true; effMemo = null; s.textContent = t(r.code === 'round' ? 'factorRound' : 'factorDone', { f: fmtFactor(state.key.factor) }); refresh(); }
     catch (e) { const k = String((e && e.message) || e); s.textContent = STR.tr[k] ? t(k) : k; }
     $('factorIn').value = fmtFactor(state.key.factor);
   }
@@ -699,22 +758,23 @@
     for (const c of cats) box.append(chip('back-' + c, catLabel(c), !state.backOff.has(c), on => { on ? state.backOff.delete(c) : state.backOff.add(c); renderRestore(); }));
     renderRestore();
   }
-  function restoreOpts() { return { off: [...state.backOff], numbers: state.backNum, dates: state.backDate, numState: state.numState, lang: LANG }; }
+  function restoreOpts() { return { unsure: state.unsure, off: [...state.backOff], numbers: state.backNum, dates: state.backDate, numState: state.numState, lang: LANG }; }
   function renderRestore() {
     const text = $('reply').value, box = $('restored'), rep = $('report');
-    if (text !== state.lastReply) { state.numState = {}; state.lastReply = text; }
+    if (text !== state.lastReply) { state.numState = {}; state.unsure = undefined; state.lastReply = text; }
+    const fid = document.activeElement && (box.contains(document.activeElement) || rep.contains(document.activeElement)) ? document.activeElement.dataset.rid : null;
     const r = S.restoreText(text, eff(), restoreOpts());
     box.textContent = '';
     for (const p of r.parts) {
       if (typeof p === 'string') { box.append(p); continue; }
-      if (p.num) {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'numc' + (p.on ? ' on' : ''); b.textContent = p.on ? p.to : p.from;
-        b.title = t('numTitle', { a: p.from, b: p.to }); b.setAttribute('aria-pressed', p.on);
+      if (p.num || (p.date && !p.stuck)) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'numc' + (p.on ? ' on' : '') + (p.unsure ? ' maybe' : ''); b.textContent = p.on ? p.to : p.from; b.dataset.rid = 'n' + p.i;
+        b.title = t('numTitle', { a: p.from, b: p.to }) + (p.unsure ? ' ' + t('numMaybe') : ''); b.setAttribute('aria-pressed', p.on);
         b.onclick = () => { state.numState[p.i] = !p.on; renderRestore(); };
         box.append(b); continue;
       }
-      const s = document.createElement('span'); s.className = 'backval';
-      if (p.date) { s.textContent = p.to; s.title = t('dateTitle', { a: p.from }); } else { s.textContent = p.v; s.title = p.t; }
+      const s = document.createElement('span'); s.className = p.date ? 'numc maybe' : 'backval';
+      if (p.date) { s.textContent = p.from; s.title = t('unsureStuck'); } else { s.textContent = p.v; s.title = p.t; }
       box.append(s);
     }
     rep.textContent = '';
@@ -722,8 +782,27 @@
     const c = document.createElement('div'); c.className = 'count';
     c.textContent = t('rep', { n: nf(r.done) }) + (r.dates ? t('repDates', { n: nf(r.dates) }) : '') + (r.nums ? t('repNums', { n: nf(r.nums) }) : '') + (r.held.length ? t('repHeld', { n: r.held.length }) : '');
     rep.append(c);
+    if (r.unsure.length) rep.append(unsureBox(r.unsure, on => { state.numState = {}; state.unsure = on ? 'on' : 'off'; renderRestore(); }, u => { state.numState[u.i] = !u.on; renderRestore(); }));
+    if (fid) { const x = document.querySelector(`[data-rid="${fid}"]`); if (x) x.focus({ preventScroll: true }); }
     if (r.unknown.length) rep.append(notice('', t('repUnknown'), r.unknown.map(x => `[${x}]`)));
     if (r.harmony.length) rep.append(notice('', t('repHarmony'), r.harmony));
+  }
+  /**
+   * Emin olunamayan sayı ve tarihler: maskelenmiş bir değere kesin bağlanamayanlar. Ne yapıldığı yazılır, seçim kullanıcıya bırakılır.
+   * bulk(on): hepsini çevir ya da bırak · one(u): tek tek (yalnız yapıştırılan metinde)
+   */
+  function unsureBox(list, bulk, one) {
+    const on = list.filter(u => u.on).length, n = notice('', t('unsureH', { n: nf(list.length), a: nf(on), b: nf(list.length - on) })), p = document.createElement('div'); p.textContent = t('unsureP'); n.append(p);
+    const val = x => (typeof x === 'number' ? S.numText(x, LANG) : x);
+    for (const u of list.slice(0, 12)) {
+      const row = document.createElement('div'); row.className = 'row'; const c = document.createElement('code'); c.textContent = val(u.from);
+      const w = document.createElement('span'); w.textContent = (u.stuck ? t('unsureStuck') : t(u.on ? 'unsureOn' : 'unsureOff', { b: val(u.to) })) + (u.where ? ' · ' + u.where : ''); row.append(c, w);
+      if (one && !u.stuck) { const b = document.createElement('button'); b.type = 'button'; b.className = 'b'; b.dataset.rid = 'u' + u.i; b.textContent = t(u.on ? 'unsureKeep' : 'unsureConv'); b.setAttribute('aria-label', u.from + ': ' + b.textContent); b.onclick = () => one(u); row.append(b); }
+      n.append(row);
+    }
+    if (list.length > 12) { const m = document.createElement('div'); m.textContent = t('ck_nearMore', { n: nf(list.length - 12) }); n.append(m); }
+    if (list.some(u => !u.stuck)) { const row = document.createElement('div'); row.className = 'row'; for (const [k, v] of [['unsureAll', true], ['unsureNone', false]]) { const b = document.createElement('button'); b.type = 'button'; b.className = 'b'; b.dataset.rid = k; b.textContent = t(k); b.onclick = () => bulk(v); row.append(b); } n.append(row); }
+    return n;
   }
   const restoredText = () => S.restoredToText(S.restoreText($('reply').value, eff(), restoreOpts()).parts);
   function chip(id, label, checked, fn) {
@@ -734,7 +813,7 @@
 
   /* ---------------- Dosyalar ---------------- */
   function setBook(sheets, statusText, orig) {
-    state.sample = false; $('replyTag').hidden = true; state.orig = orig || null; state.hideNear = false; state.nearOk = '';
+    leaveSample(); state.orig = orig || null; state.hideNear = false; state.nearOk = '';
     state.book = { sheets }; state.idx = 0;
     state.sheetCfg = sheets.map(sh => Object.assign(newSheetCfg(), { include: !sh.hidden }));
     if (state.auto) sheets.forEach((sh, i) => autoCols(sh, state.sheetCfg[i]));
@@ -746,7 +825,7 @@
   function autoCols(sh, sc) {
     if (!sc.hdr) return;
     const s = S.suggestColumns(sh.rows[0], state.cats);
-    for (const c in s) if (!sc.cols[c]) sc.cols[c] = { action: 'tag', label: s[c] };
+    for (const c in s) if (!sc.cols[c]) sc.cols[c] = { action: 'tag', label: s[c], auto: true };
   }
   /* Dosya sınırları (core.js › LIMITS): okumadan önce boyut, açmadan önce zip içeriği, PDF'te sayfa sayısı.
      Sınırı aşan dosya açıklamayla reddedilir; ekrandaki çalışma değişmez. */
@@ -775,7 +854,7 @@
         await needXlsx(); await needOfis();
         const bytes = new Uint8Array(await file.arrayBuffer());
         const extras = await O.excelExtras(bytes); // açılan gerçek boyut sınırını da denetler (beyana güvenmez)
-        const wb = XLSX.read(bytes, { type: 'array', cellDates: true });
+        const wb = XLSX.read(bytes, { type: 'array', cellDates: true, cellStyles: true });
         const list = O.bookFromSheetJS(XLSX, wb, LANG).sheets;
         if (!list.length) throw new Error('empty');
         closeDoc(true);
@@ -788,20 +867,20 @@
         st.textContent = t('loadingLib'); await needOfis();
         const bytes = new Uint8Array(await file.arrayBuffer());
         const info = await O.docInfo(bytes, LANG);
-        state.sample = false; state.doc = { bytes, kind: info.kind, name, images: info.images };
+        leaveSample(); state.doc = { bytes, kind: info.kind, name, images: info.images };
         $('source').value = info.text; $('source').readOnly = true; st.textContent = '';
         setView('text', true); refresh();
       } else if (ext === 'pdf') {
         st.textContent = t('loadingLib'); await needPdf();
         const r = await O.pdfText(new Uint8Array(await file.arrayBuffer()));
-        closeDoc(true); state.sample = false;
+        closeDoc(true); leaveSample();
         $('source').value = r.text; st.textContent = r.empty ? t('pdfEmpty', { f: name }) : t('pdfLoaded', { f: name, n: r.pages });
         setView('text', true); refresh();
-      } else if (['json', 'xml', 'geojson'].includes(ext)) {
+      } else if (['json', 'xml', 'geojson', 'jsonl', 'ndjson'].includes(ext)) {
         const { text, enc } = await fileText(file); if (setStruct(text, name)) st.textContent += encNote(enc);
       } else {
         const { text, enc } = await fileText(file);
-        closeDoc(true); state.sample = false; $('source').value = text; st.textContent = encNote(enc).trim();
+        closeDoc(true); leaveSample(); $('source').value = text; st.textContent = encNote(enc).trim();
         setView('text', true); refresh();
       }
     } catch (e) { st.textContent = limitText(e, name) || (/missing_lib|load/.test(e && e.message) ? t('libFail') : t('readFail', { f: name })); }
@@ -820,11 +899,10 @@
   /* ---------------- JSON ve XML alanları ---------------- */
   function setStruct(text, name) {
     const st = $('fileStatus'); const tt = text.trim();
-    const kind = /^[[{]/.test(tt) ? 'json' : /^</.test(tt) ? 'xml' : null;
-    let fields = null;
-    try { if (kind) fields = S.structFields(tt, kind); } catch { fields = null; }
+    let kind = /^[[{]/.test(tt) ? 'json' : /^</.test(tt) ? 'xml' : null, fields = null;
+    try { if (kind) fields = S.structFields(tt, kind); } catch { if (kind === 'json') try { fields = S.structFields(tt, 'jsonl'); kind = 'jsonl'; } catch { fields = null; } } // her satırı ayrı kayıt
     if (!fields || !fields.length) { st.textContent = t('structBad'); return false; }
-    state.sample = false; state.struct = { text: tt, kind, name: name || (kind === 'json' ? 'veri.json' : 'veri.xml'), fields }; state.srules = {}; state.hideNear = false; state.nearOk = '';
+    leaveSample(); state.struct = { text: tt, kind, name: name || 'veri.' + kind, fields }; state.srules = {}; state.hideNear = false; state.nearOk = '';
     st.textContent = t('structLoaded', { f: state.struct.name, n: fields.length });
     setView('struct', true); refresh(); return true;
   }
@@ -847,7 +925,7 @@
       const rule = state.srules[f.path];
       const row = document.createElement('div'); row.className = 'frow' + (rule ? ' on' : '');
       const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!rule; cb.id = 'fld-' + S.slug(f.path) + '-' + state.struct.fields.indexOf(f); cb.setAttribute('aria-label', t('fieldAria', { p: f.path }));
-      cb.onchange = () => { if (cb.checked) state.srules[f.path] = { action: f.type === 'date' ? 'date' : f.type === 'number' ? 'scale' : 'tag', label: '' }; else delete state.srules[f.path]; refresh(); };
+      cb.onchange = () => { if (cb.checked) state.srules[f.path] = { action: f.type === 'date' ? 'date' : f.type === 'number' ? S.suggestAction(f.name, f.samples) : 'tag', label: '' }; else delete state.srules[f.path]; refresh(); };
       const fp = document.createElement('label'); fp.className = 'fp'; fp.htmlFor = cb.id; fp.textContent = f.path;
       const fm = document.createElement('span'); fm.className = 'fm'; fm.textContent = `${t('fieldTimes', { n: nf(f.count) })} · ${t('type_' + f.type)}`;
       const fs = document.createElement('span'); fs.className = 'fs'; fs.textContent = f.samples.join(' · ');
@@ -872,11 +950,13 @@
     if (state.view === 'table') {
       const res = await fullResult(); commitCurrent(res);
       const so = res.sheets.find(s => s.index === state.idx);
-      await copyText(S.toTSV(so, LANG), btn, $('gridWrap'));
+      await copyText(S.toTSV(so, LANG, state.book.sheets[state.idx].rows), btn, $('gridWrap'));
     } else if (state.view === 'struct') { commitCurrent(); await copyText(state.sres.masked, btn, $('structOut')); }
     else { commitCurrent(); await copyText(state.xres.masked, btn, $('preview')); }
-    refresh();
+    remindKey(st); refresh();
   }
+  /** Anahtar yalnız bu sayfanın belleğinde: kaydedilmeden kapanırsa yanıt geri açılamaz. */
+  function remindKey(st) { if (state.keyDirty) st.textContent += (st.textContent ? ' ' : '') + t('keyRemind'); }
   function reportText(rep) {
     const items = [];
     for (const k of ['formulas', 'notes', 'validations', 'conditional', 'tables', 'charts', 'shapes', 'pivots', 'images', 'definedNames', 'sheetsRemoved', 'headerFooter', 'embedded', 'altText', 'names', 'fields', 'docVars', 'chartPoints']) if (rep[k]) items.push(t('rep_' + k, { n: nf(rep[k]) }));
@@ -890,7 +970,7 @@
         st.textContent = t('loadingLib'); await needOfis();
         const res = await fullResult();
         const out = await O.excelMaskPreserve(state.orig.bytes, state.book, res, { hideSheetNames: state.hideSheetNames });
-        if (await saveWithStatus('sirdas-maskeli.xlsx', out.bytes, st)) { commitCurrent(res); st.textContent = t('saved') + ' ' + reportText(out.report); refresh(); }
+        if (await saveWithStatus('sirdas-maskeli.xlsx', out.bytes, st)) { commitCurrent(res); st.textContent = t('saved') + ' ' + reportText(out.report); remindKey(st); refresh(); }
       } catch { st.textContent = t('libFail'); }
       return;
     }
@@ -900,7 +980,7 @@
       const wb = O.plainWorkbook(XLSX, state.book, res, LANG);
       if (!wb.SheetNames.length) return;
       const ok = await saveWithStatus('sirdas-maskeli.xlsx', new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })), st);
-      if (ok) { commitCurrent(res); if (state.orig && !['xlsx', 'xlsm'].includes(state.orig.ext)) st.textContent += ' ' + t('fmtFallback'); refresh(); }
+      if (ok) { commitCurrent(res); if (state.orig && !['xlsx', 'xlsm'].includes(state.orig.ext)) st.textContent += ' ' + t('fmtFallback'); remindKey(st); refresh(); }
     } catch { st.textContent = t('xlsxFail'); }
   }
   async function doSaveDoc() {
@@ -908,75 +988,43 @@
     try {
       if (state.view === 'struct') {
         const r = state.sres; if (!r) return;
-        if (await saveWithStatus('sirdas-maskeli.' + state.struct.kind, r.masked, st)) { commitCurrent(r); refresh(); }
+        if (await saveWithStatus('sirdas-maskeli.' + state.struct.kind, r.masked, st)) { commitCurrent(r); remindKey(st); refresh(); }
         return;
       }
       const d = state.doc; if (!d) return;
       st.textContent = t('busy'); await needOfis();
       const out = await O.docMask(d.bytes, state.key, { auto: state.textAuto, cats: state.cats, manual: state.manual, lang: LANG });
-      if (await saveWithStatus('sirdas-maskeli.' + d.kind, out.bytes, st)) { S.commit(state.key, out.result); st.textContent = (out.leaks.total ? t('docStillOpen', { n: nf(out.leaks.total), l: leakItems(out.leaks).slice(0, 5).join(', ') }) + ' ' : '') + t('saved') + ' ' + reportText(out.report); refresh(); }
+      if (await saveWithStatus('sirdas-maskeli.' + d.kind, out.bytes, st)) { commitCurrent(out.result); st.textContent = (out.leaks.total ? t('docStillOpen', { n: nf(out.leaks.total), l: leakItems(out.leaks).slice(0, 5).join(', ') }) + ' ' : '') + t('saved') + ' ' + reportText(out.report); remindKey(st); refresh(); }
     } catch { st.textContent = t('libFail'); }
   }
-  async function restoreFile(f) {
+  async function restoreFile(f, unsure) {
     const ext = extOf(f.name), st = $('replyStatus');
     if (!sizeOk(f, st)) return;
-    const opts = { off: [...state.backOff], numbers: state.backNum, dates: state.backDate, lang: LANG };
+    const opts = { off: [...state.backOff], numbers: state.backNum, dates: state.backDate, unsure, lang: LANG };
+    const maybe = $('replyMaybe'); maybe.textContent = '';
+    /** Sonucu indirir; emin olunamayanları yeriyle listeler, istenirse dosya o seçimle yeniden yazılır. */
+    const finish = async (r, name, data, msg) => {
+      if (!r.done && !r.unsure.length) { st.textContent = t('replyNone'); return; }
+      await saveWithStatus(name, data, st);
+      const lost = r.lost && extrasText(r.lost);
+      st.textContent = t(msg, { n: nf(r.done) }) + st.textContent + (r.unknown.length ? ' ' + t('repUnknown') + ' ' + r.unknown.map(x => `[${x}]`).join(', ') : '') + (lost ? ' ' + t('replyLost', { l: lost }) : '');
+      if (r.unsure.length) maybe.append(unsureBox(r.unsure, on => restoreFile(f, on ? 'on' : 'off')));
+    };
     try {
       if (['xlsx', 'xlsm'].includes(ext)) {
         st.textContent = t('loadingLib'); await needOfis();
-        const r = await O.excelRestore(new Uint8Array(await f.arrayBuffer()), eff(), opts);
-        if (!r.done) { st.textContent = t('replyNone'); return; }
-        const pre = t('replyDone', { n: nf(r.done) });
-        await saveWithStatus('sirdas-acilmis.' + ext, r.bytes, st);
-        st.textContent = pre + st.textContent + (r.unknown.length ? ' ' + t('repUnknown') + ' ' + r.unknown.map(x => `[${x}]`).join(', ') : '');
+        const r = await O.excelRestore(new Uint8Array(await f.arrayBuffer()), eff(), opts); await finish(r, 'sirdas-acilmis.' + ext, r.bytes, 'replyDone');
       } else if (['docx', 'pptx'].includes(ext)) {
         st.textContent = t('loadingLib'); await needOfis();
-        const r = await O.docRestore(new Uint8Array(await f.arrayBuffer()), eff(), Object.assign({}, opts, { numbers: false }));
-        if (!r.done) { st.textContent = t('replyNone'); return; }
-        const pre = t('replyDocDone', { n: nf(r.done) });
-        await saveWithStatus('sirdas-acilmis.' + ext, r.bytes, st);
-        st.textContent = pre + st.textContent + (r.unknown.length ? ' ' + t('repUnknown') + ' ' + r.unknown.map(x => `[${x}]`).join(', ') : '');
-      } else if (['json', 'xml'].includes(ext)) {
-        const r = S.restoreStruct((await fileText(f)).text, ext, eff(), opts);
-        if (!r.done) { st.textContent = t('replyNone'); return; }
-        const pre = t('replyDocDone', { n: nf(r.done) });
-        await saveWithStatus('sirdas-acilmis.' + ext, r.text, st); st.textContent = pre + st.textContent;
-      } else if (['xls', 'ods'].includes(ext)) return restoreXlsx(f);
-      else { $('reply').value = (await fileText(f)).text; $('replyTag').hidden = true; renderRestore(); }
-    } catch (e) { st.textContent = limitText(e, f.name) || t('replyFail'); }
-  }
-  async function restoreXlsx(f) {
-    const st = $('replyStatus');
-    try {
-      await needXlsx();
-      const k = eff(), opts = { off: [...state.backOff], numbers: state.backNum, dates: state.backDate, lang: LANG };
-      await needOfis();
-      const raw = new Uint8Array(await f.arrayBuffer());
-      await O.checkInflate(raw);
-      const wb = XLSX.read(raw, { type: 'array', cellDates: true, cellNF: true });
-      let done = 0; const unknown = new Set();
-      for (const n of wb.SheetNames) {
-        const ws = wb.Sheets[n]; if (!ws['!ref']) continue;
-        const range = XLSX.utils.decode_range(ws['!ref']);
-        const head = c => { const h = ws[XLSX.utils.encode_cell({ r: range.s.r, c })]; return h ? String(h.v) : null; };
-        for (const addr of Object.keys(ws)) {
-          if (addr[0] === '!') continue;
-          const cell = ws[addr], pos = XLSX.utils.decode_cell(addr);
-          const val = cell.t === 'd' ? cell.v : cell.t === 'n' ? cell.v : cell.t === 's' ? String(cell.v) : null;
-          if (val == null) continue;
-          const r = S.restoreValue(val, k, Object.assign({ typed: true }, opts), pos.r > range.s.r ? head(pos.c) : null);
-          (r.unknown || []).forEach(u => unknown.add(u));
-          if (r.changed) {
-            cell.v = r.value; cell.t = r.value instanceof Date ? 'd' : typeof r.value === 'number' ? 'n' : 's';
-            delete cell.w; delete cell.h; delete cell.r; done++;
-          }
-        }
-      }
-      wb.SheetNames = wb.SheetNames.map(n => { const real = k.sheetNames[n]; if (real && !wb.Sheets[real]) { wb.Sheets[real] = wb.Sheets[n]; delete wb.Sheets[n]; return real; } return n; });
-      if (!done) { st.textContent = t('replyNone'); return; }
-      const pre = t('replyDone', { n: nf(done) });
-      await saveWithStatus('sirdas-acilmis.xlsx', new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true })), st);
-      st.textContent = pre + st.textContent + (unknown.size ? ' ' + t('repUnknown') + ' ' + [...unknown].map(x => `[${x}]`).join(', ') : '');
+        const r = await O.docRestore(new Uint8Array(await f.arrayBuffer()), eff(), opts); await finish(r, 'sirdas-acilmis.' + ext, r.bytes, 'replyDocDone');
+      } else if (['json', 'xml', 'jsonl', 'ndjson'].includes(ext)) {
+        const r = S.restoreStruct((await fileText(f)).text, ext === 'ndjson' ? 'jsonl' : ext, eff(), opts); await finish(r, 'sirdas-acilmis.' + ext, r.text, 'replyDocDone');
+      } else if (['xls', 'ods'].includes(ext)) {
+        await needXlsx(); await needOfis();
+        const raw = new Uint8Array(await f.arrayBuffer()); await O.checkInflate(raw);
+        const wb = XLSX.read(raw, { type: 'array', cellDates: true, cellNF: true }), r = O.sheetjsRestore(XLSX, wb, eff(), opts);
+        await finish(r, 'sirdas-acilmis.xlsx', new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true })), 'replyDone');
+      } else { $('reply').value = (await fileText(f)).text; $('replyTag').hidden = true; st.textContent = ''; renderRestore(); }
     } catch (e) { st.textContent = limitText(e, f.name) || t('replyFail'); }
   }
 
@@ -1001,7 +1049,6 @@
     syncOpts(); renderCats();
     st.textContent = t('tplApplied', { n: p.name, m: a.matched.length }) + (a.missing.length ? t('tplMissing', { h: a.missing.join(', ') }) : '');
     $('tplSuggest').hidden = true;
-    state.sample = false;
     refresh();
   }
   function suggestTemplate() {
@@ -1017,7 +1064,7 @@
   /* ---------------- Görünüm ve seçenekler ---------------- */
   function setView(v, silent) {
     if (v === state.view) return;
-    commitCurrent(); state.view = v;
+    if (!state.sample) commitCurrent(); state.view = v;
     for (const [tab, view, name] of [['tabTable', 'viewTable', 'table'], ['tabText', 'viewText', 'text'], ['tabStruct', 'viewStruct', 'struct']]) {
       $(tab).setAttribute('aria-selected', v === name); $(view).hidden = v !== name;
     }
@@ -1054,7 +1101,7 @@
     ]
   };
   async function loadSample() {
-    state.sample = true; state.key = S.newKey(); state.manual = []; state.orig = null; state.doc = null; state.struct = null; state.srules = {}; state.hideNear = false; state.nearOk = '';
+    state.sample = true; state.key = S.newKey(); state.keyDirty = state.factorSet = false; state.manual = []; state.orig = null; state.doc = null; state.struct = null; state.srules = {}; state.hideNear = false; state.nearOk = '';
     if (state.view !== 'table') setView('table', true);
     state.book = { sheets: [S.makeSheet(LANG === 'en' ? 'Projects' : 'Operasyonlar', SAMPLE[LANG])] }; state.idx = 0;
     const sc = newSheetCfg();
@@ -1120,11 +1167,11 @@
     $('propChk').onchange = e => { state.propagate = e.target.checked; refresh(); };
     $('sheetNameChk').onchange = e => { state.hideSheetNames = e.target.checked; refresh(); };
     $('autoChk').onchange = e => {
-      if (state.view !== 'text') { state.auto = e.target.checked; if (state.auto && state.book && state.view === 'table') state.book.sheets.forEach((sh, i) => autoCols(sh, state.sheetCfg[i])); }
+      if (state.view !== 'text') { state.auto = e.target.checked; if (state.book && state.view === 'table') state.book.sheets.forEach((sh, i) => { const sc = state.sheetCfg[i]; if (state.auto) autoCols(sh, sc); else for (const c in sc.cols) if (sc.cols[c].auto) delete sc.cols[c]; }); }
       else state.textAuto = e.target.checked;
       refresh();
     };
-    $('source').addEventListener('input', () => { state.sample = false; later(); });
+    $('source').addEventListener('input', () => { leaveSample(); later(); });
     $('clearSrc').onclick = () => { $('source').value = ''; refresh(); $('source').focus(); };
     $('maskSel').onclick = () => {
       const s = $('source'), v = s.value.slice(s.selectionStart, s.selectionEnd).trim();
@@ -1133,6 +1180,12 @@
     };
     $('nextMsg').onclick = () => { commitCurrent(); $('source').value = ''; refresh(); $('source').focus(); };
     $('copyOut').onclick = e => doCopy(e.currentTarget);
+    // Fareyle seçip Ctrl+C de kopyalamadır: etiketler anahtara işlenir, sonraki metin aynı numarayı başka bir değere veremez.
+    document.addEventListener('copy', () => {
+      const s = getSelection(); if (!s || s.isCollapsed || !['preview', 'gridWrap', 'structOut'].some(id => s.containsNode($(id), true))) return;
+      if (state.sample || !cur()) return; commitCurrent(); $('sendStatus').textContent = ''; remindKey($('sendStatus'));
+    });
+    addEventListener('beforeunload', e => { if (state.keyDirty && !state.sample) { e.preventDefault(); e.returnValue = ''; } });
     $('saveXlsx').onclick = doSaveXlsx;
 
     // şablonlar
@@ -1173,7 +1226,7 @@
       if (pass.length < 8) { st.textContent = t('passShort'); return; }
       commitCurrent();
       const file = await S.encryptKey(state.key, pass);
-      if (await saveWithStatus(`sirdas-anahtar-${today()}.json`, JSON.stringify(file), st)) st.textContent = t('keySaved');
+      if (await saveWithStatus(`sirdas-anahtar-${today()}.json`, JSON.stringify(file), st)) { st.textContent = t('keySaved'); state.keyDirty = false; }
       refresh();
     };
     $('keyCopy').onclick = async () => {
@@ -1182,7 +1235,7 @@
       commitCurrent();
       const out = 'SIRDAS1.' + b64u(JSON.stringify(await S.encryptKey(state.key, pass)));
       const ta = $('keyOut'); ta.hidden = false; ta.value = out;
-      try { await navigator.clipboard.writeText(out); st.textContent = t('keyCopied'); } catch { ta.select(); st.textContent = t('keySel'); }
+      try { await navigator.clipboard.writeText(out); st.textContent = t('keyCopied'); state.keyDirty = false; } catch { ta.select(); st.textContent = t('keySel'); }
       refresh();
     };
     let pendingKey = null;
@@ -1194,23 +1247,29 @@
         if (raw.startsWith('SIRDAS1.')) raw = unb64u(raw.slice(8));
         const loaded = await S.decryptKey(JSON.parse(raw), $('passIn').value);
         const n = Object.keys(loaded.entries).length;
-        if (!Object.keys(state.key.entries).length) { state.key = loaded; st.textContent = t('keyLoaded', { n: nf(n) }); }
-        else { S.mergeKeys(state.key, loaded); st.textContent = t('keyMerged', { n: nf(n) }); }
-        $('passIn').value = ''; $('keyIn').value = ''; pendingKey = null; refresh();
+        leaveSample(); // örnek ekrandaysa etiketleri yüklenen anahtara karışmasın
+        const shown = Object.values((cur() || {}).added || {}).map(e => [e.key, e.token]), used = state.key.scaled.headers.length || state.key.dated.headers.length;
+        if (!Object.keys(state.key.entries).length && !used) { state.key = loaded; state.keyDirty = false; st.textContent = t('keyLoaded', { n: nf(n) }); }
+        else {
+          const clash = S.keyClashes(state.key, loaded); S.mergeKeys(state.key, loaded);
+          st.textContent = t('keyMerged', { n: nf(n - clash.length) }) + (used ? ' ' + t('keyMergedKept') : '') + (clash.length ? ' ' + t('keyClash', { l: clash.slice(0, 5).map(x => `[${x}]`).join(', ') }) : '');
+        }
+        $('passIn').value = ''; $('keyIn').value = ''; pendingKey = null; await refresh();
+        if (shown.some(([k, tok]) => { const e = eff().entries[k]; return !e || e.token !== tok; })) st.textContent += ' ' + t('keyRenum');
       } catch { st.textContent = t('keyBad'); }
     };
     let armed = null; const resetBtn = $('resetAll');
     resetBtn.onclick = () => {
       if (!armed) { resetBtn.textContent = t('resetConfirm'); armed = setTimeout(() => { armed = null; resetBtn.textContent = t('reset'); }, 4000); return; }
       clearTimeout(armed); armed = null; resetBtn.textContent = t('reset');
-      Object.assign(state, { key: S.newKey(), manual: [], ignored: [], backOff: new Set(), book: null, sheetCfg: [], sample: false, numState: {}, orig: null, doc: null, struct: null, srules: {}, sres: null, hideNear: false, nearOk: '' });
+      Object.assign(state, { key: S.newKey(), keyDirty: false, factorSet: false, unsure: undefined, manual: [], ignored: [], backOff: new Set(), book: null, sheetCfg: [], sample: false, numState: {}, orig: null, doc: null, struct: null, srules: {}, sres: null, hideNear: false, nearOk: '' });
       $('source').readOnly = false;
       $('source').value = ''; $('reply').value = ''; $('sheetTabs').hidden = true; $('fileStatus').textContent = '';
       refresh();
     };
 
     // geri açma
-    $('reply').addEventListener('input', () => { $('replyTag').hidden = true; clearTimeout(laterT); laterT = setTimeout(renderRestore, 120); });
+    $('reply').addEventListener('input', () => { $('replyTag').hidden = true; $('replyStatus').textContent = ''; $('replyMaybe').textContent = ''; clearTimeout(laterT); laterT = setTimeout(renderRestore, 120); });
     $('clearReply').onclick = () => { $('replyTag').hidden = true; $('reply').value = ''; renderRestore(); };
     $('copyRestored').onclick = e => copyText(restoredText(), e.currentTarget, $('restored'));
     $('replyXlsx').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restoreFile(f); };

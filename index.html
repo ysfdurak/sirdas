@@ -137,7 +137,9 @@ table.grid { border-collapse: separate; border-spacing: 0; font: 400 13px/1.45 v
 .tok { font: 600 .92em/1.3 var(--mono); background: var(--bar); color: var(--bar-text); padding: 1px 4px; white-space: nowrap; cursor: help }
 .xval { background: var(--xval); color: var(--xval-text); padding: 1px 4px; cursor: help }
 .backval { background: var(--back); color: var(--back-text); padding: 1px 3px }
+.grid td.hidrow button { border-left: 3px solid var(--warn) }
 .numc { border: 0; font: inherit; padding: 0 2px; cursor: pointer; background: transparent; color: inherit; border-bottom: 1px dashed var(--muted) }
+.numc.maybe, .numc.on.maybe { border-bottom: 2px dotted var(--warn) }
 .numc.on { background: var(--back); color: var(--back-text); border-bottom-color: transparent }
 
 .colpanel { display: grid; border-top: 1px solid var(--rule) }
@@ -220,7 +222,7 @@ details.vaultd > summary { padding: 11px 12px; cursor: pointer; font-weight: 600
 .frow .fm { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right }
 .frow .fs { grid-column: 2 / -1; color: var(--muted); font: 400 12px var(--mono); overflow-wrap: anywhere }
 .frow .fa { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px }
-.sheets .hid { font: 600 10px var(--mono); color: var(--warn); text-transform: uppercase }
+.sheets .hid, .grid .hid { font: 600 10px var(--mono); color: var(--warn); text-transform: uppercase }
 textarea[readonly] { background: var(--tint) }
 .limits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 28px; border-top: 2px solid var(--ink); padding-top: 14px }
 .limits h3 { margin: 0 0 4px; font: 600 15px/1.3 var(--body) }
@@ -260,9 +262,9 @@ footer { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: 
 .cmpleg { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; margin: 8px 0 0 }
 .cmpleg i { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--rule); vertical-align: -2px; margin-right: 5px }
 .cmpleg i.chg { background: var(--tint) } .cmpleg i.chk { box-shadow: inset 0 -3px 0 var(--warn) }
-.sendsum { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); border-top: 1px solid var(--rule) }
-.sendsum h3 { grid-column: 1 / -1; margin: 0; padding: 10px 14px 0; font: 600 11px/1.2 var(--mono); letter-spacing: .06em; color: var(--muted); text-transform: uppercase }
-.sendsum .grp { padding: 10px 14px 12px; border-right: 1px solid var(--rule); min-width: 0 }
+.sendsum { display: flex; flex-wrap: wrap; border-top: 1px solid var(--rule) }
+.sendsum h3 { flex: 1 0 100%; margin: 0; padding: 10px 14px 0; font: 600 11px/1.2 var(--mono); letter-spacing: .06em; color: var(--muted); text-transform: uppercase }
+.sendsum .grp { display: block; flex: 1 1 220px; overflow-wrap: anywhere; padding: 10px 14px 12px; border-right: 1px solid var(--rule); min-width: 0 }
 .sendsum .grp:last-child { border-right: 0 }
 .sendsum .grp b { display: block; font-size: 13px; margin-bottom: 4px }
 .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent, inherit); text-decoration: underline; cursor: pointer; text-align: left }
@@ -308,7 +310,7 @@ footer { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: 
     <div class="desk" id="viewTable" role="tabpanel" aria-labelledby="tabTable">
       <div class="bar">
         <span class="label"><span data-t="tableLabel">Tablo</span> <span class="tag" id="sampleTag" data-t="sample">ÖRNEK</span></span>
-        <span class="filebtn"><span data-t="openFile">Dosya aç</span><input type="file" id="file" accept=".xlsx,.xls,.xlsm,.ods,.csv,.tsv,.txt,.md,.json,.log,.xml,.docx,.pptx,.pdf" data-tal="openFile" aria-label="Dosya aç"></span>
+        <span class="filebtn"><span data-t="openFile">Dosya aç</span><input type="file" id="file" accept=".xlsx,.xls,.xlsm,.ods,.csv,.tsv,.txt,.md,.json,.jsonl,.log,.xml,.docx,.pptx,.pdf" data-tal="openFile" aria-label="Dosya aç"></span>
         <button type="button" class="b" id="pasteToggle" data-t="pasteTable">Tablo yapıştır</button>
         <label class="check"><input type="checkbox" id="hdrChk" checked><span data-t="firstRowHeader">İlk satır başlık</span></label>
         <label class="check" id="includeWrap" hidden><input type="checkbox" id="includeChk" checked><span data-t="includeSheet">Bu sayfa dosyaya girsin</span></label>
@@ -361,7 +363,7 @@ footer { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: 
     <div class="desk" id="viewStruct" role="tabpanel" aria-labelledby="tabStruct" hidden>
       <div class="bar">
         <span class="label"><span data-t="structLabel">JSON ya da XML</span> <span class="tag" id="structKind" hidden></span></span>
-        <span class="filebtn"><span data-t="openFile">Dosya aç</span><input type="file" id="structFile" accept=".json,.xml,.geojson,.jsonl" data-tal="openFile" aria-label="Dosya aç"></span>
+        <span class="filebtn"><span data-t="openFile">Dosya aç</span><input type="file" id="structFile" accept=".json,.xml,.geojson,.jsonl,.ndjson" data-tal="openFile" aria-label="Dosya aç"></span>
         <button type="button" class="b" id="structPasteToggle" data-t="structPaste">Metin yapıştır</button>
         <span class="spacer"></span>
         <button type="button" class="b" id="structClear" data-t="clearSel">Seçimi temizle</button>
@@ -439,11 +441,11 @@ footer { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: 
 
   <section aria-labelledby="h-back">
     <div class="head"><span class="step" data-t="step3">ADIM 3</span><h2 id="h-back" data-t="h3">Yanıtı aç</h2></div>
-    <p class="hint" data-t="backHint">İsteğe bağlı. Yanıtı yapıştırınca etiketler anında çevrilir. Altı çizili sayılar katsayıyla geri çevrilebilir: tıklayınca açılır ya da kapanır. Yanıt Excel, Word, PowerPoint, JSON ya da XML dosyası olarak geldiyse onu aç; açılmış hali biçimiyle iner.</p>
+    <p class="hint" data-t="backHint">İsteğe bağlı. Yanıtı yapıştırınca etiketler anında çevrilir. Ölçeklenen sayılar ve kaydırılan tarihler geri çevrilir; emin olunamayanlar altta listelenir, tıklayınca çevrilir ya da olduğu gibi kalır. Yanıt Excel, Word, PowerPoint, JSON ya da XML dosyası olarak geldiyse onu aç; açılmış hali biçimiyle iner.</p>
     <div class="panes">
       <div class="pane">
         <div class="bar"><label class="label grow" for="reply"><span data-t="replyLabel">Yapay zekânın yanıtı</span> <span class="tag" id="replyTag" data-t="sample">ÖRNEK</span></label>
-          <span class="filebtn" id="replyXlsxBtn"><span data-t="replyXlsx">Yanıt dosyasını aç</span><input type="file" id="replyXlsx" accept=".xlsx,.xlsm,.xls,.ods,.docx,.pptx,.json,.xml,.csv,.md,.txt" data-tal="replyXlsx" aria-label="Yanıt dosyasını aç"></span>
+          <span class="filebtn" id="replyXlsxBtn"><span data-t="replyXlsx">Yanıt dosyasını aç</span><input type="file" id="replyXlsx" accept=".xlsx,.xlsm,.xls,.ods,.docx,.pptx,.json,.jsonl,.xml,.csv,.md,.txt" data-tal="replyXlsx" aria-label="Yanıt dosyasını aç"></span>
           <button type="button" class="b" id="clearReply" data-t="clear">Temizle</button></div>
         <textarea id="reply" spellcheck="false" data-tph="replyPh" placeholder="Yanıtı buraya yapıştır."></textarea>
       </div>
@@ -456,6 +458,7 @@ footer { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: 
     <div class="chips" id="backChips" role="group" data-tal="backChipsAria" aria-label="Geri açılacak etiket türleri"></div>
     <div id="report" style="display:grid;gap:8px"></div>
     <p class="status" id="replyStatus" role="status"></p>
+    <div id="replyMaybe"></div>
   </section>
 
   <section class="limits" aria-label="Sınırlar" data-tal="limitsAria">

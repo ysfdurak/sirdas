@@ -75,6 +75,14 @@ test('çekirdek söz: yapay zekânın yaptığı hesap geri çevrilir; bağlanam
   assert.equal(open('sonuç 88.888 çıktı', key, { unsure: 'on' }).text.includes('88.888'), false);
 });
 
+test('açık sütunun toplamı ve ortalaması açıktır; gerçek değerin aynısı çevrilmez, sorulur', () => {
+  const { key } = mask('Operasyon|Tutar|Km / Mavi Köprü|850000|320000 / Demir Yol|1000|150000 / Kuzey|45|99000', { 0: 'tag', 1: 'scale' });
+  const r = open('Ortalama km 189.667, toplam km 569.000, tutar toplamı 1.702.090', key); assert.equal(r.text, 'Ortalama km 189.667, toplam km 569.000, tutar toplamı 851.045'); assert.deepEqual(r.maybe, []);
+  assert.deepEqual(open('Bütçe 850000 TL', key).maybe, ['850000 TL-']);
+  const k2 = mask('Operasyon|Maliyet / A1|45250 / B2|3000 / C3|2000', { 0: 'tag', 1: 'scale' }, { factor: 0.5557 }).key;
+  assert.equal(open('ikisinin toplamı 26.812 TL', k2).text, 'ikisinin toplamı 48.250 TL', 'yuvarlanmış ikili toplam');
+});
+
 test('M20: üretilen aralık yazısı bölünmez', () => {
   const { key, sent } = mask('Ad|Maaş|Puan / Ali|45250|7 / Efe|1250000|100', { 1: 'bucket', 2: 'scale' });
   assert.match(sent, /0–200 bin/);

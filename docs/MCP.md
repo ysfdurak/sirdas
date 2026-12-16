@@ -42,7 +42,7 @@ claude mcp add -e SIRDAS_PAROLA=... sirdas -- node /yol/sirdas/mcp/sunucu.mjs /y
 | `basliklari_goster` | Excel/CSV'de sütun başlıklarını ve türlerini (metin, sayı, tarih), JSON/XML'de alan yollarını listeler. | Başlıklar ya da alan yolları, satır ve adet sayıları. Hücre değeri, örnek değer ya da sayfa adı dönmez. |
 | `maskele_dosya` | Excel'i biçimiyle (şablon ya da `sutunlar`), Word ve PowerPoint'i biçimiyle (`terimler`, bilinen değerler, kişisel veri), JSON/XML'i alan yoluyla (`alanlar`), PDF'i metin olarak maskeler; `<ad>.maskeli.<uzantı>` yazar (PDF için `.txt`). | Maskeli önizleme (sayfa başına 50 satır, en çok 500), özet ve neyin temizlendiği. |
 | `yaniti_kaydet` | Asistanın etiketli yanıtını gerçek değerlerle dosyaya yazar. | Yalnızca dosya yolu ve kaç değerin çevrildiği. |
-| `geri_ac_dosya` | Asistanın ürettiği Excel, Word, PowerPoint, JSON, XML, CSV ya da metin dosyasını biçimiyle, gerçek değerlerle `<ad>.acilmis` olarak yazar. | Yalnızca yol ve sayılar. |
+| `geri_ac_dosya` | Asistanın ürettiği Excel, Word, PowerPoint, JSON, XML, CSV ya da metin dosyasını biçimiyle, gerçek değerlerle `<ad>.acilmis` olarak yazar. Maskelenen değere kesin bağlanamayan sayı ve tarihler `emin_olunamayan` içinde adet ve yerle döner; `emin_olunamayan: cevir` ya da `birak` ile hepsi için seçim yapılır. | Yalnızca yol, adet ve yer. |
 | `sablonlari_listele` | Kayıtlı şablonları listeler. | Şablon adları, başlıklar ve işlemler. |
 | `anahtar_ozeti` | Anahtarda hangi türden kaç etiket olduğunu verir. | Sayılar. Gerçek değer dönmez. |
 

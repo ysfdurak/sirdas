@@ -72,7 +72,8 @@ Seçilen değer çıktıda çoğu zaman başka bir yazılışla kalır: `BLUE BR
 ## 3. Arayüz (src/app.js)
 - **`state`:** Açık kitap, sayfa ayarları (`sheetCfg`: kurallar, seçili hücreler, delikler), seçenekler, anahtar, son sonuç.
 - **`refresh()`:** Her seçim değişikliğinde çekirdeği çalıştırır. Hesap Worker'da yapılır, yalnızca ilk 200 satır geri gelir. Eski bir hesabın sonucu geç gelirse `seq` sayacı onu atar.
-- **`eff()`:** Ekranda geçerli anahtar, yani kaydedilmiş anahtar artı henüz kopyalanmamış yeni etiketler. Örnek veride yanıt hemen geri açılabilsin diye var.
+- **`eff()`:** Ekranda geçerli anahtar, yani kaydedilmiş anahtar artı henüz kopyalanmamış yeni etiketler. Örnek veride yanıt hemen geri açılabilsin diye var. (`S.keyWith`)
+- **`leaveSample()`:** Kullanıcının ilk metni, dosyası ya da anahtarı gelince örneğin anahtarı atılır; yoksa örnekteki adlar ve katsayı kullanıcının yanıtını bozuyordu.
 - **Kopyala ve Excel indir:** Bu ikisi tüm satırlarla yeniden hesaplar (`keepRows: 0`) ve ardından `commit` eder.
 - **Şablonlar:** Tarayıcıda (`localStorage`, `sirdas_sablonlar`) saklanır, `.json` olarak alınıp verilebilir. Dosya açılınca uyan şablon varsa (%60 ve üstü) önerilir.
 - **Ortam (`SIRDAS_ENV`):** Sitede kütüphaneler `/lib/`, Worker `/src/worker.js` yolundan gelir ve indirme tarayıcının kendisiyle yapılır. claude.ai sayfasında kütüphaneler jsDelivr'den gelir, Worker kodu sayfaya gömülüdür, indirme claude.ai'nin indirme onayıyla yapılır.
@@ -111,10 +112,27 @@ Geri açma aynı yolu tersinden izler.
 - **JSON:** Veri yeniden yazılır; girinti korunur.
 - **XML:** Yalnızca değişen aralıklar yazılır, böylece boşluklar ve öznitelik sırası aynen kalır. Gizlenen değer yorumda, işlem yönergesinde ve satır içi etiketle bölünmüş metinde de aranır; yazılan XML bir kez daha taranır.
 - **JSON sayıları:** `12345678901234567890` ve `1000.00` gibi yazımlar JavaScript sayısına çevrilince bozulur; `parseJSON` ve `stringifyJSON` bunları harfi harfine taşır.
-- **Geri açma:** Ölçeklenen ve kaydırılan alanlar alan adıyla tanınır, Excel'deki başlık adı mantığının aynısı.
+- **Geri açma:** Alan, gönderildiği yoluyla tanınır (`siparis.tutar` ölçeklendi diye `iade.tutar` bölünmez); yolu değişen değerde gönderim kaydına bakılır.
 
 ### PDF
 pdf.js sayfaların metnini çıkarır ve metin Metin görünümünde maskelenir. Maskeli bir PDF üretmek, sayfa düzenini ve yazı tiplerini yeniden kurmayı gerektirir; bu sürümde bilerek yapılmadı.
+
+### Yanıttaki sayı maskeli mi, açık mı: gönderim kaydı (key.rec, 1.3.0)
+Önceden başlığı eşleşen sütundaki ve metindeki 100 ve üstü her sayı katsayıya bölünüyordu: dokunulmamış özet sayfası, telefon numarası, açık gönderilen tutar bozuluyor; 90 TL ya da 2000 TL ise maskeli kalıyordu. Artık maskeleme ne gönderdiğini anahtara yazar (`recorder`), geri açma tahmin etmez (`judgeNumber`, `shiftDates`).
+
+| Yanıttaki sayı | Karar |
+|---|---|
+| Ölçeklenen bir değerin aynısı ya da yuvarlanmışı | Gerçeği kayıttan birebir |
+| Sütun toplamı, ortalaması, grup toplamı, iki değerin toplamı ya da farkı | Gerçek hesabın sonucu |
+| Açık gönderilmiş sayı, bunların toplamı, üretilmiş aralık yazısı | Dokunulmaz |
+| Telefon, IBAN, yüzde, saat, kod, adet ve satır no | Dokunulmaz |
+| Para birimli ya da tutar diye anılan, kayda bağlanamayan | Katsayıyla çevrilir, **listelenir** |
+| Hiçbiri | Bırakılır, **listelenir** |
+
+- **Sütunun hali:** Dosyada ve yapıştırılan tabloda sayfa ve başlık (`cols`) belirleyicidir; küçük sayılar ve yıla benzeyenler böyle tanınır.
+- **Seçim:** `opts.unsure` (`'on'` / `'off'`) ya da metinde `numState`. Web, eklenti ve MCP (`emin_olunamayan`) aynı listeyi kullanır.
+- **Eski anahtar:** Kaydı olmayan anahtar yüklenir (`partial`); eski kuralla çevrilen her sayı listeye girer.
+- **Anahtarın içinde** artık açık gönderilen sayılar da durur; dosya bu yüzden büyür (20.000 satırda yaklaşık 0,8 MB). Parolayla şifrelenir.
 
 ### Sayıların geri dönüşü: roundest
 Ölçeklenen sayının son hanesi yuvarlandığı için geri bölününce 411999,996 gibi bir sonuç çıkar. `roundest`, maskeli değerin hassasiyetinin izin verdiği aralıktaki en yuvarlak değeri seçer: ±0,5 son hane ÷ katsayı aralığında kalan 412000. Excel ve JSON'daki sayı hücreleri iki ondalık fazla saklanır, bu yüzden tam döner.
@@ -122,7 +140,7 @@ pdf.js sayfaların metnini çıkarır ve metin Metin görünümünde maskelenir.
 ## 3c. Excel eklentisi (eklenti/)
 - **Kural:** Bölme Excel'deki seçimi kurala çevirir. Seçim kullanılan alanın tamamını kaplıyorsa sütun kuralı olur, kaplamıyorsa hücre kuralı.
 - **Maskeli kopya:** `Office.context.document.getFileAsync` kitabın dosyasını dilimler halinde verir. Dosya web sürümündeki yoldan geçer: SheetJS → `maskBook` → `excelMaskPreserve`. Sonuç `Excel.createWorkbook` ile yeni kitap olarak açılır.
-- **Geri açma:** Kullanılan alanın `formulas` matrisi okunur; formül olmayan hücreler çevrilir ve matris geri yazılır, böylece formüller korunur. Tarih hücreleri Excel'de seri sayıdır; geri kaydırmak için seri sayıdan gün farkı çıkarılır.
+- **Geri açma:** Kullanılan alanın `formulas` matrisi okunur, hücreler çevrilir ve matris geri yazılır. Formüllerde yalnız tırnak içindeki etiketler ve bu oturumda üretilmiş sabitler değişir (`restoreFormula`). Tarih hücreleri Excel'de seri sayıdır; geri kaydırmak için seri sayıdan gün farkı çıkarılır.
 - **Deneme:** Gerçek Excel olmadan `test/eklenti/office-mock.js` küçük bir Excel nesne modeli taklidi kurar.
 
 ## 4. Değiştirme tarifleri
@@ -139,6 +157,7 @@ pdf.js sayfaların metnini çıkarır ve metin Metin görünümünde maskelenir.
 `npm test` üç şey çalıştırır:
 - **Çekirdek testleri:** Doğrulayıcılar, etiket tutarlılığı, değer yayma, sızıntı, çıkarma, ölçekleme ve geri çevirme, tarih kaydırma (haftanın günü), aralık ve grup, hücre ve delik, çok sayfa, şablon, şifreleme, sayı ayrıştırma, 20.000 satırlık hız testi; ayrıca bölünmüş paragraflar, JSON ve XML alanları.
 - **Açık kalan değer testleri (`test/acik-kalan.test.js`):** Gizlenen değerin başka yazılışı, sayı ve tarih karşılığı, formül sonucu; her biri yeniden üretilmiş bir sızıntıdır.
+- **Geri açma testleri:** `test/geri-acma.test.js`: açık ve maskeli sayı ayrımı, tarih ve etiket yazılışları, formüller, eski anahtar; rastgele tabloların her katsayıda birebir dönmesi.
 - **Ofis testleri:** Biçimli Excel (renk, sayı biçimi, temizlik, geri açma), Word, PowerPoint (grafik verisi dahil) ve PDF; deneme belgeleri `test/ornek/` içinde.
 - **MCP testi:** Gerçek bir MCP istemcisiyle sunucuyu başlatır, dosyayı maskeler, yanıtı kaydeder, dosyayı geri açar. Sonunda yapay zekâ tarafına giden her yanıtta gerçek değer aranır; bulunursa test başarısız olur.
 

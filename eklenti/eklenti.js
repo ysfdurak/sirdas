@@ -3,7 +3,7 @@
  * Maskeleme, sitedeki ve MCP'deki aynı çekirdekle yapılır (src/core.js, src/ofis.js). Bölme yalnızca şunları yapar:
  *  - Excel'deki seçimi kurala çevirir (sütun ya da hücre aralığı)
  *  - açık çalışma kitabının dosyasını alır (Office.context.document.getFileAsync), maskeler ve yeni kitap olarak açar
- *  - yapay zekânın döndürdüğü kitabı yerinde geri çevirir (formüllere dokunmadan)
+ *  - yapay zekânın döndürdüğü kitabı yerinde geri çevirir; emin olunamayan sayı ve tarihleri hücre adresiyle listeler
  */
 (() => {
   'use strict';
@@ -19,7 +19,7 @@
       addSel: 'Seçili aralığı ekle', showHeads: 'Başlıklardan seç', hideHeads: 'Başlık listesini kapat', prop: 'Seçtiğim değerler başka hücrede geçerse orada da gizle', sheets: 'Sayfa adlarını gizle', auto: 'Kişisel verileri de otomatik bul',
       tpl: 'Şablon', apply: 'Uygula', save: 'Kaydet', tplName: 'Şablon adı', tplNone: 'Kayıtlı şablon yok', tplPick: 'Şablon seç',
       s2: 'Kontrol et ve maskeli kopyayı aç', mask: 'Maskeli kopya oluştur', maskAnyway: 'Yine de oluştur',
-      s3: 'Yanıtı aç', s3hint: "Yapay zekânın döndürdüğü Excel'i aç ve bu düğmeye bas: etiketler, ölçeklenmiş sayılar ve kaydırılmış tarihler yerinde geri çevrilir. Formüllere dokunulmaz.",
+      s3: 'Yanıtı aç', s3hint: "Yapay zekânın döndürdüğü Excel'i aç ve bu düğmeye bas: etiketler, ölçeklenmiş sayılar ve kaydırılmış tarihler yerinde geri çevrilir. Formüllerin içindeki etiketler ve bu oturumda üretilen sayılar da döner.",
       restoreWb: 'Bu çalışma kitabını geri aç', reply: 'ya da metin yanıtını yapıştır', copy: 'Kopyala', copied: 'Kopyalandı',
       factor: 'Sayı katsayısı', factorhint: 'Katsayıyla ölçeklenen sayılar bununla çarpılır. Rastgele seçilir; istersen kendin yaz ya da yenisini üret. Bir dosya maskelendikten sonra değiştirilemez.',
       factorSet: 'Uygula', factorNew: 'Yeni katsayı üret', factorDone: 'Katsayı {f} oldu.',
@@ -38,6 +38,7 @@
       popup: 'Tarayıcı maskeli kopyanın açılacağı yeni pencereyi engelledi. Bu site için açılır pencerelere izin verip tekrar dene.', popupCopied: 'Bu sırada maskeli sayfa panoya kopyalandı; yeni bir kitaba yapıştırabilirsin.',
       noCreate: 'Bu Excel sürümü yeni kitap açamıyor. Maskeli sayfa panoya kopyalandı; yeni bir kitaba yapıştırabilirsin.', fail: 'Olmadı: {e}',
       restored: '{n} hücre geri açıldı.', restoredNone: 'Bu kitapta anahtarla eşleşen etiket, sayı ya da tarih bulunamadı.', unknown: ' Anahtarda olmayan etiketler: {u}.',
+      unsure: '{n} sayı ya da tarihten emin olamadım, {a} tanesini çevirdim (→ çevrildi, ≠ bırakıldı): {l}', unsureAll: 'Hepsini çevir', unsureNone: 'Hiçbirini çevirme', codeScale: ' Bu sütun kod ya da numaraya benziyor: ölçeklenen kod başka bir gerçek koda dönüşebilir; Etiketle daha güvenli.', hiddenCols: 'Excel’de gizli olan satır ve sütunlar da kopyaya alındı: {s}.', keyClash: ' Şu etiketler bu oturumda başka değere verilmişti, bu oturumdaki değer kaldı: {l}.',
       passShort: 'Parola en az 8 karakter olmalı.', keyStored: 'Saklandı. Aynı parolayla yükleyebilirsin.', keyLoaded: '{n} anahtar yüklendi.', keyBad: 'Açılamadı. Parolayı ve metni kontrol et.', keyNone: 'Bu bilgisayarda saklanan anahtar yok.', keyCopied: 'Kopyalandı. Parolayı ayrı bir yerde tut.', keyResetDone: 'Yeni oturum başladı.',
       tplApplied: '“{n}” uygulandı: {m} sütun eşleşti.', tplSaved: '“{n}” kaydedildi.', tplNeedName: 'Şablona bir ad ver.', tplNeedCols: 'Şablon yalnızca sütun kurallarını saklar; önce bir sütun ekle.',
       fmt_formulas: '{n} formül değere çevrildi', fmt_notes: '{n} not', fmt_validations: '{n} açılır liste', fmt_conditional: '{n} koşullu biçim kuralı', fmt_tables: '{n} tablo tanımı', fmt_images: '{n} görsel', fmt_charts: '{n} grafik', fmt_shapes: '{n} metin kutusu ya da şekil', fmt_pivots: '{n} özet tablo', fmt_sheetsRemoved: '{n} sayfa', fmt_cleaned: 'Temizlenenler: {l}.'
@@ -48,7 +49,7 @@
       addSel: 'Add selected range', showHeads: 'Pick from headers', hideHeads: 'Close header list', prop: 'If a value I hid appears in other cells, hide it there too', sheets: 'Hide sheet names', auto: 'Also find personal data automatically',
       tpl: 'Template', apply: 'Apply', save: 'Save', tplName: 'Template name', tplNone: 'No saved templates', tplPick: 'Choose a template',
       s2: 'Check and open the masked copy', mask: 'Create masked copy', maskAnyway: 'Create anyway',
-      s3: 'Unmask the answer', s3hint: 'Open the workbook the AI returned and press this button: labels, scaled numbers and shifted dates are converted back in place. Formulas are left alone.',
+      s3: 'Unmask the answer', s3hint: 'Open the workbook the AI returned and press this button: labels, scaled numbers and shifted dates are converted back in place. Labels inside formulas and numbers made in this session are converted too.',
       restoreWb: 'Unmask this workbook', reply: 'or paste a text answer', copy: 'Copy', copied: 'Copied',
       factor: 'Number factor', factorhint: 'Numbers you scale are multiplied by this. It is picked at random; you can type your own or generate a new one. It cannot be changed after a file has been masked.',
       factorSet: 'Apply', factorNew: 'Generate new factor', factorDone: 'The factor is now {f}.',
@@ -67,6 +68,7 @@
       popup: 'The browser blocked the new window the masked copy opens in. Allow pop-ups for this site and try again.', popupCopied: 'Meanwhile the masked sheet was copied to the clipboard; you can paste it into a new workbook.',
       noCreate: 'This version of Excel cannot open a new workbook. The masked sheet was copied to the clipboard; paste it into a new workbook.', fail: 'That did not work: {e}',
       restored: '{n} cells unmasked.', restoredNone: 'No label, number or date in this workbook matched the key.', unknown: ' Labels not in the key: {u}.',
+      unsure: 'I was not sure about {n} numbers or dates and converted {a} of them (→ converted, ≠ left): {l}', unsureAll: 'Convert all', unsureNone: 'Convert none', codeScale: ' This column looks like codes or numbers: a scaled code can turn into another real code; Tag is safer.', hiddenCols: 'Rows and columns hidden in Excel were copied too: {s}.', keyClash: ' These labels already stood for another value in this session, and that value was kept: {l}.',
       passShort: 'The password must be at least 8 characters.', keyStored: 'Saved. Load it with the same password.', keyLoaded: '{n} keys loaded.', keyBad: 'Could not open it. Check the password and the text.', keyNone: 'No key is saved on this computer.', keyCopied: 'Copied. Keep the password somewhere else.', keyResetDone: 'New session started.',
       tplApplied: '“{n}” applied: {m} columns matched.', tplSaved: '“{n}” saved.', tplNeedName: 'Give the template a name.', tplNeedCols: 'Templates keep column rules only; add a column first.',
       fmt_formulas: '{n} formulas turned into values', fmt_notes: '{n} notes', fmt_validations: '{n} drop-down lists', fmt_conditional: '{n} conditional formatting rules', fmt_tables: '{n} table definitions', fmt_images: '{n} images', fmt_charts: '{n} charts', fmt_shapes: '{n} text boxes or shapes', fmt_pivots: '{n} pivot tables', fmt_sheetsRemoved: '{n} sheets', fmt_cleaned: 'Removed: {l}.'
@@ -150,7 +152,8 @@
     } else {
       st.rules.push({ kind: 'cells', sheet: sel.sheet, r0: sel.r0, c0: sel.c0, r1: sel.r0 + sel.rows - 1, c1: sel.c0 + sel.cols - 1, address: sel.address.replace(/^.*!/, ''), action: 'tag' });
     }
-    sEl.textContent = t('added', { w: sel.address });
+    const last = st.rules[st.rules.length - 1], code = wholeCol && last && last.action === 'scale' && S.suggestAction(last.header, ['1', '3']) === 'tag';
+    sEl.textContent = t('added', { w: sel.address }) + (code ? t('codeScale') : '');
     st.armed = false; render();
   }
   async function toggleHeads() {
@@ -192,7 +195,7 @@
       sEl.textContent = t('reading');
       const bytes = await fileBytes();
       sEl.textContent = t('working');
-      const wb = XLSX.read(bytes, { type: 'array', cellDates: true });
+      const wb = XLSX.read(bytes, { type: 'array', cellDates: true, cellStyles: true });
       const book = O.bookFromSheetJS(XLSX, wb, LANG);
       const cfg = buildCfg(book);
       const res = S.maskBook(book, st.key, cfg);
@@ -211,6 +214,8 @@
       }
       const hid = book.sheets.filter(s => s.hidden).map(s => s.name);
       if (hid.length) box.append(notice('info', t('hiddenSheets', { s: hid.join(', ') })));
+      const hc = book.sheets.filter(s => !s.hidden).flatMap(s => (s.hiddenCols || []).map(c => s.name + ' · ' + colLetter((s.pos ? s.pos.c0 : 0) + c)).concat((s.hiddenRows || []).map(r => s.name + ' · ' + ((s.pos ? s.pos.r[r] : r) + 1))));
+      if (hc.length) box.append(notice('', t('hiddenCols', { s: hc.slice(0, 12).join(', ') })));
       await needOfis();
       const out = await O.excelMaskPreserve(bytes, book, res, { hideSheetNames: cfg.hideSheetNames });
       S.commit(st.key, res);
@@ -222,12 +227,12 @@
           if (!H.pencereEngellendi(e)) throw e;
           // Excel web maskeli kopyayı yeni pencerede açar; tarayıcı engellerse sayfayı panoya koy ve ne yapılacağını söyle.
           const so = res.sheets.find(x => x.include); let kopya = false;
-          try { await navigator.clipboard.writeText(S.toTSV(so, LANG)); kopya = true; } catch { /* pano izni yoksa yalnız uyar */ }
+          try { await navigator.clipboard.writeText(S.toTSV(so, LANG, book.sheets[so.index].rows)); kopya = true; } catch { /* pano izni yoksa yalnız uyar */ }
           sEl.textContent = t('popup') + (kopya ? ' ' + t('popupCopied') : '');
         }
       }
       else {
-        const so = res.sheets.find(x => x.include); await navigator.clipboard.writeText(S.toTSV(so, LANG)); sEl.textContent = t('noCreate');
+        const so = res.sheets.find(x => x.include); await navigator.clipboard.writeText(S.toTSV(so, LANG, book.sheets[so.index].rows)); sEl.textContent = t('noCreate');
       }
       st.armed = st.hideNear = false; renderKey();
     } catch (e) { sEl.textContent = t('fail', { e: (e && (e.message || e.code)) || e }); }
@@ -235,44 +240,60 @@
 
   /* ---------- geri açma ---------- */
   const isDateFmt = f => /(^|[^\\"])(d|y)/i.test(String(f || '')) && !/^(General|Genel|0|#)/i.test(String(f || ''));
+  /** Hücrenin geri açılmış hali: { value, changed, unknown, unsure }. x: { v, f, h (başlık), fmt, sheet, idx, label } */
+  function openCell(x, key, unsure, ren) {
+    const o = { numbers: true, dates: true, lang: LANG, unsure, sheet: x.sheet, idx: x.idx, label: x.label, typed: 'n', cur: /[₺$€£]|TL|USD|EUR|GBP/.test(x.fmt), pct: /%/.test(x.fmt) };
+    if (typeof x.f === 'string' && x.f.startsWith('=')) { const r = S.restoreFormula(x.f, key, o, ren); return { ...r, value: r.formula }; } // sayfa adını Excel kendisi değiştirir
+    return typeof x.v === 'number' && isDateFmt(x.fmt) ? S.restoreSerial(x.v, key, o, x.h) : S.restoreValue(x.v, key, o, x.h);
+  }
   async function restoreWorkbook() {
-    const sEl = $('restoreStatus'), key = st.key;
-    const opts = { numbers: true, dates: true, lang: LANG };
+    const sEl = $('restoreStatus'), key = st.key; $('restoreMaybe').textContent = '';
     try {
       const r = await Excel.run(async ctx => {
         const sheets = ctx.workbook.worksheets; sheets.load('items/name'); await ctx.sync();
-        const list = sheets.items.map(ws => { const u = ws.getUsedRangeOrNullObject(true); u.load('formulas, values, numberFormat'); return { ws, u }; });
+        const list = sheets.items.map(ws => { const u = ws.getUsedRangeOrNullObject(true); u.load('formulas, values, numberFormat, rowIndex, columnIndex'); return { ws, u, name: ws.name }; });
         await ctx.sync();
-        let done = 0; const unknown = new Set();
-        for (const { ws, u } of list) {
+        let done = 0; const unknown = new Set(), maybe = [];
+        for (const { ws, u, name } of list) {
           if (u.isNullObject) continue;
-          const F = u.formulas, V = u.values, N = u.numberFormat, heads = V[0].map(x => String(x));
+          const F = u.formulas, V = u.values, N = u.numberFormat, real = key.sheetNames[name], to = real && !list.some(x => x.name === real) ? real.slice(0, 31) : name;
           let changed = false;
           for (let r = 0; r < V.length; r++) for (let c = 0; c < V[r].length; c++) {
-            if (typeof F[r][c] === 'string' && F[r][c].startsWith('=')) continue;
-            const v = V[r][c], h = r > 0 ? heads[c] : null, hn = h != null ? S.normHeader(h) : null;
-            let nv = null;
-            if (typeof v === 'number') {
-              if (hn && key.dated.headers.includes(hn) && isDateFmt(N[r][c])) nv = v - key.dayShift;
-              else if (hn && key.scaled.headers.includes(hn)) nv = S.roundest(v / key.factor, S.decimalsOf(v), key.factor).n;
-            } else if (typeof v === 'string' && v) {
-              const x = S.restoreValue(v, key, { ...opts, typed: 'n' }, h); (x.unknown || []).forEach(q => unknown.add(q));
-              if (x.changed) nv = x.value instanceof Date ? x.value : x.value;
-            }
-            if (nv !== null && nv !== v) { F[r][c] = nv; done++; changed = true; }
+            if (V[r][c] === '' && !F[r][c]) continue;
+            const x = { v: V[r][c], f: F[r][c], h: r > 0 ? String(V[0][c]) : null, fmt: String(N[r][c] || ''), sheet: name, idx: c, label: String(V[r].find(q => typeof q === 'string' && q) || '') }, y = openCell(x, key, undefined, {});
+            (y.unknown || []).forEach(q => unknown.add(q));
+            if (y.unsure.length) maybe.push({ ...x, to, r: u.rowIndex + r, c: u.columnIndex + c, list: y.unsure });
+            if (y.changed) { F[r][c] = y.value; done++; changed = true; }
           }
           if (changed) u.formulas = F;
-          const real = key.sheetNames[ws.name]; if (real && !list.some(x => x.ws.name === real)) ws.name = real;
+          if (to !== name) ws.name = to;
         }
         await ctx.sync();
-        return { done, unknown: [...unknown] };
+        return { done, unknown: [...unknown], maybe };
       });
       sEl.textContent = r.done ? t('restored', { n: nf(r.done) }) + (r.unknown.length ? t('unknown', { u: r.unknown.map(x => `[${x}]`).join(', ') }) : '') : t('restoredNone');
+      showMaybe(r.maybe, key);
     } catch (e) { sEl.textContent = t('fail', { e: (e && e.message) || e }); }
   }
+  /** Emin olunamayan hücreler yeriyle listelenir; seçim o hücrelerin yanıttaki asıl halinden yeniden yazılır. */
+  function showMaybe(cells, key) {
+    const box = $('restoreMaybe'); box.textContent = ''; if (!cells.length) return;
+    const all = cells.flatMap(x => x.list.map(u => ({ ...u, at: `${x.to} · ${colLetter(x.c)}${x.r + 1}` }))), num = x => (typeof x === 'number' ? S.numText(x, LANG) : x);
+    const n = notice('', t('unsure', { n: nf(all.length), a: nf(all.filter(u => u.on).length), l: all.slice(0, 8).map(u => `${u.at}: ${num(u.from)} ${u.on ? '→' : '≠'} ${num(u.to)}`).join(', ') }));
+    const row = document.createElement('div'); row.className = 'row';
+    const pick = mode => Excel.run(async ctx => {
+      for (const x of cells) { const y = openCell(x, key, mode, {}); ctx.workbook.worksheets.getItem(x.to).getRangeByIndexes(x.r, x.c, 1, 1).formulas = [[y.changed ? y.value : (typeof x.f === 'string' && x.f.startsWith('=') ? x.f : x.v)]]; x.list = y.unsure; }
+      await ctx.sync();
+    }).then(() => showMaybe(cells, key)).catch(e => { $('restoreStatus').textContent = t('fail', { e: e.message }); });
+    row.append(btn(t('unsureAll'), () => pick('on')), btn(t('unsureNone'), () => pick('off'))); n.append(row); box.append(n);
+  }
   function restoreText() {
-    const r = S.restoreText($('reply').value, st.key, { numbers: true, dates: true, lang: LANG });
-    $('restored').textContent = S.restoredToText(r.parts);
+    const reply = $('reply').value; if (reply !== st.reply) { st.reply = reply; st.unsure = undefined; }
+    const r = S.restoreText(reply, st.key, { numbers: true, dates: true, lang: LANG, unsure: st.unsure }), box = $('replyMaybe');
+    $('restored').textContent = S.restoredToText(r.parts); box.textContent = '';
+    if (!r.unsure.length) return;
+    const n = notice('', t('unsure', { n: nf(r.unsure.length), a: nf(r.unsure.filter(u => u.on).length), l: r.unsure.slice(0, 8).map(u => `${u.from} ${u.on ? '→' : '≠'} ${u.to}`).join(', ') })), row = document.createElement('div'); row.className = 'row';
+    row.append(btn(t('unsureAll'), () => { st.unsure = 'on'; restoreText(); }), btn(t('unsureNone'), () => { st.unsure = 'off'; restoreText(); })); n.append(row); box.append(n);
   }
 
   /* ---------- şablon ---------- */
@@ -320,8 +341,9 @@
         if (!raw) { s.textContent = t('keyNone'); return; }
         if (raw.startsWith('SIRDAS1.')) raw = dec(raw.slice(8));
         const k = await S.decryptKey(JSON.parse(raw), pass);
-        st.key = Object.keys(st.key.entries).length ? S.mergeKeys(st.key, k) : k;
-        s.textContent = t('keyLoaded', { n: nf(Object.keys(k.entries).length) }); $('pass').value = ''; renderKey(); return;
+        const used = Object.keys(st.key.entries).length || st.key.scaled.headers.length || st.key.dated.headers.length, clash = used ? S.keyClashes(st.key, k) : [];
+        st.key = used ? S.mergeKeys(st.key, k) : k;
+        s.textContent = t('keyLoaded', { n: nf(Object.keys(k.entries).length - clash.length) }) + (clash.length ? t('keyClash', { l: clash.slice(0, 5).map(x => `[${x}]`).join(', ') }) : ''); $('pass').value = ''; renderKey(); return;
       }
       if (pass.length < 8) { s.textContent = t('passShort'); return; }
       const file = JSON.stringify(await S.encryptKey(st.key, pass));

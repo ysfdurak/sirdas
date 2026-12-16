@@ -691,7 +691,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
    */
   function scaleText(p, factor, more) {
     const y = trimNum(p.n * factor); let d = p.decimals;
-    if (more || Math.abs(y) < 10000) { const want = p.decimals + 2; while (d < want && Math.abs(Math.round(y * 10 ** d) / 10 ** d - y) > 1e-9) d++; }
+    if (more || Math.abs(y) < 10000) { const want = more || Math.abs(y) < 10 ? p.decimals + 2 : Math.max(p.decimals, 2); while (d < want && Math.abs(Math.round(y * 10 ** d) / 10 ** d - y) > 1e-9) d++; }
     const n = Math.round(y * 10 ** d) / 10 ** d; return { text: formatNumber(n, d, p.style), n };
   }
   function niceStep(x) {
@@ -867,15 +867,19 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
         const h = header != null ? normHeader(header) : '', st = sheet != null && (r.cols[sheet + '\u0001' + h] || (!h && r.cols[sheet + '\u0001#' + idx]));
         if (st) return st === '?' ? null : st;
         if (!h) return null;
-        const all = byHead.get(h); if (all) return all.size === 1 && !all.has('?') ? [...all][0] : null;
+        const all = byHead.get(h); if (all) return all.size === 1 && !all.has('?') && !all.has('o') ? [...all][0] : null; // yeni sayfadaki "Not" sütunu, gönderilen "Not" değildir
         return H.has(h) ? 's' : D.has(h) ? 'd' : null;
       },
       /** Yapıştırılan tablonun hangi sayfadan geldiği: başlıkların hepsi tek bir sayfada varsa o sayfa. */
       sheetOf(hs) { const k = hs.map(normHeader).filter(Boolean), m = [...sheets].filter(([, set]) => k.length && k.every(h => set.has(h))); return m.length === 1 ? m[0][0] : null; },
       near: (() => { let S1 = null; const get = () => S1 || (S1 = { m: sorted([r.nums, r.sums]), o: sorted([r.open]) }); return (w, n, tol) => { const a = get()[w]; let lo = 0, hi = a.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (a[mid] < n - tol) lo = mid + 1; else hi = mid; } return lo < a.length && a[lo] <= n + tol ? a[lo] : null; }; })(),
-      pair: (() => { let P = null; return k => {
+      reals: (() => { let Q = null; return k => (Q || (Q = new Set(Object.values(r.nums).map(v => canonNum(numOf(v)))))).has(k); })(),
+      pair: (() => { let P = null, Z = null; const look = k => {
         if (!P) { P = new Map(); const e = Object.entries(r.nums); if (e.length <= 300) for (let i = 0; i < e.length; i++) for (let j = i + 1; j < e.length; j++) { const a = +e[i][0], b = +e[j][0], x = numOf(e[i][1]), y = numOf(e[j][1]); P.set(canonNum(trimNum(a + b)), x + y); if (a !== b && !P.has(canonNum(a - b))) P.set(canonNum(a - b), Math.abs(x - y)); } }
-        return P.get(k); }; })()
+        return P.get(k); };
+      // Yuvarlanmış ikili toplam (26.812,525 → 26.813); değer çoksa rastlantı olur, aranmaz.
+      look.near = (n, tol) => { look(''); if (P.size > 4000) return undefined; Z = Z || [...P.keys()].map(Number); const k = Z.find(x => Math.abs(x - n) <= tol); return k === undefined ? undefined : P.get(canonNum(k)); };
+      return look; })()
     };
     CTX.set(r, C); return C;
   }
@@ -912,6 +916,8 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
       if (o != null && m == null && r.n >= 1000) return { r, on: false, unsure: false };
       if (m != null && r.n >= 1000) return { r, real: R.nums[canonNum(m)] !== undefined ? numOf(R.nums[canonNum(m)]) : R.sums[canonNum(m)], round: true, on: true, unsure: !amount || o != null };
     }
+    const two2 = sigDigits(a.text) >= 4 ? C.pair.near(dflt.n, 0.5 * 10 ** -dflt.k * a.mult * 1.0001) : undefined; if (two2 !== undefined && dflt.n >= 1000) return { r: dflt, real: two2, round: true, on: true, unsure: !amount };
+    if (C.reals(key(dflt))) return { r: dflt, on: false, unsure: true }; // gerçek bir değerin aynısı: dosyada zaten açık hali duruyor olabilir
     if (small(dflt)) return { r: dflt, on: false, unsure: !!pl.cue };
     if (dflt.n < 100 && !amount) return { r: dflt, on: false, unsure: false };
     return { r: dflt, on: amount || C.partial, unsure: true };
@@ -1062,7 +1068,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
       const numAt = (r, c, t) => { const raw = x.rawAt(r, c), p = parseNumber(typeof raw === 'number' ? raw : t, lang); return p && typeof raw === 'number' && isPct(t) ? { ...p, n: trimNum(p.n * 100), pct: true } : p && isPct(t) ? { ...p, pct: true } : p; };
       for (const c in sc.cols) {
         const a = sc.cols[c].action, body = fn => sh.rows.forEach((row, r) => { if (!(sc.hdr && r === 0)) fn(row[c], r); });
-        if (a === 'bucket') { let mx = 0; body((v, r) => { const p = numAt(r, c, v); if (p) { mx = Math.max(mx, Math.abs(p.n)); if (p.pct) pct[c] = true; } }); steps[c] = niceStep(mx / 8); }
+        if (a === 'bucket') { let mx = 0; body((v, r) => { const p = numAt(r, c, v); if (p) { mx = Math.max(mx, Math.abs(p.n)); pct[c] = pct[c] !== false && !!p.pct; } }); steps[c] = niceStep(mx / 8); }
         if (a === 'scale') { const m = new Map(); body((v, r) => { const p = typeof x.rawAt(r, c) === 'number' ? null : parseNumber(cellText(v), lang); if (!p) return; const k = canonNum(scaleText(p, key.factor).n * multOf(p.style)), n = p.n * multOf(p.style); if (m.has(k) && m.get(k) !== n) more[c] = true; m.set(k, n); }); }
         if (a === 'date') { const o = sc.cols[c].order || dateOrder(sh.rows.slice(sc.hdr ? 1 : 0).map(row => row[c])); if (o !== undefined) { order[c] = o || 'dmy'; log.rec.order = log.rec.order && log.rec.order !== order[c] ? 'mix' : order[c]; } }
       }
@@ -1227,6 +1233,12 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
   const disp1 = v => (v && v.p ? v.p.map(partToText).join('') : cellText(v));
   /** Yapay zekânın en sık yaptığı hesapların maskeli ve gerçek sonucu: sütun toplamı ve ortalaması, diğer sütunlara göre grup toplamları. */
   function scaledSums(log, sc, out, sh) {
+    // Açık giden sayı sütunlarının toplamı ve ortalaması da açıktır: "Ortalama km 189.667" bölünmez.
+    for (let c = 0; c < (sh.w || (sh.rows[0] || []).length); c++) {
+      if (sc.cols[c]) continue; let m = 0, n = 0;
+      for (let r = sc.hdr ? 1 : 0; r < out.length; r++) { const v = out[r][c], p = typeof v === 'number' ? { n: v } : typeof v === 'string' && v.length < 24 && !out[r].some(x => typeof x === 'string' && isTotal(x)) ? parseNumber(v) : null; if (p) { m += p.n; n++; } }
+      if (n > 1) { log.open(m); log.open(Math.round(m / n * 100) / 100); }
+    }
     const w = sh.w || (sh.rows[0] || []).length, rows = out.filter(row => row.some(v => v && v.n));
     for (const c in sc.cols) {
       if (sc.cols[c].action !== 'scale') continue;

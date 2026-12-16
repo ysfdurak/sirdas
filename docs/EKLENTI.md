@@ -32,7 +32,7 @@ Windows masaüstünde karşıya yükleme seçeneği yoksa iki yol var:
    - **Temizlenenler:** Formüller değere çevrilir; notlar, açılır listeler, koşullu biçim kuralları, tablo tanımları, görseller, tanımlı adlar ve belge özellikleri silinir. Gizli sayfalar alınmaz.
    - **Sızıntı uyarısı:** Gizlediğin bir değer kopyada açık kalacaksa önce uyarı verir.
 3. **Gönder:** Maskeli kopyayı yapay zekâya ver.
-4. **Geri aç:** Yapay zekânın döndürdüğü kitabı aç ve **Bu çalışma kitabını geri aç**'a bas. Metin yanıtları için bölmedeki kutuya yapıştırman yeterli.
+4. **Geri aç:** Yapay zekânın döndürdüğü kitabı aç ve **Bu çalışma kitabını geri aç**'a bas. Emin olunamayan sayı ve tarihler hücre adresiyle listelenir; hepsini çevirebilir ya da yanıttaki haline döndürebilirsin. Metin yanıtları için bölmedeki kutuya yapıştırman yeterli.
 
 ## Anahtar
 - **Ömrü:** Anahtar bölme açık kaldıkça bellekte durur.

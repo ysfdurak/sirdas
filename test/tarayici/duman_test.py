@@ -66,6 +66,54 @@ with sync_playwright() as p:
     cp = os.path.join(tmp, 'eski.csv'); open(cp, 'wb').write('Müşteri;Not\nIşık Gıda;x\n'.encode('cp1254'))
     pg.set_input_files('#file', cp); pg.wait_for_timeout(1200)
     ok('windows-1254 CSV doğru okundu', 'Işık Gıda' in pg.inner_text('#gridWrap') and 'windows-1254' in pg.inner_text('#fileStatus'))
+    # Geri açma ve anahtar: örnek karışmaz, belirsiz sayı sorulur, anahtar sessizce kaybolmaz.
+    def yeni(dil='tr-TR', yol=''):
+        s = b.new_context(locale=dil, viewport={'width': 1280, 'height': 900}).new_page(); s.on('pageerror', lambda e: hatalar.append(str(e)))
+        s.goto(URL + yol); s.wait_for_selector('table.grid td'); s.wait_for_timeout(400); return s
+    def yanit(s, t): s.fill('#reply', t); s.wait_for_timeout(400); return s.inner_text('#restored')
+    def kopya_tablo(s, t, *sutun):
+        s.click('#pasteToggle'); s.fill('#pasteArea', t.replace('|', '\t')); s.click('#pasteApply'); s.wait_for_timeout(400)
+        for c in sutun: s.click(f'button[data-col="{c}"]'); s.wait_for_timeout(250)
+    x = yeni(); x.click('#tabText'); x.fill('#source', 'KEREM TAN 1.250.000 TL ödedi, 14.03.2026'); x.wait_for_timeout(500)
+    ok('M12: örneğin anahtarı kullanıcının metnine karışmaz', '[AD_1]' in x.inner_text('#preview') and x.locator('#rows .lrow').count() == 1)
+    ok('M48: örnek yanıt silinir', x.input_value('#reply') == '')
+    ok('M12: ölçeklenmemiş sayı ve tarih aynen kalır', yanit(x, '[AD_1] 1.250.000 TL ödedi, 14.03.2026') == 'KEREM TAN 1.250.000 TL ödedi, 14.03.2026')
+    x.fill('#source', 'Mehmet Kara borcunu ödedi.'); x.wait_for_timeout(400); etiket = x.inner_text('#preview').split(']')[0] + ']'
+    x.evaluate("() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#preview')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }"); x.keyboard.press('Control+C'); x.wait_for_timeout(300)
+    x.fill('#source', 'Ali Sezer geldi.'); x.wait_for_timeout(400)
+    ok('M37: Ctrl+C ile kopyalanan etiket başka kişiye verilmez', yanit(x, etiket + ' ödedi') == 'Mehmet Kara ödedi')
+    sorular = []; x.on('dialog', lambda d: (sorular.append(d.type), d.accept())); x.mouse.click(600, 300); x.reload(); x.wait_for_timeout(800)
+    ok('M39: kaydedilmemiş anahtar varken sayfa kapanırken sorulur', sorular == ['beforeunload'])
+    x = yeni('en-US', 'en/'); kopya_tablo(x, 'Client|Cost\nBlue Bridge|1200\nIron Road|900', 0); x.click('#copyOut'); x.wait_for_timeout(400); x.click('#langSwitch >> text=TR'); x.wait_for_timeout(800)
+    ok('M40: dil değişince tablo ve anahtar kalır', x.evaluate("document.documentElement.lang") == 'tr' and '[CLIENT_1]' in x.inner_text('#gridWrap') and 'en' not in x.url and x.locator('#rows .lrow').count() == 2)
+    x = yeni(); kopya_tablo(x, 'Müşteri No|Operasyon|Tutar\n1001|Mavi Köprü|850000\n1002|Demir Yol|45', 0, 1, 2)
+    ok('M23: kod sütunu etiketlenir', x.input_value('#act-0-0') == 'tag' and x.input_value('#act-0-2') == 'scale')
+    x.fill('#factorIn', '2'); x.click('#factorSet'); x.wait_for_timeout(400); sonuc_m = yanit(x, '[OPERASYON_1] 1.700.000 TL, hedef 5.000.000 TL, 12.345 çıktı')
+    ok('belirsiz sayı listelenir, kesin olan çevrilir', sonuc_m == 'Mavi Köprü 850.000 TL, hedef 2.500.000 TL, 12.345 çıktı' and '2 sayı ya da tarihten emin olamadım' in x.inner_text('#report'))
+    x.click('#report button:has-text("Hiçbirini çevirme")'); x.wait_for_timeout(300); hic = x.inner_text('#restored'); x.click('#report button:has-text("Hepsini çevir")'); x.wait_for_timeout(300)
+    ok('belirsizlerde seçim kullanıcıda', '5.000.000' in hic and '850.000' in hic and '6.172,5 çıktı' in x.inner_text('#restored'))
+    x.locator('#rows .lrow', has_text='Mavi Köprü').locator('button').click(); x.wait_for_timeout(400); acik = 'Mavi Köprü' in x.inner_text('#gridWrap') and '1 değer açık gidiyor' in x.inner_text('#colPanel')
+    x.click('button[data-col="1"]'); x.wait_for_timeout(300); x.click('button[data-col="1"]'); x.wait_for_timeout(400)
+    ok('M49: açık bırakılan değer yazılır, sütun yeniden seçilince gizlenir', acik and 'Mavi Köprü' not in x.inner_text('#gridWrap'))
+    x.focus('button[data-col="1"]'); x.keyboard.press('Enter'); x.wait_for_timeout(500); odak = x.evaluate("document.activeElement.dataset.col")
+    x.keyboard.press('ArrowRight'); sag = x.evaluate("document.activeElement.dataset.col"); x.keyboard.press('ArrowDown'); asagi = x.evaluate("document.activeElement.dataset.g")
+    ok('M60 + M61: odak kalır, tablo tek Tab durağıdır', odak == '1' and sag == '2' and asagi == '0,2' and x.locator('#gridWrap [tabindex="0"]').count() == 1)
+    x = yeni(); kopya_tablo(x, 'Ad|Not\nAli Er|x'); x.check('#autoChk'); x.wait_for_timeout(400); once_o = x.locator('#colPanel select').count(); x.uncheck('#autoChk'); x.wait_for_timeout(400)
+    ok('M76: otomatik seçilen sütun kutu kapanınca bırakılır', once_o == 1 and x.locator('#colPanel select').count() == 0)
+    # Excel eklentisi, sahte Excel'le: aynı çekirdek, hücre hücre geri açma ve seçim.
+    e = b.new_page(locale='tr-TR'); e.on('pageerror', lambda q: hatalar.append('eklenti: ' + str(q)))
+    e.route('https://appsforoffice.microsoft.com/**', lambda r: r.fulfill(path=os.path.join(REPO, 'test/eklenti/office-mock.js'), content_type='text/javascript'))
+    e.add_init_script("window.__MOCK = { sheets: [] };"); e.goto(URL + 'eklenti/gorev.html'); e.wait_for_timeout(500)
+    e.evaluate('''() => { const S = window.Sirdas, st = window.__sirdasEklenti.st; S.setFactor(st.key, 2); st.key.dayShift = 7;
+      const b = { sheets: [S.makeSheet('Mali', [['Ad', 'Tutar', 'Gün'], ['Mavi', '850000', '02.03.2026']], [['Ad', 'Tutar', 'Gün'], ['Mavi', 850000, new Date(2026, 2, 2)]])] };
+      S.commit(st.key, S.maskBook(b, st.key, { sheets: [{ hdr: true, cols: { 0: { action: 'tag' }, 1: { action: 'scale' }, 2: { action: 'date' } } }], hideSheetNames: true }));
+      const V = [['Ad', 'Tutar', 'Gün', 'Yeni'], ['[AD_1]', 1700000, 46090, 777777]], F = [['', '', '', ''], ['', '', '', '']]; V.push(['', '', '', 0]); F.push(['', '', '', '=IF(A2="[AD_1]",1700000,0)']);
+      window.__MOCK.sheets = [{ name: 'Sayfa 1', values: V, formulas: F, formats: V.map(r => r.map((_, c) => (c === 2 ? 'dd.mm.yyyy' : c === 3 ? '#,##0 "TL"' : 'General'))) }]; }''')
+    e.click('#restoreWb'); e.wait_for_timeout(400); m = e.evaluate('window.__MOCK.sheets[0]')
+    ok('eklenti: hücre, tarih, formül ve sayfa adı döner', [m['name'], m['values'][1], m['formulas'][2][3]] == ['Mali', ['Mavi', 850000, 46083, 388888.5], '=IF(A2="Mavi",850000,0)'])
+    ok('eklenti: emin olunamayan hücre adresiyle listelenir', 'Mali · D2' in e.inner_text('#restoreMaybe'))
+    e.click('#restoreMaybe button:has-text("Hiçbirini çevirme")'); e.wait_for_timeout(300); m = e.evaluate('window.__MOCK.sheets[0]')
+    ok('eklenti: çevirme denince yanıttaki sayı geri yazılır', m['values'][1][3] == 777777 and m['values'][1][1] == 850000)
     ok('sayfa hatası yok', not hatalar)
     if hatalar: print(hatalar[:3])
     b.close()
