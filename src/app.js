@@ -650,14 +650,18 @@
     for (const c of cats) box.append(chip('back-' + c, catLabel(c), !state.backOff.has(c), on => { on ? state.backOff.delete(c) : state.backOff.add(c); renderRestore(); }));
     renderRestore();
   }
+  const SHOW_MAX = 100000;   // geri açılan metinden ekranda gösterilen karakter
   function restoreOpts() { return { off: [...state.backOff], numbers: state.backNum, dates: state.backDate, numState: state.numState, lang: LANG }; }
   function renderRestore() {
     const text = $('reply').value, box = $('restored'), rep = $('report');
     if (text !== state.lastReply) { state.numState = {}; state.lastReply = text; }
     const r = S.restoreText(text, eff(), restoreOpts());
     box.textContent = '';
+    let shown = 0;   // uzun yanıtın tamamı ekrana çizilince sekme çöküyordu (200.000 satır, Aralık 2026); Kopyala tamamını alır
     for (const p of r.parts) {
-      if (typeof p === 'string') { box.append(p); continue; }
+      if (shown > SHOW_MAX) { box.append('…'); break; }
+      if (typeof p === 'string') { const cut = p.slice(0, SHOW_MAX - shown + 1); box.append(cut); shown += cut.length; continue; }
+      shown += 20;
       if (p.num) {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'numc' + (p.on ? ' on' : ''); b.textContent = p.on ? p.to : p.from;
         b.title = t('numTitle', { a: p.from, b: p.to }); b.setAttribute('aria-pressed', p.on);
@@ -673,6 +677,7 @@
     const c = document.createElement('div'); c.className = 'count';
     c.textContent = t('rep', { n: nf(r.done) }) + (r.dates ? t('repDates', { n: nf(r.dates) }) : '') + (r.nums ? t('repNums', { n: nf(r.nums) }) : '') + (r.held.length ? t('repHeld', { n: r.held.length }) : '');
     rep.append(c);
+    if (shown > SHOW_MAX) rep.append(notice('', t('repCut', { n: nf(SHOW_MAX) }), []));
     if (r.unknown.length) rep.append(notice('', t('repUnknown'), r.unknown.map(x => `[${x}]`)));
     if (r.harmony.length) rep.append(notice('', t('repHarmony'), r.harmony));
   }
@@ -714,6 +719,7 @@
     if (e?.code === 'too_many_pages') return t('tooManyPages', { f: name, n: nf(e.pages), m: nf(e.max) });
     return null;
   }
+  const textOf = async f => S.decodeText(await f.arrayBuffer());
   async function readFile(file) {
     const name = file.name, ext = extOf(name), st = $('fileStatus');
     if (!sizeOk(file, st)) return;
@@ -729,7 +735,7 @@
         closeDoc(true);
         setBook(list, t('readOk', { f: name, s: list.length, r: nf(list.reduce((a, s) => a + s.rows.length, 0)) }), { bytes, ext });
       } else if (['csv', 'tsv'].includes(ext)) {
-        const rows = S.parseTable(await file.text()); if (!rows) throw new Error('empty');
+        const rows = S.parseTable(await textOf(file)); if (!rows) throw new Error('empty');
         closeDoc(true);
         setBook([S.makeSheet(name, rows)], t('readOk', { f: name, s: 1, r: nf(rows.length) }));
       } else if (['docx', 'pptx'].includes(ext)) {
@@ -746,9 +752,9 @@
         $('source').value = r.text; st.textContent = r.empty ? t('pdfEmpty', { f: name }) : t('pdfLoaded', { f: name, n: r.pages });
         setView('text', true); refresh();
       } else if (['json', 'xml', 'geojson'].includes(ext)) {
-        setStruct(await file.text(), name);
+        setStruct(await textOf(file), name);
       } else {
-        const text = await file.text();
+        const text = await textOf(file);
         closeDoc(true); state.sample = false; $('source').value = text; st.textContent = '';
         setView('text', true); refresh();
       }
@@ -891,12 +897,12 @@
         await saveWithStatus('sirdas-acilmis.' + ext, r.bytes, st);
         st.textContent = pre + st.textContent + (r.unknown.length ? ' ' + t('repUnknown') + ' ' + r.unknown.map(x => `[${x}]`).join(', ') : '');
       } else if (['json', 'xml'].includes(ext)) {
-        const r = S.restoreStruct(await f.text(), ext, eff(), opts);
+        const r = S.restoreStruct(await textOf(f), ext, eff(), opts);
         if (!r.done) { st.textContent = t('replyNone'); return; }
         const pre = t('replyDocDone', { n: nf(r.done) });
         await saveWithStatus('sirdas-acilmis.' + ext, r.text, st); st.textContent = pre + st.textContent;
       } else if (['xls', 'ods'].includes(ext)) return restoreXlsx(f);
-      else { $('reply').value = await f.text(); $('replyTag').hidden = true; renderRestore(); }
+      else { $('reply').value = await textOf(f); $('replyTag').hidden = true; renderRestore(); }
     } catch (e) { st.textContent = limitText(e, f.name) || t('replyFail'); }
   }
   async function restoreXlsx(f) {
@@ -1041,7 +1047,7 @@
     $('tabStruct').onclick = () => setView('struct');
     $('docClose').onclick = () => closeDoc();
     $('saveDoc').onclick = doSaveDoc;
-    $('structFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) setStruct(await f.text(), f.name); };
+    $('structFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) { try { setStruct(await textOf(f), f.name); } catch { $('fileStatus').textContent = t('readFail', { f: f.name }); } } };
     $('structPasteToggle').onclick = () => { const b = $('structPasteBox'); b.hidden = !b.hidden; if (!b.hidden) $('structPasteArea').focus(); };
     $('structPasteCancel').onclick = () => { $('structPasteBox').hidden = true; $('structPasteArea').value = ''; };
     $('structPasteApply').onclick = () => { if (setStruct($('structPasteArea').value)) { $('structPasteBox').hidden = true; $('structPasteArea').value = ''; } };

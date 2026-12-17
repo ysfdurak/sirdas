@@ -16,7 +16,8 @@ const mb = b => (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB';
 function oku(file, enc) {
   const size = statSync(file).size, max = S.fileLimit(path.extname(file).slice(1).toLowerCase());
   if (size > max) throw new Error(`${path.basename(file)} okunmadı: dosya ${mb(size)}, bu tür için sınır ${mb(max)}. Yalnız gereken bölümü ayrı bir dosyaya kaydedip onu ver.`);
-  return readFileSync(file, enc);
+  if (!enc) return readFileSync(file);
+  try { return S.decodeText(readFileSync(file)); } catch (e) { throw e?.code === 'not_text' ? new Error(`${path.basename(file)} metin dosyası değil ya da bozuk.`) : e; }
 }
 async function zipOk(bytes, file) {
   // Önce zip dizinindeki beyan, sonra parçalar gerçekten açılarak sayılır (yanlış beyanlı dosya da durdurulur).

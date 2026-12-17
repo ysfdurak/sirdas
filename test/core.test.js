@@ -260,3 +260,13 @@ test('metin olarak yazılmış kodlar (VKN, T.C. kimlik, başında 0) sayı say�
   assert.equal(tur['k[].no'], 'text');
   assert.equal(tur['k[].tutar'], 'number');
 });
+
+test('metin dosyası kodlaması: Türkçe Excel CSV (Windows-1254), UTF-16 ve UTF-8 aynı metni verir; metin olmayan dosya reddedilir', () => {
+  const metin = 'Ayşe Yılmaz;Iğdır;Şükrü Güneş;ÇÖĞÜŞİ';
+  const tr = { ş: 0xfe, ı: 0xfd, ğ: 0xf0, Ş: 0xde, Ğ: 0xd0, İ: 0xdd };
+  const b1254 = Uint8Array.from([...metin].map(c => tr[c] ?? c.charCodeAt(0)));
+  assert.equal(S.decodeText(b1254), metin);
+  assert.equal(S.decodeText(Buffer.from('\ufeff' + metin, 'utf16le')), metin);
+  assert.equal(S.decodeText(Buffer.from('\ufeff' + metin, 'utf8')), metin);
+  assert.throws(() => S.decodeText(Uint8Array.from([0x4d, 0x5a, 0x90, 0x00, 0xff])), { code: 'not_text' });
+});
