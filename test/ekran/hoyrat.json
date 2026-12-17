@@ -1,0 +1,46 @@
+{
+ "diller": {
+  "tr": "?lang=tr"
+ },
+ "bekle_ms": 900,
+ "duzen": [
+  {
+   "ad": "tablo"
+  },
+  {
+   "ad": "metin",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tabText')?.click()"
+    }
+   ]
+  },
+  {
+   "ad": "alanlar",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tabStruct')?.click()"
+    }
+   ]
+  }
+ ],
+ "hoyrat": {
+  "dosya": [
+   {
+    "ad": "belge",
+    "sec": "#file",
+    "kabul": "csv,xlsx,json,docx,pdf"
+   },
+   {
+    "ad": "şablon",
+    "sec": "#tplImport",
+    "kabul": "json"
+   },
+   {
+    "ad": "yanıt dosyası",
+    "sec": "#replyXlsx",
+    "kabul": "csv,xlsx,docx,json"
+   }
+  ]
+ }
+}

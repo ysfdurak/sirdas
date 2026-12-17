@@ -16,7 +16,7 @@
   else root.Sirdas = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const VERSION = '1.2.7';
+  const VERSION = '1.2.8';
 
   /* ---------------- 1. Metin yardımcıları ---------------- */
   const tl = s => String(s).toLocaleLowerCase('tr');
@@ -1159,6 +1159,19 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     return z;
   }
   /** Dosya türünün okuma öncesi boyut sınırı (bayt). */
+  /**
+   * Metin dosyasını doğru kodlamayla okur. Türkçe Excel'in "CSV" kaydı Windows-1254'tür: UTF-8 sanılınca "Ayşe" bozulur ve
+   * ad tanınmadığı için maskelenmeden kalabilir. Sıra: UTF-16 işareti, geçerli UTF-8, yoksa Windows-1254. Metin olmayan dosya reddedilir.
+   */
+  function decodeText(bytes) {
+    const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    let s;
+    if (b[0] === 0xff && b[1] === 0xfe) s = new TextDecoder('utf-16le').decode(b);
+    else if (b[0] === 0xfe && b[1] === 0xff) s = new TextDecoder('utf-16be').decode(b);
+    else { try { s = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { s = new TextDecoder('windows-1254').decode(b); } }
+    if (s.includes('\u0000')) throw limitError('not_text');
+    return s;
+  }
   function fileLimit(ext, limits = LIMITS) {
     if (['xlsx', 'xlsm', 'xls', 'ods'].includes(ext)) return limits.file.sheet;
     if (['docx', 'pptx'].includes(ext)) return limits.file.office;
@@ -1177,6 +1190,6 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     makeProfile, applyProfile, profileScore, validProfile,
     encryptKey, decryptKey, parseTable, makeSheet,
     maskTexts, xmlScan, xmlApply, decodeXml, encodeXml, redistribute, structFields, maskStruct, restoreStruct, walkJSON, decimalsOf: n => decimalsOf(n), roundest,
-    LIMITS, limitError, zipInflated, checkZip, fileLimit
+    LIMITS, limitError, zipInflated, checkZip, fileLimit, decodeText
   };
 });
