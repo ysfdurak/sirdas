@@ -12,7 +12,7 @@
       get values() { return sub(s.values); }, get numberFormat() { return sub(s.formats); },
       get text() { return sub(s.values).map(row => row.map(v => String(v))); },
       get formulas() { return sub(s.formulas).map((row, i) => row.map((f, j) => f || get(s.values, r + i, c + j))); },
-      set formulas(F) { F.forEach((row, i) => row.forEach((v, j) => { if (typeof v === 'string' && v.startsWith('=')) return; s.values[r + i][c + j] = v; })); } };
+      set formulas(F) { F.forEach((row, i) => row.forEach((v, j) => { if (typeof v === 'string' && v.startsWith('=')) { s.formulas[r + i][c + j] = v; return; } s.values[r + i][c + j] = v; })); } };
     return o;
   }
   function WS(s) { const ws = { _s: s, load() { return ws; }, get name() { return s.name; }, set name(v) { s.name = v; },
@@ -21,7 +21,7 @@
   window.Excel = {
     run: async fn => fn({ sync: async () => {}, workbook: {
       getSelectedRange() { const x = window.__sel; return Range(WS(sheetOf(x.sheet)), x.r0, x.c0, x.rows, x.cols); },
-      worksheets: { load() {}, get items() { return M.sheets.map(WS); } } } }),
+      worksheets: { load() {}, get items() { return M.sheets.map(WS); }, getItem(n) { return WS(sheetOf(n)); } } } }),
     // window.__MOCK.popupEngel = true: Excel web'de tarayıcının yeni pencereyi engellediği durum (Office.js'in gerçek hata metni)
     createWorkbook: async b64 => { if (M.popupEngel) throw new TypeError("Cannot read properties of undefined (reading 'location')"); window.__created = b64; }
   };
