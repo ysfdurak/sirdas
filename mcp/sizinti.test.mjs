@@ -256,3 +256,14 @@ test('Tur 2: Word yanıtındaki INCLUDEPICTURE alan kodunda etiket gerçek değe
   assert.ok(!out.includes(`q=${SIR}`), 'alan kodunda gerçek değer yok');
   assert.equal(g.acilmayan_formul.adet, 1);
 });
+test('Tur 2: çıktı yolu dışarıyı gösteren kırık bağlantıysa (symlink) geri açılan gerçek değer izinli klasörün dışına yazılmaz', async () => {
+  const { dir, cfg } = ortam(), dis = mkdtempSync(path.join(tmpdir(), 'sirdas-dis-'));
+  const { symlinkSync } = await import('node:fs');
+  writeFileSync(path.join(dir, 'a.csv'), `Müşteri;Tutar\n${SIR};100\n`);
+  await I.maskeleDosya(cfg, { dosya: path.join(dir, 'a.csv'), sutunlar: [{ baslik: 'Müşteri', islem: 'tag' }] });
+  writeFileSync(path.join(dir, 'yanit.txt'), '[MUSTERI_1] tamam');
+  symlinkSync(path.join(dis, 'kacti.txt'), path.join(dir, 'acik.txt'));
+  await assert.rejects(I.geriAcDosya(cfg, { dosya: path.join(dir, 'yanit.txt'), cikti: path.join(dir, 'acik.txt') }), /izin yok/);
+  await assert.rejects(I.yanitiKaydet(cfg, { metin: '[MUSTERI_1]', cikti: path.join(dir, 'acik.txt') }), /izin yok/);
+  assert.ok(!existsSync(path.join(dis, 'kacti.txt')), 'dışarıda dosya yok');
+});

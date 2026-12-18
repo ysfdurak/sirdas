@@ -2,7 +2,7 @@
  * Sırdaş MCP işlemleri. MCP'den bağımsızdır, testler doğrudan bunu çağırır.
  * Kural: yapay zekâya giden hiçbir yanıtta gerçek değer bulunmaz. Geri açılan içerik yalnızca diske yazılır.
  */
-import { readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync, readdirSync, realpathSync, statSync, lstatSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
@@ -60,7 +60,12 @@ export function ayarlar(env = process.env, argv = []) {
 export function izinliYol(cfg, p) {
   const abs = path.resolve(p);
   let real = abs;
-  try { real = realpathSync(abs); } catch { real = path.join(realpathSync(path.dirname(abs)), path.basename(abs)); }
+  try { real = realpathSync(abs); } catch {
+    // Kırık bağlantı (dışarıyı gösteren symlink) realpath'te "yok" görünür ama yazma onu izler: reddedilir (tur 2)
+    let link = false; try { link = lstatSync(abs).isSymbolicLink(); } catch { /* gerçekten yok */ }
+    if (link) throw new Error(`Bu dosyaya izin yok: ${abs} bir bağlantı (symlink) ve hedefi bulunamıyor.`);
+    real = path.join(realpathSync(path.dirname(abs)), path.basename(abs));
+  }
   const ok = cfg.roots.some(r => { let rr = r; try { rr = realpathSync(r); } catch { /* yok */ } const rel = path.relative(rr, real); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); });
   if (!ok) throw new Error(`Bu dosyaya izin yok: ${abs}. İzinli klasörler: ${cfg.roots.join(', ')}`);
   return real;
