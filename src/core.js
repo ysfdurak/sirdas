@@ -979,7 +979,15 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     const list = [], bad = skip.slice();
     for (const m of str.matchAll(NOT_AMOUNT)) bad.push([m.index, m.index + m[0].length]);
     if (!skip.length) for (const d of datesIn(str)) bad.push([d.index, d.index + d.text.length]);
-    const hit = (a, b) => bad.some(([x, y]) => a < y && b > x);
+    // Çakışma araması: aralıklar başlangıca göre sıralı, önek en büyük bitişle ikili arama. Her sayıda bütün tarih ve
+    // kod aralıklarını dolaşmak (bad.some) uzun yanıtta karesel büyüyordu: 200.000 satırlık CSV sekmeyi 20 dakika kilitledi.
+    bad.sort((p, q) => p[0] - q[0]);
+    const ends = []; for (let i = 0, m = -Infinity; i < bad.length; i++) ends.push(m = Math.max(m, bad[i][1]));
+    const hit = (a, b) => {
+      let lo = 0, hi = bad.length - 1, k = -1;
+      while (lo <= hi) { const mid = (lo + hi) >> 1; if (bad[mid][0] < b) { k = mid; lo = mid + 1; } else hi = mid - 1; }
+      return k >= 0 && ends[k] > a;
+    };
     const push = (a, body) => {
       let b = a + body.length; if (/^0\d/.test(body) || hit(a, b)) return;
       if (/^\d{1,3}$/.test(body) && /(?:^|\n)[^\S\n]*$/.test(str.slice(Math.max(0, a - 12), a)) && /^[.)](?=\s)/.test(str.slice(b, b + 2)) && (a < 12 ? /^[^\S\n]*$/.test(str.slice(str.lastIndexOf('\n', a - 1) + 1, a)) : true)) return; // "2. madde": sıra numarası
@@ -1135,7 +1143,14 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
   }
   /** Metindeki tarihler ve geri kaydırılmış halleri: [{ index, text, to, on, unsure, stuck }]. stuck: gün bilgisi yok, çevrilemez. */
   function shiftDates(str, C, pl) {
-    const f = foldText(str), out = [], R = C.rec, free = (a, b) => !out.some(x => a < x.index + x.text.length && b > x.index);
+    // Dolu aralıklar: önceki biçimlerden gelenler (occ, sıralı) ve bu biçimin eşleşmeleri (cur, artan sırada). Her tarihte
+    // bütün listeyi dolaşmak (out.some) uzun yanıtta karesel büyüyordu: 200.000 satırlık CSV sekmeyi 20 dakika kilitledi.
+    const f = foldText(str), out = [], R = C.rec;
+    let occ = [], cur = [];
+    const over = (arr, a, b) => { let lo = 0, hi = arr.length - 1, k = -1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (arr[mid][0] < b) { k = mid; lo = mid + 1; } else hi = mid - 1; } return k >= 0 && arr[k][1] > a; };
+    const free = (a, b) => !over(occ, a, b) && !over(cur, a, b);
+    const add = o => { out.push(o); cur.push([o.index, o.index + o.text.length]); };
+    const flush = () => { if (!cur.length) return; const m = []; let i = 0, j = 0; while (i < occ.length || j < cur.length) m.push(j >= cur.length || (i < occ.length && occ[i][0] < cur[j][0]) ? occ[i++] : cur[j++]); occ = m; cur = []; };
     const back = ymd => { const k = dayKey(...ymd), d = ymdDate(ymd); if (!d) return null; return R.days[k] ? R.days[k].split('-').map(Number) : ymdOf(addDays(d, -C.shift)); };
     const known = ymd => { const k = dayKey(...ymd); return R.days[k] ? (R.openDays[k] ? 'both' : 'masked') : R.openDays[k] ? 'open' : null; };
     const rule = ks => {
@@ -1144,10 +1159,10 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
       if (ks.every(k => k === 'open' || (pl.sentOpen && k === 'both'))) return { on: false };
       return { on: true, unsure: !ks.every(k => k === 'masked') };
     };
-    for (const [re, fn] of DATE_FORMS) for (const m of f.matchAll(re)) {
+    for (const [re, fn] of DATE_FORMS) for (const m of (flush(), f.matchAll(re))) {
       const a = m.index, b = a + m[0].length; if (!free(a, b)) continue;
       const x = fn(m), text = str.slice(a, b);
-      if (x.kind === 'my') { if (C.my.has(x.my) && pl.st !== 'o') out.push({ index: a, text, to: text, on: false, unsure: true, stuck: true }); continue; }
+      if (x.kind === 'my') { if (C.my.has(x.my) && pl.st !== 'o') add({ index: a, text, to: text, on: false, unsure: true, stuck: true }); continue; }
       // Grupların metindeki yeri: ay adı ve sayılar yerinde değiştirilir, ayraçlar ve ekler aynen kalır.
       const at = []; { let o = 0; for (let i = 1; i < m.length; i++) { if (m[i] === undefined) { at.push(null); continue; } const p = m[0].indexOf(m[i], o); at.push([p, p + m[i].length]); o = p + (i === 6 && x.kind === 'num' ? m[i].length : m[i].length); } }
       const orig = i => text.slice(...at[i - 1]);
@@ -1156,7 +1171,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
         const mon = n => monthLike(orig(x.mon), n, pl.lang), sep = orig(x.sep), wide = / /.test(sep) ? sep : ` ${sep} `, same = A[0] === B[0] && A[1] === B[1];
         const one = (d, y) => (x.tr ? `${d[2]} ${mon(d[1])}${y ? ' ' + d[0] : ''}` : `${mon(d[1])} ${d[2]}${y ? ', ' + d[0] : ''}`);
         const to = same ? (x.tr ? `${A[2]}${sep}${one(B, 1)}` : `${mon(A[1])} ${A[2]}${sep}${B[2]}, ${B[0]}`) : one(A, A[0] !== B[0]) + wide + one(B, 1);
-        out.push({ index: a, text, to, ...rule([known(x.a), known(x.b)]) }); continue;
+        add({ index: a, text, to, ...rule([known(x.a), known(x.b)]) }); continue;
       }
       let c = x.c;
       if (x.kind === 'dm') {
@@ -1165,7 +1180,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
         if (!C.hasDay || (!hit && !Object.keys(R.days).length)) continue;
         if (hit && hit.length === 1) c = [hit[0].split('-').map(Number)];
         else if (!hit && ys.size === 1) c = [[+[...ys][0], x.c[0][1], x.c[0][2]]];
-        else { out.push({ index: a, text, to: text, on: false, unsure: true, stuck: true }); continue; }
+        else { add({ index: a, text, to: text, on: false, unsure: true, stuck: true }); continue; }
       }
       c = c.filter(d => ymdDate(d)); if (!c.length) continue;
       const two = c.length > 1 && dayKey(...c[0]) !== dayKey(...c[1]), pick = c.find(d => known(d) === 'masked') || c.find(d => known(d)) || (two && (C.order === 'mdy' || (C.order !== 'dmy' && pl.lang === 'en')) ? c[1] : c[0]);
@@ -1175,7 +1190,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
       ed.push([g[1], x.kind === 'num' ? p2(to[1], g[1]) : monthLike(orig(g[1]), to[1], pl.lang)], [g[2], x.kind === 'num' ? p2(to[2], g[2]) : String(to[2])]);
       let s = text; for (const [i, v] of ed.sort((p, q) => at[q[0] - 1][0] - at[p[0] - 1][0])) s = s.slice(0, at[i - 1][0]) + v + s.slice(at[i - 1][1]);
       const ru = rule([k]); if (two && !k) ru.unsure = true;
-      out.push({ index: a, text, to: s, ...ru });
+      add({ index: a, text, to: s, ...ru });
     }
     return out.sort((p, q) => p.index - q.index);
   }
