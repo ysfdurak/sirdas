@@ -119,8 +119,12 @@ test('seçimsiz sayfa son kontrolde uyarılır', () => {
 
 test('etiket adı gizli değeri ele verirse uyarır', () => {
   const b = { sheets: [S.makeSheet('S', [['Ürün', 'Proje Atlas'], ['Proje Atlas', '5']])] };
-  const r = S.maskBook(b, S.newKey(), cfg({ 0: { action: 'tag' }, 1: { action: 'tag' } }));
+  // Başlıktan üretilen etiket artık gizli değeri taşımaz (SUTUN_B olur); kullanıcı etikete kendisi yazarsa uyarı sürer.
+  const r = S.maskBook(b, S.newKey(), cfg({ 0: { action: 'tag' }, 1: { action: 'tag', label: 'PROJE_ATLAS' } }));
   assert.ok(r.leaks.list.some(l => l.where.label));
+  const oto = S.maskBook(b, S.newKey(), cfg({ 0: { action: 'tag' }, 1: { action: 'tag' } }));
+  assert.equal(oto.leaks.total, 0);
+  assert.equal(S.toAOA(oto.sheets[0])[1][1], '[SUTUN_B_1]');
 });
 
 test('geri açma: kaçışlı, köşeli parantezsiz ve bilinmeyen etiketler', () => {
@@ -265,8 +269,8 @@ test('metin dosyası kodlaması: Türkçe Excel CSV (Windows-1254), UTF-16 ve UT
   const metin = 'Ayşe Yılmaz;Iğdır;Şükrü Güneş;ÇÖĞÜŞİ';
   const tr = { ş: 0xfe, ı: 0xfd, ğ: 0xf0, Ş: 0xde, Ğ: 0xd0, İ: 0xdd };
   const b1254 = Uint8Array.from([...metin].map(c => tr[c] ?? c.charCodeAt(0)));
-  assert.equal(S.decodeText(b1254), metin);
-  assert.equal(S.decodeText(Buffer.from('\ufeff' + metin, 'utf16le')), metin);
-  assert.equal(S.decodeText(Buffer.from('\ufeff' + metin, 'utf8')), metin);
+  assert.equal(S.decodeText(b1254).text, metin);
+  assert.equal(S.decodeText(Buffer.from('\ufeff' + metin, 'utf16le')).text, metin);
+  assert.equal(S.decodeText(Buffer.from('\ufeff' + metin, 'utf8')).text, metin);
   assert.throws(() => S.decodeText(Uint8Array.from([0x4d, 0x5a, 0x90, 0x00, 0xff])), { code: 'not_text' });
 });

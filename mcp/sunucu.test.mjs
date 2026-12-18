@@ -53,6 +53,18 @@ test('MCP: maskele, AI yanıtını kaydet, dosyayı geri aç; gerçek değer AI 
   assert.equal(y.geri_acilan_etiket, 2);
   assert.match(readFileSync(path.join(dir, 'yanit.md'), 'utf8'), /^Proje Atlas en pahalısı: 412000 TL\. Sorumlusu Selin Aksoy\.$/);
 
+  // Emin olunamayan tutar adetle bildirilir, gerçek karşılığı AI tarafına yazılmaz; seçim parametreyle yapılır.
+  const belirsiz = n => `Hedef ${n} TL, bölüm 1.234 kayıt`, y2 = await call('yaniti_kaydet', { metin: belirsiz('777.777'), cikti: path.join(dir, 'y2.md') });
+  assert.deepEqual([y2.emin_olunamayan.adet, y2.emin_olunamayan.cevrilen], [1, 1]); assert.ok(!/Hedef 777\.777/.test(readFileSync(path.join(dir, 'y2.md'), 'utf8')));
+  await call('yaniti_kaydet', { metin: belirsiz('777.777'), cikti: path.join(dir, 'y3.md'), emin_olunamayan: 'birak' }); assert.equal(readFileSync(path.join(dir, 'y3.md'), 'utf8'), belirsiz('777.777'));
+
+  // Yapay zekânın eklediği, bağlanamayan sayı hücre adresiyle bildirilir; gerçek sayfa adı yazılmaz (sondaki sızıntı taraması da bakar).
+  const aiWb = XLSX.read(readFileSync(m.cikti), { cellDates: true }); aiWb.Sheets['Sayfa 1'].E4 = { t: 's', v: 'Hedef 777.777 TL' }; aiWb.Sheets['Sayfa 1']['!ref'] = 'A1:E4';
+  for (const ext of ['xlsx', 'ods']) {
+    const ai = path.join(dir, 'ai.' + ext); writeFileSync(ai, XLSX.write(aiWb, { type: 'buffer', bookType: ext, cellDates: true }));
+    assert.deepEqual((await call('geri_ac_dosya', { dosya: ai })).emin_olunamayan.yerler, ['Sayfa 1!E4'], ext);
+  }
+
   const g = await call('geri_ac_dosya', { dosya: m.cikti });
   const back = XLSX.read(readFileSync(g.cikti), { cellDates: true });
   assert.deepEqual(back.SheetNames, ['ACME Müşteri']);
@@ -104,4 +116,18 @@ test('MCP: maskele, AI yanıtını kaydet, dosyayı geri aç; gerçek değer AI 
 
   const all = seen.join('\n');
   for (const s of SECRETS) assert.ok(!all.includes(s), `AI tarafına sızdı: ${s}`);
+});
+
+test('MCP: Türkçe Excel CSV\'si (Windows-1254) adı tanır; metin olmayan ".csv" anlaşılır iletiyle reddedilir (ana dal 1.2.8 + 1.3.0 birleşimi)', async () => {
+  const I = await import('./islemler.mjs');
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'sirdas-kod-'));
+  const cfg = I.ayarlar({ SIRDAS_KLASOR: dir, SIRDAS_DIZIN: path.join(dir, '.s') }, []);
+  const tr = { ş: 0xfe, ı: 0xfd, ğ: 0xf0, Ş: 0xde, Ğ: 0xd0, İ: 0xdd, ç: 0xe7, Ç: 0xc7, ü: 0xfc, ö: 0xf6 };
+  const enc = s => Uint8Array.from([...s].map(c => tr[c] ?? c.charCodeAt(0)));
+  writeFileSync(path.join(dir, 'tr.csv'), enc('Sorumlu;Tutar\nAyşe Çağlar;45250\nŞükrü Işık;1200\n'));
+  const r = await I.maskeleDosya(cfg, { dosya: path.join(dir, 'tr.csv'), sutunlar: [{ baslik: 'Sorumlu', islem: 'tag' }] });
+  const out = readFileSync(r.cikti, 'utf8');
+  for (const s of ['Ayşe', 'Çağlar', 'Şükrü', 'Işık']) assert.ok(!out.includes(s) && !r.onizleme.includes(s), `açık kaldı: ${s}`);
+  writeFileSync(path.join(dir, 'program.csv'), Uint8Array.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0xff]));
+  await assert.rejects(I.maskeleDosya(cfg, { dosya: path.join(dir, 'program.csv'), sutunlar: [{ baslik: 'Sorumlu', islem: 'tag' }] }), /metin dosyası değil ya da bozuk/);
 });

@@ -17,22 +17,25 @@ const cfg = I.ayarlar(process.env, process.argv.slice(2));
 const server = new McpServer({ name: 'sirdas', version: I.S.VERSION }, {
   instructions: 'Sırdaş, kullanıcının dosyalarını yapay zekâya göndermeden önce maskeler. Gerçek değerleri sen hiç görmezsin; [OPERASYON_1] gibi etiketler, ölçeklenmiş sayılar ve kaydırılmış tarihler görürsün. ' +
     'Yanıtında etiketleri olduğu gibi, köşeli parantezleriyle yaz; ölçeklenmiş sayılarla hesap yapabilirsin (oranlar doğrudur). Gerçek değerleri tahmin etmeye çalışma. ' +
+    'Maskeleme özetinde “acik_kalan” ya da “bakilacak” doluysa dosya paylaşılmadan önce bunu yerleriyle kullanıcıya söyle. ' +
     'Sonucu kullanıcıya gerçek değerlerle vermek için yaniti_kaydet ya da geri_ac_dosya kullan; bunlar sonucu diske yazar, sana içerik döndürmez.'
 });
 const ok = obj => ({ content: [{ type: 'text', text: JSON.stringify(obj, null, 2) }], structuredContent: obj });
 const run = fn => async args => { try { return ok(await fn(args)); } catch (e) { return { isError: true, content: [{ type: 'text', text: String((e && e.message) || e) }] }; } };
 const ISLEM = z.enum(['tag', 'drop', 'scale', 'bucket', 'date']).describe('tag: etiketle · drop: hiç gönderme · scale: gizli katsayıyla çarp (hesap doğru kalır) · bucket: aralığa çevir · date: tarihleri tam hafta kaydır');
 
+const BELIRSIZ = z.enum(['cevir', 'birak']).optional().describe('Maskelenen değere kesin bağlanamayan sayı ve tarihlerin hepsini çevir ya da bırak. Verilmezse para birimli olanlar çevrilir, diğerleri bırakılır.');
+
 server.registerTool('basliklari_goster', {
   title: 'Sütun başlıklarını göster',
-  description: 'Excel/CSV dosyasının sayfa sırasını, satır sayısını, sütun başlıklarını ve sütun türünü (metin/sayı/tarih) verir; JSON/XML dosyasında alan yollarını, adetlerini ve türlerini verir. Hücre değeri, örnek değer ve sayfa adı döndürmez. Neyin gizleneceğini önermek için kullan.',
+  description: 'Excel/CSV dosyasının sayfa sırasını, satır sayısını, sütun başlıklarını ve sütun türünü (metin/sayı/tarih) ve önerilen işlemi verir (kod sütunu ölçeklenmez, etiketlenir); JSON/XML dosyasında alan yollarını, adetlerini ve türlerini verir. Hücre değeri, örnek değer ve sayfa adı döndürmez. Neyin gizleneceğini önermek için kullan.',
   inputSchema: z.object({ dosya: z.string().describe('Dosyanın tam yolu (izinli klasörlerin içinde)') }),
   annotations: { readOnlyHint: true }
 }, run(a => I.basliklar(cfg, a.dosya)));
 
 server.registerTool('maskele_dosya', {
   title: 'Dosyayı maskele',
-  description: 'Dosyayı maskeler, maskeli kopyayı diske yazar ve sana yalnızca maskeli önizlemeyi döndürür. Excel (.xlsx biçimiyle; formül, not, gizli sayfa temizlenir), CSV, Word ve PowerPoint (biçimiyle; terimler ve kişisel veriler belgenin her yerinde gizlenir), JSON/XML (alan yoluyla), PDF (yalnızca metin, .txt çıktı) ve düz metin. Anahtar kullanıcının bilgisayarında kalır; aynı değer her dosyada aynı etiketi alır.',
+  description: 'Dosyayı maskeler, maskeli kopyayı diske yazar ve sana yalnızca maskeli önizlemeyi döndürür. Excel (.xlsx biçimiyle; formül, not, grafik, gizli sayfa temizlenir), CSV, Word ve PowerPoint (biçimiyle; terimler ve kişisel veriler belgenin her yerinde gizlenir), JSON/XML (alan yoluyla), PDF (yalnızca metin, .txt çıktı) ve düz metin. Anahtar kullanıcının bilgisayarında kalır; aynı değer her dosyada aynı etiketi alır.',
   inputSchema: z.object({
     dosya: z.string().describe('Maskelenecek dosyanın tam yolu'),
     sablon: z.string().optional().describe('Kayıtlı şablonun adı ya da .json şablon dosyasının yolu (sablonlari_listele)'),
@@ -43,6 +46,7 @@ server.registerTool('maskele_dosya', {
     deger_yay: z.boolean().optional().describe('Gizlenen değerler başka hücrelerde geçerse onları da gizle (varsayılan açık)'),
     sayfa_adlarini_gizle: z.boolean().optional().describe('Varsayılan açık'),
     kisisel_veri: z.boolean().optional().describe('Kişisel verileri (ad, T.C. kimlik, IBAN, telefon…) otomatik bul'),
+    yakin_degerleri_gizle: z.boolean().optional().describe('Emin olunamayan eşleşmeleri de gizle: 1-2 harfli ad, küçük sayı, ekli yazılmış ad, gizli sütundan hesaplanan formül sonucu (varsayılan kapalı; özetteki “bakilacak” bunları yeriyle sayar)'),
     onizleme_satir: z.number().int().optional().describe('Sayfa başına önizleme satırı (1–500, varsayılan 50)'),
     cikti: z.string().optional().describe('Maskeli dosyanın yolu (varsayılan: kaynağın yanında .maskeli)')
   })
@@ -50,20 +54,21 @@ server.registerTool('maskele_dosya', {
 
 server.registerTool('geri_ac_dosya', {
   title: 'Dosyayı geri aç',
-  description: 'Etiketli bir dosyayı (Excel, Word, PowerPoint, JSON, XML, CSV, Markdown ya da metin) biçimini koruyarak gerçek değerlerle yeni bir dosyaya yazar (<ad>.acilmis). Ölçeklenmiş sayılar ve kaydırılmış tarihler, başlığı eşleşen sütunlarda geri çevrilir. İçeriği sana DÖNDÜRMEZ; yalnızca yol ve sayılar döner.',
+  description: 'Etiketli bir dosyayı (Excel, Word, PowerPoint, JSON, XML, CSV, Markdown ya da metin) biçimini koruyarak gerçek değerlerle yeni bir dosyaya yazar (<ad>.acilmis). Ölçeklenmiş sayılar ve kaydırılmış tarihler, gönderilen dosyayla karşılaştırılarak geri çevrilir; açık gönderilmiş olanlara dokunulmaz. Emin olunamayanlar “emin_olunamayan” içinde adet ve yerle döner: kullanıcıya söyle. İçeriği sana DÖNDÜRMEZ.',
   inputSchema: z.object({
     dosya: z.string(), cikti: z.string().optional(),
     sayilar: z.boolean().optional().describe('Ölçeklenmiş sayıları geri çevir (varsayılan açık)'),
-    tarihler: z.boolean().optional().describe('Kaydırılmış tarihleri geri al (varsayılan açık)')
+    tarihler: z.boolean().optional().describe('Kaydırılmış tarihleri geri al (varsayılan açık)'),
+    emin_olunamayan: BELIRSIZ
   })
 }, run(a => I.geriAcDosya(cfg, a)));
 
 server.registerTool('yaniti_kaydet', {
   title: 'Yanıtı gerçek değerlerle kaydet',
-  description: 'Etiketlerle yazdığın yanıtı alır, gerçek değerlerle kullanıcının belirttiği dosyaya yazar. Metinde ölçeklenmiş sayılar 100 ve üstüyse geri çevrilir, yüzdeler ve yıllar dokunulmaz. İçeriği sana döndürmez.',
+  description: 'Etiketlerle yazdığın yanıtı alır, gerçek değerlerle kullanıcının belirttiği dosyaya yazar. Ölçeklenmiş sayılar ve bunlardan yaptığın hesaplar geri çevrilir; yüzde, adet, yıl ve açık gönderilmiş sayılara dokunulmaz. Tutarları para birimiyle yaz (ör. 1.250 TL) ki tanınsın. Emin olunamayanlar adetle döner. İçeriği sana döndürmez.',
   inputSchema: z.object({
     metin: z.string(), cikti: z.string().describe('Yazılacak dosya, ör. .../rapor.md'),
-    sayilar: z.boolean().optional(), tarihler: z.boolean().optional(), uzerine_yaz: z.boolean().optional()
+    sayilar: z.boolean().optional(), tarihler: z.boolean().optional(), emin_olunamayan: BELIRSIZ, uzerine_yaz: z.boolean().optional()
   })
 }, run(a => I.yanitiKaydet(cfg, a)));
 

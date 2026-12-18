@@ -27,9 +27,9 @@ test('setFactor: elle verilen katsayıyla maskeler ve geri açar', () => {
   const res = S.maskBook(book, key, { lang: 'tr', sheets: [{ hdr: true, include: true, cols: { 1: { action: 'scale' } }, cells: [], holes: [] }] });
   S.commit(key, res);
   const out = S.toTSV(res.sheets[0], 'tr').split('\n').map(r => r.split('\t')[1]);
-  assert.equal(out[1], '3091', 'metin sayı ondalıksız kalır: 1250 × 2,4731 ≈ 3091');
+  assert.equal(out[1], '3091,38', '10.000 altında iki hane daha yazılır (M63): 1250 × 2,4731 = 3091,375');
   const geri = S.restoreText(`Depo tutarı ${out[1]}`, key, { numbers: true, lang: 'tr' });
-  assert.match(S.restoredToText(geri.parts), /1\.?250/);
+  assert.equal(S.restoredToText(geri.parts), 'Depo tutarı 1250');
 });
 
 test('setFactor: sayı ölçeklendikten sonra değiştirilemez, yeni oturumda değiştirilir', () => {
