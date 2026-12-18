@@ -243,7 +243,7 @@
   /** Hücrenin geri açılmış hali: { value, changed, unknown, unsure }. x: { v, f, h (başlık), fmt, sheet, idx, label } */
   function openCell(x, key, unsure, ren, T) {
     const o = { T, numbers: true, dates: true, lang: LANG, unsure, sheet: x.sheet, idx: x.idx, label: x.label, col: x.col, typed: 'n', cur: /[₺$€£]|TL|USD|EUR|GBP/.test(x.fmt), pct: /%/.test(x.fmt) };
-    if (typeof x.f === 'string' && x.f.startsWith('=')) { const r = S.restoreFormula(x.f, key, o, ren); return { ...r, value: r.formula }; } // sayfa adını Excel kendisi değiştirir
+    if (typeof x.f === 'string' && x.f.startsWith('=')) { const r = S.restoreFormula(x.f, key, o, ren); return { ...r, changed: r.blocked ? 1 : r.changed, value: r.blocked ? "'" + x.f : r.formula }; } // sayfa adını Excel kendisi değiştirir
     return typeof x.v === 'number' && isDateFmt(x.fmt) ? S.restoreSerial(x.v, key, o, x.h) : S.restoreValue(x.v, key, o, x.h);
   }
   async function restoreWorkbook() {

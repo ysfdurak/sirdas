@@ -1,0 +1,40 @@
+{
+ "diller": {
+  "tr": "?lang=tr",
+  "en": "/en/"
+ },
+ "dil_dugmesi": "#langSwitch",
+ "gorunum": [
+  390,
+  844
+ ],
+ "bekle_ms": 900,
+ "duzen": [
+  "#tabTable",
+  {
+   "sayfa": "#tabText",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tabText').click()"
+    }
+   ]
+  },
+  {
+   "sayfa": "#tabStruct",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tabStruct').click()"
+    }
+   ]
+  }
+ ],
+ "yok": {
+  "esit": "Tek ekranlı araç: aynı sayı iki ekranda gösterilmiyor; tablo ve önizleme sayıları duman testinde (test/tarayici/duman_test.py) denetlenir.",
+  "dil": "Dil eşitliği duman testinde: TR/EN sayfa ve maskeleme sonucu aynı (test/tarayici/duman_test.py).",
+  "gecersiz": "Sayı/tarih giren form yok; dosya ve yapıştırma girdileri hoyrat testinde (test/ekran/hoyrat.py) denenir.",
+  "bos": "Kaydedilen kayıt yok; boş maskeleme 'seçim yok' iletisiyle durur (duman testi).",
+  "dosya": "İndirilen dosyaların içi Node testlerinde açılıp denetlenir (mcp/sizinti.test.mjs, mcp/ofis.test.mjs).",
+  "rastgele": "Rastgele yürüyüş hoyrat testinin maymun bölümünde (test/ekran/hoyrat.py --yalniz maymun).",
+  "taslak": "Dil değiştirmek sayfayı yeniden yükler; maskeleme anahtarı kaydedilmemişse tarayıcı çıkmadan önce sorar (src/app.js › beforeunload). Yazılan yanıt metni korunmaz: tur 2 bulgusu (düşük), ürün kararı bekliyor."
+ }
+}

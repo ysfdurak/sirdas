@@ -40,3 +40,9 @@ jobs:
         run: pip install playwright==1.*
       - name: Tarayıcı duman testi (Chrome)
         run: python3 test/tarayici/duman_test.py "$(which google-chrome)"
+      - name: Ortak ekran testi (telefon ve bilgisayar düzeni, TR/EN)
+        run: |
+          python3 -m playwright install --with-deps chromium
+          python3 -m http.server 8083 --bind 127.0.0.1 > ekran.log 2>&1 &
+          sleep 3
+          python3 test/ekran/ekran_testleri.py --adres http://127.0.0.1:8083/ --ayar test/ekran/ekran.json
