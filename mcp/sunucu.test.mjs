@@ -117,3 +117,17 @@ test('MCP: maskele, AI yanıtını kaydet, dosyayı geri aç; gerçek değer AI 
   const all = seen.join('\n');
   for (const s of SECRETS) assert.ok(!all.includes(s), `AI tarafına sızdı: ${s}`);
 });
+
+test('MCP: Türkçe Excel CSV\'si (Windows-1254) adı tanır; metin olmayan ".csv" anlaşılır iletiyle reddedilir (ana dal 1.2.8 + 1.3.0 birleşimi)', async () => {
+  const I = await import('./islemler.mjs');
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'sirdas-kod-'));
+  const cfg = I.ayarlar({ SIRDAS_KLASOR: dir, SIRDAS_DIZIN: path.join(dir, '.s') }, []);
+  const tr = { ş: 0xfe, ı: 0xfd, ğ: 0xf0, Ş: 0xde, Ğ: 0xd0, İ: 0xdd, ç: 0xe7, Ç: 0xc7, ü: 0xfc, ö: 0xf6 };
+  const enc = s => Uint8Array.from([...s].map(c => tr[c] ?? c.charCodeAt(0)));
+  writeFileSync(path.join(dir, 'tr.csv'), enc('Sorumlu;Tutar\nAyşe Çağlar;45250\nŞükrü Işık;1200\n'));
+  const r = await I.maskeleDosya(cfg, { dosya: path.join(dir, 'tr.csv'), sutunlar: [{ baslik: 'Sorumlu', islem: 'tag' }] });
+  const out = readFileSync(r.cikti, 'utf8');
+  for (const s of ['Ayşe', 'Çağlar', 'Şükrü', 'Işık']) assert.ok(!out.includes(s) && !r.onizleme.includes(s), `açık kaldı: ${s}`);
+  writeFileSync(path.join(dir, 'program.csv'), Uint8Array.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0xff]));
+  await assert.rejects(I.maskeleDosya(cfg, { dosya: path.join(dir, 'program.csv'), sutunlar: [{ baslik: 'Sorumlu', islem: 'tag' }] }), /metin dosyası değil ya da bozuk/);
+});
