@@ -478,6 +478,14 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
    * Kod sütunu (başlığı No, Kod, ID… ya da değerleri 1001, 1002, 1003 gibi ardışık) etiketlenir: ölçeklenen kod başka bir müşterinin koduna dönüşebilir.
    * Yüzde sütunu aralığa çevrilir: oranı gizli katsayıyla çarpmak yanlış bir oran gönderir.
    */
+  /** Başlığı kişisel veri sütunu (TUTAR dışı) ya da sayılarının çoğu geçerli T.C. kimlik / vergi numarası olan sütun. */
+  function identityColumn(header, values) {
+    const hc = COL_MAP.get(normHeader(header || ''));
+    if (hc && hc !== 'TUTAR') return true;
+    let n = 0, id = 0;
+    for (const v0 of values || []) { const v = cellText(v0).replace(/\s/g, ''); if (!v || !/^\d+$/.test(v)) continue; n++; if (validTCKN(v) || validVKN(v)) id++; }
+    return n > 0 && id / n >= 0.7;
+  }
   function suggestAction(header, values, raws) {
     let n = 0, num = 0, date = 0, pct = 0, ints = 0, seq = 0, prev = null;
     values.forEach((v0, i) => {
@@ -490,6 +498,9 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     });
     if (n && date / n >= 0.7) return 'date';
     if (!n || num / n < 0.7) return 'tag';
+    // Kimlik, vergi no, telefon, IBAN gibi kişisel veri sütunu ölçeklenmez: bütün sütun aynı katsayıyla çarpıldığından
+    // bilinen tek bir değer (ör. bir maliyet) katsayıyı, katsayı da bütün kimlik numaralarını verir (MCP turu, 19 Aralık 2026).
+    if (identityColumn(header, values)) return 'tag';
     if (pct / n >= 0.7) return 'bucket';
     if (ints === num && (normHeader(header || '').split(' ').some(w => CODE_HEAD.test(w)) || (ints >= 4 && seq === ints - 1))) return 'tag';
     return 'scale';
@@ -2622,7 +2633,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     VERSION, CATS, DEFAULT_CATS, EN_TOKEN,
     tl, clean, slug, colName, normHeader, foldText, makeFinder, decodeText, parseJSON, stringifyJSON,
     validTCKN, validVKN, validIBAN, luhn, isCodeLike,
-    suggestColumns, suggestAction, newKey, randomFactor, checkFactor, setFactor, upgradeKey, mergeKeys, keyClashes, commit, keyWith, allEntries,
+    suggestColumns, suggestAction, identityColumn, newKey, randomFactor, checkFactor, setFactor, upgradeKey, mergeKeys, keyClashes, commit, keyWith, allEntries,
     maskText, maskBook, toAOA, toTSV, numText, toCSV, cellValue, partsToText,
     restoreText, riskyFormula, tokenIndex, spreadList, answerColumns, sheetFor, restoreValue, restoreSerial, restoreFormula, restoredToText, dateOrder, isPct, isTotal,
     parseNumber, formatNumber, parseDate, formatDate, fmtLocal, addDays, niceStep, bucketLabel,
