@@ -44,7 +44,13 @@
       if (ENV.artifact) { el = document.createElement('button'); el.type = 'button'; el.onclick = () => setLang(l); }
       else { el = document.createElement('a'); el.href = (l === 'en' ? '/en/' : '/') + '?lang=' + l; }
       // Kendi verisi varken dil değişimi sayfayı yenilemez: tablo ve anahtar yerinde kalır.
-      if (!ENV.artifact) el.addEventListener('click', e => { if (state.sample || e.ctrlKey || e.metaKey || e.shiftKey || !hasWork()) return; e.preventDefault(); if (l !== LANG) { setLang(l); history.replaceState(null, '', l === 'en' ? '/en/' : '/'); } });
+      // Sayfa yenilenecekse (örnek veride ya da iş yokken) kutulara yazılan metin kaybolur: önce sorulur (19 Aralık 2026 kararı).
+      // Metin bilerek sayfa dışında (sessionStorage dahil) saklanmaz.
+      if (!ENV.artifact) el.addEventListener('click', e => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (state.sample || !hasWork()) { if (l !== LANG && typedText() && !confirm(t('langLoseText'))) e.preventDefault(); return; }
+        e.preventDefault(); if (l !== LANG) { setLang(l); history.replaceState(null, '', l === 'en' ? '/en/' : '/'); }
+      });
       el.textContent = l.toUpperCase(); el.setAttribute('aria-current', l === LANG); el.lang = l;
       box.append(el);
     }
@@ -53,8 +59,12 @@
     if (l === LANG) return;
     LANG = l; store.set('sirdas_dil', l);
     applyStatic(); renderCats(); renderTplSel(); syncOpts();
-    if (state.sample) loadSample(); else refresh();
+    // claude.ai sayfasında dil sayfa içinde değişir: örnek yeniden yüklenirken kullanıcının yazdığı yanıt korunur.
+    if (state.sample) { const own = $('replyTag').hidden ? $('reply').value : ''; loadSample().then(() => { if (own) { $('reply').value = own; $('replyTag').hidden = true; renderRestore(); } }); }
+    else refresh();
   }
+  /** Sayfa yenilenince kaybolacak, kullanıcının kendi yazdığı metin var mı (örnek yanıt sayılmaz). */
+  const typedText = () => ($('replyTag').hidden && $('reply').value.trim()) || ['keyIn', 'pasteArea', 'structPasteArea'].some(id => $(id) && $(id).value.trim());
   const hasWork = () => !!(state.book || state.struct || state.doc || $('source').value || Object.keys(state.key.entries).length);
 
   /* ---------------- Durum ---------------- */

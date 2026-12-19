@@ -16,7 +16,7 @@
   else root.Sirdas = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const VERSION = '1.3.1';
+  const VERSION = '1.3.2';
 
   /* ---------------- 1. Metin yardımcıları ---------------- */
   const tl = s => String(s).toLocaleLowerCase('tr');
@@ -402,9 +402,43 @@
     ['FIRMA', 1], ['PLAKA', 1], ['IP', 1], ['TARIH', 0], ['TUTAR', 0]
   ];
   const DEFAULT_CATS = CATS.filter(c => c[1]).map(c => c[0]);
-  const NAMES = new Set(`ahmet mehmet mustafa ali hüseyin hasan ibrahim ismail osman yusuf murat ömer ramazan emre burak kemal halil süleyman abdullah mahmut recep salih fatih kadir enes serkan oğuz tolga cem caner volkan sinan erdem gökhan hakan tuncay kerem berk berkay mert ege arda alp baran batuhan furkan yasin eren uğur taner tarık levent selim kaan koray orhan adem bekir yunus nihat serdar sedat ercan erkan engin bülent cengiz ferhat vedat zeki fikret tahir rıza nuri
-ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem esra yasemin leyla büşra kübra derya sibel gamze tuğba aslı ebru pınar selin ceren dilara ece melis irem seda sevda songül gülşen filiz nurcan nazan melek rabia sema hülya canan aylin aysel berna burcu ceyda demet duygu feride funda gizem gonca hande ilknur ipek lale neslihan nilgün nihan öznur rana seher tülay yeliz zerrin`.split(/\s+/));
-  const AMBIG = new Set('can deniz umut barış yıldız güneş bahar gül su ay yaz kaya demir aslan arslan toprak ırmak onur sevgi nur sultan şahin yavuz metin'.split(' '));
+  // Sık Türkçe ilk adlar (19 Aralık 2026: TÜİK'in il ve yıl bazında yayımladığı en sık 30 ad tabloları (genel ve yeni doğan)
+  // ile yaygın adlardan derlendi). Sözcük anlamı da olan adlar AMBIG'de: yalnız arkasından büyük harfli bir sözcük gelince ad sayılır.
+  // Ay ve gün adı olan adlar (Kasım, Eylül, Cuma, Şaban, Bayram) bilerek yok: "15 Kasım Pazartesi" ad sanılır.
+  const NAMES = new Set(`abdulbaki abdulkadir abdulkerim abdullah abdulsamet abdurrahim abdurrahman abdülkadir adem adnan ahmet akif aleyna ali almina alp alparslan alpaslan
+alper alperen alya anıl arda asaf asel aslı atakan aybars aygül aykut aylin aynur aysel aysu aysun aytaç ayten ayşe ayşegül ayşen azade azize azra
+bahadır baran bartu batuhan batın bedriye bekir belgin belma berat berfin beril berk berkan berkay berke berna berrin betül beyza bilal birkan birol
+burak burcu burhan buse bülent bünyamin büşra cafer cahit canan caner cansu celal celalettin cem cemal cemil cemile cengiz cenk ceren cevdet ceyda
+cihat cumali cüneyd cüneyt demet derya didem dilan dilara dilay dilber dilşad doğukan dudu duygu dündar dürdane ebrar ebru ebubekir ece ecrin eda efe
+ege egemen ekrem elanur elif elisa eliz elvan elçin emine emirhan emrah emre enes engin eray ercan erdal erdem erdinç erdoğan eren ergin ergün erhan
+erkan erkin erkut erol ersin ertan ertuğrul erva eslem esma esra eymen eyüp eşref fadime fahri faruk fatih fatma fatmanur fatoş fazıl fehime ferda
+ferdi ferhat feride ferit fevzi fevziye feyyaz feyza figen fikret fikri fikriye filiz fuat fulya funda furkan gamze gizem gonca gökay gökberk gökhan
+gökmen göktuğ gökçe gökçen gülay gülbahar gülcan güldane güler gülhan gülistan gülizar gülnur gülsen gülseren gülsüm gülten gülümser gülşah gülşen
+güray gürkan gürsel habibe hacer hacire hafize hakan halil halime halit haluk hamdiye hami hamide hamit hamza handan hande hanife harun hasan hatice
+havva hayrettin hayri hayriye hazal hilmi hiranur huriye hülya hüsamettin hüseyin hüsniye hüsnü ibrahim iclal idris ihsan ilayda ilhan ilkan ilkay
+ilker ilknur ilyas ipek irem irfan isa ismail ismet işıl jale kaan kadir kadri kadriye kamile kayhan kazım kağan kemal kemalettin kenan kerem kerim
+kevser kezban koray kubilay kutay kübra kürşat lale lamia leman levent leyla lina lokman lütfiye lütfü mahmut makbule mazhar mazlum medet mehdi mehmet
+melahat melek melih meliha melike melis melisa menderes meral meriç mert mertcan merve meryem metehan mevlüt mikail mira miran miray miraç mithat
+muammer muhammed muhammet muharrem muhittin muhsin mukadder mukaddes murat musa mustafa muzaffer mücahit müge mükremin münevver münir münire mürüvvet
+müzeyyen naci naciye nafiye nagihan nalan nazan nazife nazmiye nazım nebahat nebi necati necdet necibe necip necla necmettin necmiye nedim nefise
+nejat neriman nermin nesibe neslihan neslişah nesrin nevin nevra nevzat nezihe nida nihal nihan nihat nilay nilgün nilsu nisa niyazi numan nuray
+nurcan nurdan nurettin nurgül nurhan nurhayat nuri nuriye nursel nurseli nursena nurten nurullah nurşen nusret okan oktay orhan orçun osman ozan oğuz
+oğuzhan pakize pelin perihan pervin pınar rabia rabiye rafet ragıp rahime rahmi rahşan ramazan ramiz rana rasim rauf recai recep refik remzi remziye
+resul rezzan reşat rifat rukiye rüstem rüştü rıdvan rıza sabahat sabahattin sabiha sabri sadettin saffet safiye said sait sakine salih saliha samet
+sami samiye sanem saniye sebahattin seda sedat seher selahattin selami selda selen selim selin selma selçuk sema semih semiha semra sena senem sercan
+serdal serdar sergül serhat serkan sermet serpil sevda sevgül sevil sevilay sevim sevtap seyfettin sezer sezgin sibel sinan sinem soner songül sude
+suna süleyman sıtkı tacettin taha tahir tahsin talat talha tamer taner tarkan tarık tayfur taylan tayyip tekin tevfik tijen timur tolga tolgahan tuba
+tuncay turgay turgut tuğba tuğrul tuğçe tülay tülin tümer türkan türker ulviye umur utku uğur uğurcan vahit vedat vesile vildan volkan vural yahya
+yakup yalçın yaren yasemin yasin yasir yağız yeliz yener yeşim yiğitcan yunus yurdagül yurdakul yusuf yücel zahide zakire zarife zehra zekai zekeriya
+zeki zekiye zeliha zerda zerrin zeynep zihni ziya zuhal zübeyde zübeyir zülal zülfikar zülfiye zümra çağatay ömer önder özcan özden özge özgül özkan
+özlem öznur ümmü ümmühan ümran ünal ünsal ünzile şakir şaziye şefika şehriban şemsettin şenay şener şengül şenol şerife şermin şevket şeyhmus şeyma
+şule şükriye şükrü yılmaz`.split(/\s+/));
+  const AMBIG = new Set(`akın aras arslan arzu aslan atlas ay ayaz ayla aziz bahar barış bilge bora buket can cemre cennet ceylan cihan damla defne demir deniz dilek doruk
+doğan dursun duru ela emel emin emir ender esin ezgi fidan fırat gönül görkem gül güneş güven hacı hakkı hatun hayati hediye hikmet hilal ilkim inci
+kader kamil kaya kudret kumsal kuzey kıymet mahir mehtap meltem mesut metin mine mutlu nail nazlı nehir neşe nilüfer nimet nur onur oya pembe polat
+poyraz reyhan rüya saadet sadık safa savaş sedef sefa serap sevgi sevinç simge su sultan tayfun temel toprak tufan tuna ufuk ulaş umut veli yalın
+yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldırım yıldız zümrüt çağlar çağrı çiğdem çınar ömür öykü özgür ülkü ümit ırmak
+ışıl şafak şahin şebnem şeref şirin şükran`.split(/\s+/));
   const STOP = new Set('mah mahallesi cad caddesi sok sokak sokağı bulvarı apt apartmanı bey hanım efendi bankası bank üniversitesi hastanesi holding şirketi lojistik teknoloji yazılım sigorta ticaret sanayi yetkili ilgili müşterimiz müdürüm müdür hocam ad soyad adı soyadı telefon şehir adres tarih türkiye istanbul ankara izmir'.split(' '));
   // Adresin bittiğini gösteren etiket sözcükleri ve ilk harfi büyük yazılan iller, büyük ilçeler.
   const NOTADDR = 'Maliyet|Tutar|Toplam|Bakiye|Ücret|Fiyat|Plaka|Tel|Telefon|Gsm|Cep|Faks|Fatura|Sipariş|Vergi|Tarih|Teslim|Teslimat|Not|Müşteri|Yetkili|İlgili|Mail|IBAN|Hesap|Durum';

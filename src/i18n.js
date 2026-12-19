@@ -3,6 +3,7 @@
 (function (root) {
 const STR = {
   tr: {
+    langLoseText: 'Dil değişince sayfa yenilenir ve kutulara yazdığın metin (yanıt, anahtar, yapıştırılan tablo) silinir. Yine de değiştirilsin mi?',
     docTitle: 'Sırdaş', localNote: 'Verin bu sayfadan çıkmaz. Maskeleme tarayıcında çalışır, hiçbir sunucuya gönderilmez.',
     demoTitle: 'Örtüyü aç veya kapat', heroRest: 'yapay zekâya gitmesin.',
     lede: 'Gizlemek istediğin sütunu, satırı ya da hücreyi seç. Operasyon adı, müşteri kodu, maliyet: verinin kişisel olması gerekmez. Sırdaş seçtiklerini etiketler, sayıları ve tarihleri hesap bozulmadan gizler, yanıt gelince istersen hepsini geri açar.',
@@ -201,6 +202,7 @@ const STR = {
     sum_tag: 'tagged ({e})', sum_drop: 'not sent', sum_scale: 'scaled by a hidden factor', sum_bucket: 'turned into ranges', sum_date: 'dates shifted', sum_group: 'grouped',
     sum_cells: 'Cells hidden one by one: {n}', sum_spread: '{n} values tagged inside cells you did not select', sum_free: '{h}: free text; a name or code you did not hide may appear in it', sum_freePii: '{h}: free text with personal data that will go out as is ({f}). Turn on “Also find personal data automatically” to hide it.',
     sum_heads: 'Column headers are sent as they are: {h}', sum_leaks: '{n} hidden values are still visible (see the warning above)', sum_chkNone: 'No obvious risk; still, have a look at the file before sending.', sum_sameNone: 'Every column was changed.', sum_sameFree: 'The columns you did not select are listed below, under what you should check.',
+    langLoseText: 'Changing the language reloads the page and clears the text you typed in the boxes (reply, key, pasted table). Change anyway?',
     docTitle: 'Sırdaş', localNote: 'Your data stays on this page. Masking runs in your browser and nothing is sent to a server.',
     demoTitle: 'Show or hide the masked value', heroRest: 'never reaches the AI.',
     lede: 'Pick the column, row or cell you want to hide. Project names, customer codes, costs: the data does not have to be personal. Sırdaş tags what you pick, hides numbers and dates without breaking the maths, and can put everything back when the answer arrives.',

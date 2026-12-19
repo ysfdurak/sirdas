@@ -17,7 +17,26 @@ TCKN, VKN, IBAN ve kart numaraları geçerli sağlama haneli ama rastgeledir. Ad
 
 Eşleşme ölçütü: aynı türde ve gerçek parçanın en az %80'ini kaplayan tahmin "bulundu" sayılır.
 
-## Sonuç (1.2.7, 14 Aralık 2026)
+## Sonuç (1.3.2, 19 Aralık 2026)
+
+Ad listesi 165 addan 742 ada çıktı (kullanıcı kararı, 19 Aralık 2026). Kaynak: TÜİK Nüfus İstatistikleri Portalı'nın
+"En çok kullanılan isimler" ve "En çok verilen bebek isimleri" tabloları (yıl ve cinsiyete göre ilk 30) ile yaygın
+Türkçe ilk adlar. TÜİK 500'lük bir liste yayımlamıyor; liste bu tabloların birleşimi ve elle derlenmiş yaygın adlardır.
+Sözcük anlamı da olan 133 ad (Umut, Yağmur, Defne, Nehir, Emin, Güven…) ayrı listededir: yalnız arkasından büyük
+harfli bir sözcük (soyadı) gelince ad sayılır, cümle başındaki "Umut verici" gizlenmez. Ay ve gün adı olan adlar
+(Kasım, Eylül, Cuma, Şaban, Bayram) bilerek listede yok: "15 Kasım Pazartesi" ad sanılırdı.
+
+| Biçim | Etiket | Recall | Kesinlik |
+| --- | --- | --- | --- |
+| Kolay | 108 | %100 | %100 |
+| Zor | 54 | %89 (önce %80) | %100 |
+| Olumsuz satırlarda yanlış alarm | – | – | 0 |
+
+Zor setteki "listede olmayan ilk ad" kaçakları (Defne, Nehir) kapandı; kalan 6 kaçağın hepsi tamamen küçük harfli ad.
+Yeni liste için ayrı test: `test/ad-listesi.test.js` (Şükrü, Havva, Ümit Kılınç bulunur; "Umut verici", "Dilek ve
+şikâyet", "15 Kasım Pazartesi", "Güven ortamı" ad sayılmaz).
+
+## Önceki sonuç (1.2.7, 14 Aralık 2026)
 
 | Biçim | Etiket | Recall | Kesinlik |
 | --- | --- | --- | --- |
@@ -35,8 +54,8 @@ Eşleşme ölçütü: aynı türde ve gerçek parçanın en az %80'ini kaplayan 
 
 Zor satırlardaki kaçakların hepsi ad türünde:
 
-- **Listede olmayan ilk ad** (Defne, Nehir…): kural yaygın Türkçe ilk adlardan bir listeye dayanır. Liste büyüdükçe
-  "Deniz", "Umut" gibi sözcüklerde yanlış alarm artar; bu yüzden liste bilinçli olarak kısa.
+- **Listede olmayan ilk ad:** kural 742 yaygın Türkçe ilk addan bir listeye dayanır; nadir adlar kaçabilir. Sözcük
+  anlamı olan adlar ("Deniz", "Umut") yalnız soyadıyla birlikte ad sayılır, yanlış alarmı bu sınırlar.
 - **Tamamen küçük harfli ad** ("ayşe kılıç"): büyük harf ipucu olmadan ad, cümledeki sıradan sözcükten ayrılamıyor.
 
 Bu iki durumda kullanıcı değeri elle ekler (Seçilen değerler) ya da sütun başlığından tespit kullanılır.
