@@ -186,7 +186,7 @@
   const fmtHint = z => { const f = String(z || ''); return { pct: /%/.test(f.replace(/"[^"]*"/g, '')), cur: /[₺$€£]|\b(?:TL|TRY|USD|EUR|GBP)\b/.test(f) }; };
   /** Dosya genelinde sayaç: kaç yer açıldı, hangi etiketler bilinmiyor, hangi sayı ve tarihlerden emin olunamadı (yeriyle). */
   function tally() {
-    const unknown = new Set(), T = { done: 0, unsure: [], add(r, where) { T.done += +r.changed || 0; (r.unknown || []).forEach(u => unknown.add(u)); for (const u of r.unsure || []) T.unsure.push({ ...u, where }); return r; }, end: x => ({ ...x, done: T.done, unknown: [...unknown], unsure: T.unsure }) };
+    const unknown = new Set(), T = { done: 0, blocked: 0, unsure: [], add(r, where) { T.done += +r.changed || 0; T.blocked += +r.blocked || 0; (r.unknown || []).forEach(u => unknown.add(u)); for (const u of r.unsure || []) T.unsure.push({ ...u, where }); return r; }, end: x => ({ ...x, done: T.done, blocked: T.blocked, unknown: [...unknown], unsure: T.unsure }) };
     return T;
   }
   /**
@@ -225,7 +225,10 @@
       });
       // Paylaşılan formüller birbirine bağlıdır: önce hepsi okunur, sonra her hücreye kendi formülü yazılır.
       for (const { cell, f, v, res, o, head } of fs) {
-        formulas++; const out = { formula: fx(f, `${name}!${cell.address}`) };
+        formulas++;
+        // Dışarı istek atan formül yazıya çevrilir: gerçek değerli bir hücreyi adrese gönderemez (core.js › riskyFormula).
+        if (S.riskyFormula(f)) { T.add({ changed: 0, blocked: 1 }); cell.value = '=' + String(f).replace(/^=/, ''); continue; }
+        const out = { formula: fx(f, `${name}!${cell.address}`) };
         if (v.shareType === 'array') { out.shareType = 'array'; out.ref = v.ref; }
         if (res != null && (typeof res !== 'object' || res instanceof Date)) { const r = S.restoreValue(res instanceof Date ? fromExcelDate(res) : res, key, o, head); out.result = r.value instanceof Date ? toExcelDate(r.value) : r.value; }
         cell.value = out;
@@ -254,6 +257,7 @@
       for (const addr of Object.keys(ws)) {
         if (addr[0] === '!') continue;
         const cell = ws[addr], pos = XLSX.utils.decode_cell(addr), where = `${(!opts.maskedPlaces && ren[n]) || n}!${addr}`;
+        if (cell.f && S.riskyFormula(cell.f)) { T.add({ changed: 0, blocked: 1 }); cell.v = '=' + String(cell.f).replace(/^=/, ''); cell.t = 's'; delete cell.f; delete cell.F; delete cell.w; continue; }
         if (cell.f) { const r = S.restoreFormula(cell.f, key, opts, ren); T.add({ ...r, changed: r.changed ? 1 : 0 }, where); cell.f = r.formula; }
         const val = ['d', 'n'].includes(cell.t) ? cell.v : cell.t === 's' ? String(cell.v) : null; if (val == null) continue;
         if (labels[pos.r] === undefined) { labels[pos.r] = ''; for (let c = rg.s.c; c <= rg.e.c; c++) { const x = at(pos.r, c); if (x && x.t === 's') { labels[pos.r] = String(x.v); break; } } }
@@ -277,15 +281,17 @@
   const num = n => +(n.match(/(\d+)\.xml$/) || [0, 0])[1];
   /** İşlenecek XML parçaları, okuma sırasıyla: belge gövdesi / slaytlar önce. */
   function textParts(zip, kind) {
-    const all = Object.keys(zip.files).filter(n => !zip.files[n].dir && n.endsWith('.xml') && !SKIP.test(n));
+    const all = Object.keys(zip.files).filter(n => !zip.files[n].dir && (n.endsWith('.xml') || SVG.test(n)) && !SKIP.test(n));
     const main = kind === 'docx'
       ? ['word/document.xml']
       : all.filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => num(a) - num(b));
     const rest = all.filter(n => !main.includes(n) && (n.startsWith(kind === 'docx' ? 'word/' : 'ppt/') || /^customXml\/item\d+\.xml$/.test(n) || n === 'docProps/app.xml'));
     return { main, rest };
   }
+  // Office'in SVG görselleri (simge, yapıştırılan çizim) XML'dir ve <text> içinde düz yazı taşır: gövde gibi maskelenir.
+  const SVG = /^(word|ppt)\/media\/[^/]+\.svg$/i, SVG_TAGS = ['text', 'tspan', 'textPath', 'title', 'desc', 'svg:text', 'svg:tspan', 'svg:textPath', 'svg:title', 'svg:desc'];
   function scanPart(name, xml, main) {
-    const opt = name === 'docProps/app.xml' ? { textTags: ['vt:lpstr'] } : /^customXml\//.test(name) ? {} : { textTags: TEXT_TAGS, paraTags: PARA_TAGS, breaks: BREAKS };
+    const opt = SVG.test(name) ? { textTags: SVG_TAGS, paraTags: ['text', 'svg:text', 'title', 'desc'] } : name === 'docProps/app.xml' ? { textTags: ['vt:lpstr'] } : /^customXml\//.test(name) ? {} : { textTags: TEXT_TAGS, paraTags: PARA_TAGS, breaks: BREAKS };
     return { name, xml, nodes: S.xmlScan(xml, opt), main };
   }
   async function loadParts(bytes, before) {
@@ -446,8 +452,14 @@
       x = x.replace(/(<Relationship\b[^>]*?attachedTemplate[^>]*?\bTarget=")[^"]*(")/g, (m, a, b) => { rep.docVars++; return `${a}${b}`; });
       if (x !== n0) zip.file('word/_rels/settings.xml.rels', x);
     }
+    await dropUnknown(zip, rep);
     for (const name of Object.keys(zip.files)) {
       if (zip.files[name].dir) continue;
+      if (/\.(xml|vml|svg)$/i.test(name)) {
+        // XML yorumu (<!-- … -->) ekranda görünmez ama dosyayla gider; Office yazmaz, elle ya da araçla eklenmiş olur: silinir.
+        const x0 = await zip.file(name).async('string'), x1 = x0.replace(/<!--[\s\S]*?-->/g, () => { rep.removed++; return ''; });
+        if (x1 !== x0) zip.file(name, x1);
+      }
       if (/\.xml$/.test(name) && (name.startsWith('word/') || name.startsWith('ppt/'))) {
         let x = await zip.file(name).async('string'), n0 = x;
         x = x.replace(/\b(w:author|w15:author|w:initials|w15:userId|w15:providerId)="[^"]*"/g, (m, a) => `${a}="${/initials/.test(a) ? author[0] : /userId|providerId/.test(a) ? '' : author}"`);
@@ -473,6 +485,32 @@
     }
     const rels = zip.file('_rels/.rels');
     if (rels && rep.thumbnail) { let x = await rels.async('string'); x = x.replace(/<Relationship\b[^>]*Target="[^"]*thumbnail[^"]*"[^>]*\/>/g, ''); zip.file('_rels/.rels', x); }
+  }
+  /**
+   * Word/PowerPoint paketinde Office'in tanımadığı ya da metin taşıyıp maskelenemeyen parçalar (kök dizine eklenmiş .txt,
+   * eski Office'in [trash] klasörü, makro projesi vbaProject.bin, yazıcı ayarı .bin, .json, .bak…) okunmadan dosyayla
+   * gidiyordu. İzin listesi dışındaki her parça silinir; ona giden ilişki ve içerik türü kaydı da kaldırılır.
+   */
+  const MEDIA = /\.(png|jpe?g|jfif|gif|bmp|tiff?|emf|wmf|emz|wmz|svg|wdp|hdp|ico|mp4|m4v|mov|avi|wmv|mpe?g|mp3|m4a|wav|wma|aac|ogg)$/i;
+  const keepPart = n => n === '[Content_Types].xml' || n === '_rels/.rels' || /^docProps\/(core|app|custom)\.xml$/.test(n) || /^docProps\/thumbnail\./.test(n) ||
+    /^customXml\/(_rels\/)?[^/]+\.(xml|rels)$/.test(n) ||
+    (/^(word|ppt)\//.test(n) && (/\.(xml|rels|vml)$/i.test(n) || /^(word|ppt)\/embeddings\//.test(n) || (/\/media\//.test(n) && MEDIA.test(n)) || /^(word|ppt)\/printerSettings\/[^/]+\.bin$/.test(n) || /\.(odttf|fntdata|ttf|otf)$/i.test(n)));
+  async function dropUnknown(zip, rep) {
+    // Klasör kayıtları OOXML'de gerekmez ve adları değer taşıyabilir ("Zümrüt Konak/"): yalnız kayıt silinir, içindekiler değil.
+    for (const n of Object.keys(zip.files)) if (zip.files[n].dir) delete zip.files[n];
+    const gone = Object.keys(zip.files).filter(n => !keepPart(n));
+    if (!gone.length) return;
+    const set = new Set(gone);
+    for (const n of gone) zip.remove(n);
+    rep.removed += gone.length;
+    const resolve = (rels, t) => { if (/^\//.test(t)) return t.slice(1); const base = rels.replace(/_rels\/[^/]+\.rels$/, '').split('/').filter(Boolean); for (const p of t.split('/')) { if (p === '..') base.pop(); else if (p && p !== '.') base.push(p); } return base.join('/'); };
+    for (const n of Object.keys(zip.files)) {
+      if (zip.files[n].dir || !/\.rels$/.test(n)) continue;
+      const x = await zip.file(n).async('string'), y = x.replace(/<Relationship\b[^>]*>/g, m => { if (/TargetMode="External"/.test(m)) return m; const t = m.match(/\bTarget="([^"]*)"/); return t && set.has(resolve(n, S.decodeXml(t[1]))) ? '' : m; });
+      if (y !== x) zip.file(n, y);
+    }
+    const ct = zip.file('[Content_Types].xml');
+    if (ct) { const x = await ct.async('string'), y = x.replace(/<Override\b[^>]*\bPartName="\/?([^"]*)"[^>]*\/>/g, (m, p) => (set.has(S.decodeXml(p)) ? '' : m)); if (y !== x) zip.file('[Content_Types].xml', y); }
   }
   /** Harici bağlantı hedefleri (köprü, bağlı resim, bağlı dosya): [{ name, start, end, value }] */
   async function relTargets(zip) {
@@ -531,7 +569,14 @@
     if (!finder.size) return found;
     const judge = (str, place, only) => { for (const m of finder.find(str)) { if (excluded.has('V|' + S.clean(m.text)) || excluded.has(m.item.key)) continue; if (only && !only(m)) continue; found.push({ value: m.word || m.text, sure: m.sure, kind: m.kind, ...place }); } };
     for (const name of Object.keys(zip.files)) {
-      if (zip.files[name].dir || !/\.(xml|rels|vml)$/.test(name) || !/^(word|ppt|customXml|docProps)\//.test(name)) continue;
+      if (zip.files[name].dir) continue;
+      judge(decodeUrl(name), { where: 'other' }, m => m.sure); // parça adı da dosyayla gider (word/media/<ad>.png)
+      if (!/\.(xml|rels|vml|svg)$/i.test(name) || !/^(word|ppt|customXml|docProps)\//.test(name)) {
+        // Metin olarak okunmayan parça (görsel, gömülü nesne…): baytlarında gizlenen değer var mı (EXIF'teki yazar adı gibi).
+        const b = await zip.file(name).async('uint8array'), head = b.subarray(0, 1 << 20);
+        judge(new TextDecoder('utf-8').decode(head) + '\n' + new TextDecoder('utf-16le').decode(head.subarray(0, head.length & ~1)), { where: 'other' }, m => m.sure);
+        continue;
+      }
       const xml = await zip.file(name).async('string');
       if (/\.rels$/.test(name)) { for (const m of xml.matchAll(/\bTarget="([^"]*)"/g)) judge(decodeUrl(S.decodeXml(m[1])), { where: 'link' }, m2 => m2.sure); continue; }
       if (!SKIP.test(name)) {
@@ -540,6 +585,11 @@
         // Değişiklikler reddedilirse okunacak metin: değer görünen metin ile silinen metne bölünmüş olabilir.
         const dels = new Set(gs.filter(g => g.view === 'del').map(g => g.para));
         for (const id of dels) judge(part.nodes.filter(n => n.group === id && n.tag !== 'w:instrText' && !/(^|\/)(ins|moveTo)(\/|$)/.test(n.path)).map(n => n.value).join(''), { where: 'deleted' });
+      }
+      // Metin öğesi sayılmayan öğenin içindeki yazı (bilinmeyen öğe, yorum, CDATA): maskelenmez, ama açık kalan olarak söylenir.
+      if (!/\.rels$/.test(name)) {
+        const tt = new Set(SVG.test(name) ? SVG_TAGS : TEXT_TAGS.concat('vt:lpstr'));
+        for (const n of S.xmlScan(xml, { extras: true })) if ((n.kind === 'text' && !tt.has(n.tag)) || n.kind === 'comment' || n.kind === 'pi') judge(n.value, { where: 'other' }, m => m.sure);
       }
       const seen = new Set();
       for (const a of attrsOf(xml)) {
@@ -555,7 +605,7 @@
    * leaks: bitmiş dosyada hâlâ açık duran gizli değerler · near: belirsiz eşleşmeler; ikisi de { total, list:[{value,kind,where:{place}}] }
    */
   async function docMask(bytes, key, opts = {}) {
-    const rep = { properties: 0, authors: 0, thumbnail: 0, embedded: 0, media: 0, links: 0, altText: 0, fields: 0, docVars: 0, names: 0, chartPoints: 0 };
+    const rep = { properties: 0, authors: 0, thumbnail: 0, embedded: 0, media: 0, links: 0, altText: 0, fields: 0, docVars: 0, names: 0, chartPoints: 0, removed: 0 };
     const { zip, kind, parts } = await loadParts(bytes, z => renameBookmarks(z, rep));
     const links = linkBook(key, opts.lang), slideOf = await notesMap(zip), groups = groupsOf(parts);
     // Alan kodundaki adres: HYPERLINK "https://…"
@@ -643,6 +693,8 @@
     const outs = groups.map(g => {
       const txt = joinNodes(g);
       if (!/\d/.test(txt)) return g.nodes.map(n => n.value);
+      // Adres alan kodu (INCLUDEPICTURE "https://…?q=[AD_1]"): Word adresi kendisi açar; etiket gerçek değerle açılmaz (Tur 2).
+      if (g.view === 'field' && /\b(?:INCLUDEPICTURE|INCLUDETEXT|HYPERLINK|LINK|DDE|DDEAUTO|IMPORT)\b/i.test(txt) && /\[[^\]\n]{1,80}\]/.test(txt)) { T.add({ changed: 0, blocked: 1 }); return g.nodes.map(n => n.value); }
       const r = S.restoreText(txt, key, places.has(g) ? { ...opts, place: places.get(g) } : opts), sl = g.part.main && kind === 'pptx' ? (opts.lang === 'en' ? 'slide ' : 'slayt ') + num(g.part.name) : ''; T.add({ ...r, changed: r.done + r.dates + r.nums }, sl || placeName(placeOf(g, slideOf), opts.lang));
       return S.redistribute(g.nodes.map(n => n.value), r.parts, p => p.t ? p.v : p.on ? p.to : p.from);
     });

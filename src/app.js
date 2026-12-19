@@ -800,6 +800,7 @@
     if (shown > SHOW_MAX) rep.append(notice('', t('repCut', { n: nf(SHOW_MAX) }), []));
     if (r.unsure.length) rep.append(unsureBox(r.unsure, on => { state.numState = {}; state.unsure = on ? 'on' : 'off'; renderRestore(); }, u => { state.numState[u.i] = !u.on; renderRestore(); }));
     if (fid) { const x = document.querySelector(`[data-rid="${fid}"]`); if (x) x.focus({ preventScroll: true }); }
+    if (r.blocked) rep.append(notice('', t('repBlocked', { n: nf(r.blocked) }), []));
     if (r.unknown.length) rep.append(notice('', t('repUnknown'), r.unknown.map(x => `[${x}]`)));
     if (r.harmony.length) rep.append(notice('', t('repHarmony'), r.harmony));
   }
@@ -976,7 +977,7 @@
   function remindKey(st) { if (state.keyDirty) st.textContent += (st.textContent ? ' ' : '') + t('keyRemind'); }
   function reportText(rep) {
     const items = [];
-    for (const k of ['formulas', 'notes', 'validations', 'conditional', 'tables', 'charts', 'shapes', 'pivots', 'images', 'definedNames', 'sheetsRemoved', 'headerFooter', 'embedded', 'altText', 'names', 'fields', 'docVars', 'chartPoints']) if (rep[k]) items.push(t('rep_' + k, { n: nf(rep[k]) }));
+    for (const k of ['formulas', 'notes', 'validations', 'conditional', 'tables', 'charts', 'shapes', 'pivots', 'images', 'definedNames', 'sheetsRemoved', 'headerFooter', 'embedded', 'removed', 'altText', 'names', 'fields', 'docVars', 'chartPoints']) if (rep[k]) items.push(t('rep_' + k, { n: nf(rep[k]) }));
     for (const k of ['properties', 'authors', 'thumbnail', 'links']) if (rep[k]) items.push(t('rep_' + k));
     return (items.length ? t('fmtReport', { l: items.join(', ') }) : t('fmtNone')) + (rep.media ? t('docMediaNote', { n: nf(rep.media) }) : '');
   }
@@ -1021,10 +1022,10 @@
     const maybe = $('replyMaybe'); maybe.textContent = '';
     /** Sonucu indirir; emin olunamayanları yeriyle listeler, istenirse dosya o seçimle yeniden yazılır. */
     const finish = async (r, name, data, msg) => {
-      if (!r.done && !r.unsure.length) { st.textContent = t('replyNone'); return; }
+      if (!r.done && !r.unsure.length && !r.blocked) { st.textContent = t('replyNone'); return; }
       await saveWithStatus(name, data, st);
       const lost = r.lost && extrasText(r.lost);
-      st.textContent = t(msg, { n: nf(r.done) }) + st.textContent + (r.unknown.length ? ' ' + t('repUnknown') + ' ' + r.unknown.map(x => `[${x}]`).join(', ') : '') + (lost ? ' ' + t('replyLost', { l: lost }) : '');
+      st.textContent = t(msg, { n: nf(r.done) }) + st.textContent + (r.unknown.length ? ' ' + t('repUnknown') + ' ' + r.unknown.map(x => `[${x}]`).join(', ') : '') + (lost ? ' ' + t('replyLost', { l: lost }) : '') + (r.blocked ? ' ' + t('repBlocked', { n: nf(r.blocked) }) : '');
       if (r.unsure.length) maybe.append(unsureBox(r.unsure, on => restoreFile(f, on ? 'on' : 'off')));
     };
     try {

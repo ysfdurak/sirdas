@@ -16,7 +16,7 @@
   else root.Sirdas = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const VERSION = '1.3.0';
+  const VERSION = '1.3.1';
 
   /* ---------------- 1. Metin yardımcıları ---------------- */
   const tl = s => String(s).toLocaleLowerCase('tr');
@@ -1775,11 +1775,34 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
    */
   function restoreText(text, key, opts = {}) {
     text = String(text);
-    const acc = { parts: [], done: 0, dates: 0, nums: 0, unknown: new Set(), held: new Set(), harmony: [], unsure: [], n: 0, d: 0, T: opts.T || tokenIndex(key), off: new Set(opts.off || []) };
+    const acc = { parts: [], done: 0, dates: 0, nums: 0, blocked: 0, unknown: new Set(), held: new Set(), harmony: [], unsure: [], n: 0, d: 0, T: opts.T || tokenIndex(key), off: new Set(opts.off || []) };
     let last = 0;
-    if (!opts.place) for (const [a, b] of jsonSpans(text)) { if (a > last) restorePlain(text.slice(last, a), key, opts, acc); restoreJSONText(text.slice(a, b), key, opts, acc); last = b; }
-    if (last < text.length) restorePlain(text.slice(last), key, opts, acc);
-    return { parts: acc.parts, done: acc.done, dates: acc.dates, nums: acc.nums, unknown: [...acc.unknown], held: [...acc.held], harmony: [...new Set(acc.harmony)], unsure: acc.unsure };
+    if (!opts.place) for (const [a, b] of jsonSpans(text)) { if (a > last) guardedPlain(text.slice(last, a), key, opts, acc); restoreJSONText(text.slice(a, b), key, opts, acc); last = b; }
+    if (last < text.length) guardedPlain(text.slice(last), key, opts, acc);
+    return { parts: acc.parts, done: acc.done, dates: acc.dates, nums: acc.nums, blocked: acc.blocked, unknown: [...acc.unknown], held: [...acc.held], harmony: [...new Set(acc.harmony)], unsure: acc.unsure };
+  }
+  /*
+   * Dışarı istek atan formül (Tur 2, 19 Aralık): yanıt "=WEBSERVICE("https://…?q=[MUSTERI_1]")" gibi bir formül taşırsa geri açma
+   * gerçek değeri formülün içine yazar; dosya Excel'de açılınca değer o adrese gider. Yapay zekâ (ya da ona sızan bir istem) bu
+   * yolla maskelenen veriyi dışarı çıkarabilir. Böyle formülün içindeki etiket, sayı ve tarih açılmaz; kaç tane olduğu söylenir.
+   */
+  const NET_FN = /\b(?:WEBSERVICE|HYPERLINK|IMAGE|RTD|CALL|REGISTER(?:\.ID)?|FILTERXML|IMPORT(?:DATA|XML|HTML|RANGE|FEED)|STOCKHISTORY)\s*\(/i;
+  const DDE = /(?:^|[\t;,|"'])\s*[=+\-@]\s*[\w.]+\|/;
+  const FORMULA_CELL = /(?:^|[\t;,|"'])\s*[=+\-@]/;
+  const riskyFormula = f => NET_FN.test(String(f)) || DDE.test(String(f));
+  const riskyLine = l => FORMULA_CELL.test(l) && riskyFormula(l);
+  /** Formül başlangıcının önüne kesme işareti: Excel'e yapıştırılınca ya da CSV açılınca formül değil yazı olur. */
+  const neutralize = l => l.replace(/(^|[\t;,|"])(\s*)(?=[=+\-@])/g, "$1$2'");
+  function guardedPlain(text, key, opts, acc) {
+    if (!riskyLine(text)) return restorePlain(text, key, opts, acc);
+    let buf = '';
+    for (const line of text.split(/(?<=\n)/)) {
+      if (!riskyLine(line)) { buf += line; continue; }
+      if (buf) { restorePlain(buf, key, opts, acc); buf = ''; }
+      // Sekmeyle ayrılmış satırda yalnız formül hücresi bırakılır; komşu hücreler yine açılır.
+      for (const cell of line.split(/(\t)/)) { if (!cell) continue; if (cell !== '\t' && riskyLine(cell)) { acc.parts.push(neutralize(cell)); acc.blocked++; } else restorePlain(cell, key, opts, acc); }
+    }
+    if (buf) restorePlain(buf, key, opts, acc);
   }
   /** Bir sayı ya da tarih parçasını kullanıcının seçimiyle sonuçlandırır ve sayar. */
   function settle(acc, part, opts) {
@@ -1956,6 +1979,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
       return { value: on ? to : value, changed: on ? 1 : 0, unsure: unsure ? [{ from: fmtLocal(value, opts.lang), to: fmtLocal(to, opts.lang), on }] : [] };
     }
     if (typeof value !== 'string') return none;
+    if (riskyLine(value)) return { value: neutralize(value), changed: 1, blocked: 1, unsure: [] };
     // Hücrenin tamamı tek etiketse ve değer Excel'de sayı ya da tarihse hücre yine sayı ya da tarih olur.
     const one = opts.typed && !(opts.off || []).length && value.match(/^\s*\\?\[([^[\]\n]{1,80})\]\s*$/), e1 = one ? (opts.T || tokenIndex(key)).map.get(tokenForm(one[1].replace(/\\$/, ''))) : null;
     const form = e1 && formOf(key, e1, '', ''); if (form && form[0] !== TYPED) return { value: form, changed: 1, entry: e1, unsure: [] };
@@ -1965,7 +1989,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     if (e1 && e1.d && opts.typed === true) return { value: rawOf(e1), changed: 1, entry: e1, unsure: [] };
     const whole = !!parseNumber(value, opts.lang) || !!parseDate(value), r = restoreText(value, key, { T: opts.T, off: opts.off, numbers: opts.numbers, dates: opts.dates, unsure: opts.unsure, lang: opts.lang, place: { ...col, whole, cue: col.cue || !!opts.cue || (!col.kind && !!opts.label && C.cue.test(foldText(opts.label))) } });
     const changed = r.done + r.dates + r.nums;
-    return { value: changed ? restoredToText(r.parts) : value, changed, unknown: r.unknown, unsure: r.unsure };
+    return { value: changed ? restoredToText(r.parts) : value, changed, unknown: r.unknown, unsure: r.unsure, blocked: r.blocked };
   }
   /** Excel eklentisi tarihleri seri sayı olarak görür: gün kısmı geri kaydırılır, saat kesri kalır. */
   function restoreSerial(n, key, opts, header) {
@@ -1977,6 +2001,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
    * sabitler gerçek sayıya döner. Dönüş: { formula, changed, unknown, unsure } (unsure: kayıtta olmayan büyük sabitler)
    */
   function restoreFormula(f, key, opts = {}, names = key.sheetNames) {
+    if (riskyFormula(f) || riskyFormula('=' + f)) return { formula: String(f), changed: 0, unknown: [], unsure: [], blocked: 1 };
     const C = restoreCtx(key), unsure = [], unknown = new Set(); let changed = 0;
     const sheet = n => { const real = names[n]; if (!real) return null; changed++; return /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(real) && !/^[A-Z]{1,3}\d+$|^R\d*C\d*$/i.test(real) ? real : `'${real.replace(/'/g, "''")}'`; };
     const formula = String(f).replace(/"((?:[^"]|"")*)"|'((?:[^']|'')+)'!|([\p{L}_][\p{L}\p{N}_.]*)!|(\$?[A-Za-z]{1,3}\$?\d+(?![\p{L}\p{N}_(])|[\p{L}_][\p{L}\p{N}_.]*)|(\d+(?:\.\d+)?)(?:[eE][+-]?\d+)?(%?)/gu, (m, q, s1, s2, ref, num, pct) => {
@@ -2565,7 +2590,7 @@ ayşe fatma emine hatice zeynep elif meryem şerife zehra hanife merve özlem es
     validTCKN, validVKN, validIBAN, luhn, isCodeLike,
     suggestColumns, suggestAction, newKey, randomFactor, checkFactor, setFactor, upgradeKey, mergeKeys, keyClashes, commit, keyWith, allEntries,
     maskText, maskBook, toAOA, toTSV, numText, toCSV, cellValue, partsToText,
-    restoreText, tokenIndex, spreadList, answerColumns, sheetFor, restoreValue, restoreSerial, restoreFormula, restoredToText, dateOrder, isPct, isTotal,
+    restoreText, riskyFormula, tokenIndex, spreadList, answerColumns, sheetFor, restoreValue, restoreSerial, restoreFormula, restoredToText, dateOrder, isPct, isTotal,
     parseNumber, formatNumber, parseDate, formatDate, fmtLocal, addDays, niceStep, bucketLabel,
     makeProfile, applyProfile, profileScore, validProfile,
     encryptKey, decryptKey, parseTable, makeSheet,

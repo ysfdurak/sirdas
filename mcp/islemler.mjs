@@ -2,7 +2,7 @@
  * Sırdaş MCP işlemleri. MCP'den bağımsızdır, testler doğrudan bunu çağırır.
  * Kural: yapay zekâya giden hiçbir yanıtta gerçek değer bulunmaz. Geri açılan içerik yalnızca diske yazılır.
  */
-import { readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync, readdirSync, realpathSync, statSync, lstatSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
@@ -60,7 +60,12 @@ export function ayarlar(env = process.env, argv = []) {
 export function izinliYol(cfg, p) {
   const abs = path.resolve(p);
   let real = abs;
-  try { real = realpathSync(abs); } catch { real = path.join(realpathSync(path.dirname(abs)), path.basename(abs)); }
+  try { real = realpathSync(abs); } catch {
+    // Kırık bağlantı (dışarıyı gösteren symlink) realpath'te "yok" görünür ama yazma onu izler: reddedilir (tur 2)
+    let link = false; try { link = lstatSync(abs).isSymbolicLink(); } catch { /* gerçekten yok */ }
+    if (link) throw new Error(`Bu dosyaya izin yok: ${abs} bir bağlantı (symlink) ve hedefi bulunamıyor.`);
+    real = path.join(realpathSync(path.dirname(abs)), path.basename(abs));
+  }
   const ok = cfg.roots.some(r => { let rr = r; try { rr = realpathSync(r); } catch { /* yok */ } const rel = path.relative(rr, real); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); });
   if (!ok) throw new Error(`Bu dosyaya izin yok: ${abs}. İzinli klasörler: ${cfg.roots.join(', ')}`);
   return real;
@@ -125,7 +130,7 @@ export async function basliklar(cfg, dosya) {
     sayfa: i + 1, gizli: sh.hidden || undefined, satir: sh.rows.length - 1,
     sutunlar: (sh.rows[0] || []).map((h, c) => {
       let n = 0, num = 0, date = 0;
-      for (let r = 1; r < Math.min(sh.rows.length, 2000); r++) { const v = sh.rows[r][c].trim(); if (!v) continue; n++; const raw = sh.raw && sh.raw[r][c]; if (raw instanceof Date || S.parseDate(v)) date++; else if (typeof raw === 'number' || S.parseNumber(v, cfg.lang)) num++; }
+      for (let r = 1; r < Math.min(sh.rows.length, 2000); r++) { const v = String(sh.rows[r][c] ?? '').trim(); /* sonucu kaydedilmemiş formül hücresi boş gelir */ if (!v) continue; n++; const raw = sh.raw && sh.raw[r][c]; if (raw instanceof Date || S.parseDate(v)) date++; else if (typeof raw === 'number' || S.parseNumber(v, cfg.lang)) num++; }
       const body = sh.rows.slice(1, 2000), oneri = S.suggestAction(h, body.map(row => row[c]), sh.raw ? sh.raw.slice(1, 2000).map(row => row[c]) : null);
       // onerilen_islem: kod sütununda tag, yüzde sütununda bucket; bunları ölçeklemek yanlış kod ya da oran üretir.
       return { harf: S.colName(c), baslik: String(h), tur: !n ? 'boş' : date / n >= 0.7 ? 'tarih' : num / n >= 0.7 ? 'sayı' : 'metin', onerilen_islem: n ? oneri : undefined, excelde_gizli: (sh.hiddenCols || []).includes(c) || undefined };
@@ -238,7 +243,7 @@ export async function geriAcDosya(cfg, a) {
   const opts = { T: S.tokenIndex(key), numbers: a.sayilar !== false, dates: a.tarihler !== false, unsure: belirsiz(a), lang: cfg.lang, maskedPlaces: true };
   const out = a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'acilmis');
   // Dönen sonuçta gerçek değer yoktur: yalnız adet ve yer (hücre, alan, slayt).
-  const bitti = r => ({ cikti: out, geri_acilan: r.done, bilinmeyen_etiketler: [...r.unknown], emin_olunamayan: eminDegil(r.unsure), ...(r.lost && (r.lost.charts || r.lost.shapes || r.lost.pivots) ? { dosyada_kalmayan: { grafik: r.lost.charts, sekil: r.lost.shapes, ozet_tablo: r.lost.pivots } } : {}) });
+  const bitti = r => ({ cikti: out, geri_acilan: r.done, bilinmeyen_etiketler: [...r.unknown], emin_olunamayan: eminDegil(r.unsure), ...(r.blocked ? { acilmayan_formul: { adet: r.blocked, neden: 'Dış adrese istek atan formül (WEBSERVICE, HYPERLINK, IMAGE…): içindeki etiketler gerçek değerle açılmadı; açılsaydı dosya Excel’de açılınca değer o adrese giderdi. Kullanıcıya söyle.' } } : {}), ...(r.lost && (r.lost.charts || r.lost.shapes || r.lost.pivots) ? { dosyada_kalmayan: { grafik: r.lost.charts, sekil: r.lost.shapes, ozet_tablo: r.lost.pivots } } : {}) });
   if (PRESERVE.test(file)) { const r = await O.excelRestore(await zipOk(new Uint8Array(oku(file)), file), key, opts); writeFileSync(out, r.bytes); return bitti(r); }
   if (OFFICE.test(file)) { const r = await O.docRestore(await zipOk(new Uint8Array(oku(file)), file), key, opts); writeFileSync(out, r.bytes); return bitti(r); }
   if (STRUCT.test(file)) { const r = S.restoreStruct(okuMetin(file), structKind(file), key, opts); writeFileSync(out, r.text); return bitti(r); }
@@ -249,7 +254,7 @@ export async function geriAcDosya(cfg, a) {
   const text = okuMetin(file);
   if (!TABLE.test(file)) { const r = S.restoreText(text, key, opts); writeFileSync(out, S.restoredToText(r.parts)); return bitti({ ...r, done: r.done + r.dates + r.nums }); }
   const rows = S.parseTable(text) || [], d = text.includes('\t') ? '\t' : text.split('\n')[0].includes(';') ? ';' : ',', sheet = S.sheetFor(key, rows[0] || []), cols = S.answerColumns(key, sheet, rows[0] || [], rows.slice(1), d === ',' ? 'en' : cfg.lang), t = { done: 0, unknown: new Set(), unsure: [] };
-  const outRows = rows.map((row, r) => row.map((v, c) => { const x = S.restoreValue(v, key, { ...opts, sheet, idx: c, label: row[0], ...(r > 0 ? { col: cols[c] } : {}) }, r > 0 ? rows[0][c] : null); (x.unknown || []).forEach(u => t.unknown.add(u)); x.unsure.forEach(u => t.unsure.push({ ...u, where: S.colName(c) + (r + 1) })); t.done += x.changed; return String(x.value); }));
+  const outRows = rows.map((row, r) => row.map((v, c) => { const x = S.restoreValue(v, key, { ...opts, sheet, idx: c, label: row[0], ...(r > 0 ? { col: cols[c] } : {}) }, r > 0 ? rows[0][c] : null); (x.unknown || []).forEach(u => t.unknown.add(u)); x.unsure.forEach(u => t.unsure.push({ ...u, where: S.colName(c) + (r + 1) })); t.done += x.changed; t.blocked = (t.blocked || 0) + (x.blocked || 0); return String(x.value); }));
   writeFileSync(out, outRows.map(r => r.map(v => (v.includes(d) || /["\r\n]/.test(v)) ? `"${v.replace(/"/g, '""')}"` : v).join(d)).join('\n'));
   return bitti(t);
 }
@@ -267,7 +272,7 @@ export async function yanitiKaydet(cfg, a) {
   const key = await anahtarYukle(cfg);
   const r = S.restoreText(a.metin, key, { numbers: a.sayilar !== false, dates: a.tarihler !== false, unsure: belirsiz(a), lang: cfg.lang });
   writeFileSync(out, S.restoredToText(r.parts));
-  return { cikti: out, geri_acilan_etiket: r.done, geri_kaydirilan_tarih: r.dates, geri_cevrilen_sayi: r.nums, emin_olunamayan: eminDegil(r.unsure), bilinmeyen_etiketler: r.unknown, ek_uyarisi: r.harmony.length };
+  return { cikti: out, geri_acilan_etiket: r.done, geri_kaydirilan_tarih: r.dates, geri_cevrilen_sayi: r.nums, emin_olunamayan: eminDegil(r.unsure), bilinmeyen_etiketler: r.unknown, ek_uyarisi: r.harmony.length, ...(r.blocked ? { acilmayan_formul: r.blocked } : {}) };
 }
 
 export async function anahtarOzeti(cfg) {
