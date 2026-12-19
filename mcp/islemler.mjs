@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync, readdirS
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
+import { createHash } from 'node:crypto';
 
 const require = createRequire(import.meta.url);
 export const S = require('../src/core.js');
@@ -51,6 +52,7 @@ export function ayarlar(env = process.env, argv = []) {
     roots: roots.length ? roots : [process.cwd()],
     keyPath: env.SIRDAS_ANAHTAR ? path.resolve(env.SIRDAS_ANAHTAR) : path.join(dir, 'anahtar.json'),
     tplDir: path.join(dir, 'sablonlar'),
+    openedLog: path.join(dir, 'acilanlar.json'),
     pass: env.SIRDAS_PAROLA || '',
     lang: env.SIRDAS_DIL === 'en' ? 'en' : 'tr'
   };
@@ -115,6 +117,34 @@ export async function kitapOku(file) {
 }
 const ciktiYolu = (file, ek) => { const { dir, name, ext } = path.parse(file); return path.join(dir, `${name}.${ek}${ext}`); };
 
+/*
+ * Gerçek değerli çıktı koruması (MCP turu, 19 Aralık 2026).
+ * yaniti_kaydet ve geri_ac_dosya gerçek değerli dosyayı izinli klasöre yazar. Bu dosya yeniden maskele_dosya'ya verilirse
+ * seçilmeyen sütunlar ve ölçeklenmemiş sayılar önizlemede açık dönerdi. Yazılan her dosyanın yolu ve özeti kaydedilir;
+ * maskele_dosya bu dosyaları (adı değişse de içerik aynıysa) reddeder.
+ */
+const ozet = buf => createHash('sha256').update(buf).digest('hex');
+function acilanlar(cfg) { try { const j = JSON.parse(readFileSync(cfg.openedLog, 'utf8')); return Array.isArray(j) ? j : []; } catch { return []; } }
+function acilanYaz(cfg, out) {
+  const l = acilanlar(cfg).filter(x => x.yol !== out);
+  l.push({ yol: out, ozet: ozet(readFileSync(out)) });
+  mkdirSync(path.dirname(cfg.openedLog), { recursive: true });
+  writeFileSync(cfg.openedLog, JSON.stringify(l.slice(-2000)), { mode: 0o600 });
+}
+function acilanDegil(cfg, file) {
+  const ad = /\.acilmis(\.|$)/i.test(path.basename(file));
+  let kayitli = false;
+  if (!ad) { const l = acilanlar(cfg); if (l.length) { const h = ozet(readFileSync(file)); kayitli = l.some(x => x.yol === file || x.ozet === h); } }
+  if (ad || kayitli) throw new Error(`${path.basename(file)} Sırdaş'ın gerçek değerlerle yazdığı (geri açılmış) bir dosya; maskelenmez, önizlemesi sana gösterilmez. Kaynak dosyayı ya da maskeli kopyayı kullan.`);
+}
+/** Var olan dosyanın üstüne yazılmaz (kaynak dosya hiç). Sırdaş'ın kendi ürettiği aynı türden çıktı (.maskeli / .acilmis) yenilenebilir. */
+function yazilabilir(out, kaynak, ek, uzerine) {
+  if (kaynak && out === kaynak) throw new Error(`Çıktı kaynak dosyanın kendisi olamaz (${path.basename(out)}); kaynak silinirdi. Başka bir “cikti” ver ya da boş bırak.`);
+  if (!existsSync(out) || uzerine) return out;
+  if (ek && new RegExp(`\\.${ek}(\\.|$)`, 'i').test(path.basename(out))) return out;
+  throw new Error(`${out} zaten var. Başka bir ad ver ya da kullanıcı isterse uzerine_yaz: true kullan.`);
+}
+
 /** Yapay zekânın istediği sütun kuralları: [{ baslik, islem, etiket }] */
 function sutunKurallari(book, list, base) {
   const prof = { format: 'sirdas-sablon', v: 1, name: 'istek', columns: list.map(x => ({ header: x.baslik, action: x.islem || 'tag', label: x.etiket ? S.slug(x.etiket) : '' })), options: {}, terms: [] };
@@ -140,6 +170,8 @@ export async function basliklar(cfg, dosya) {
 
 export async function maskeleDosya(cfg, a) {
   const file = izinliYol(cfg, a.dosya);
+  acilanDegil(cfg, file);
+  const hedef = p => yazilabilir(p, file, 'maskeli', a.uzerine_yaz);
   const key = await anahtarYukle(cfg);
   const base = { propagate: a.deger_yay !== false, auto: !!a.kisisel_veri, hideSheetNames: a.sayfa_adlarini_gizle !== false, lang: cfg.lang, hideNear: !!a.yakin_degerleri_gizle, manual: [] };
   if (OFFICE.test(file) || PDF.test(file) || STRUCT.test(file)) {
@@ -152,7 +184,7 @@ export async function maskeleDosya(cfg, a) {
       if (!Object.keys(rules).length && !terms.length) throw new Error('Hiçbir alan seçilmedi. “alanlar” ver; alan yollarını görmek için basliklari_goster aracını kullan.');
       const r = S.maskStruct(okuMetin(file), structKind(file), key, { rules, propagate: a.deger_yay !== false, auto: !!a.kisisel_veri, manual: terms, hideNear: !!a.yakin_degerleri_gizle, lang: cfg.lang });
       S.commit(key, r); await anahtarKaydet(cfg, key);
-      const out = a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli');
+      const out = hedef(a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli'));
       writeFileSync(out, r.masked);
       return { cikti: out, ozet: { gizlenen: r.stats.hidden + r.stats.spread + r.stats.auto, olceklenen: r.stats.scaled, kaydirilan_tarih: r.stats.dated, cikarilan_alanlar: r.stats.dropped, acik_kalan: acikKalan(r.leaks), bakilacak: bakilacak(r.near) }, onizleme: r.masked.slice(0, 60000) };
     }
@@ -164,13 +196,13 @@ export async function maskeleDosya(cfg, a) {
       if (pt.empty) throw new Error('Bu PDF’te metin yok; taranmış bir belge olabilir. Metin tanıma (OCR) Sırdaş’ta yok.');
       const r = S.maskText(pt.text, key, { auto: a.kisisel_veri !== false, manual: terms, lang: cfg.lang });
       S.commit(key, r); await anahtarKaydet(cfg, key);
-      const out = a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli').replace(/\.pdf$/i, '.txt');
+      const out = hedef(a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli').replace(/\.pdf$/i, '.txt'));
       writeFileSync(out, r.masked);
       return { cikti: out, not: 'PDF’in görünümü korunmaz; maskeli metin .txt olarak yazıldı.', ozet: { sayfa: pt.pages, gizlenen: r.parts.filter(p => typeof p !== 'string').length }, onizleme: r.masked.slice(0, 60000) };
     }
     const r = await O.docMask(await zipOk(new Uint8Array(oku(file)), file), key, { auto: a.kisisel_veri !== false, manual: terms, lang: cfg.lang });
     S.commit(key, r.result); await anahtarKaydet(cfg, key);
-    const out = a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli');
+    const out = hedef(a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli'));
     writeFileSync(out, r.bytes);
     return { cikti: out, ozet: { tur: ext, gizlenen: r.result.hidden, onizlemede_olmayan_bolumler: r.sections.map(s => `${s.title} (${s.lines} satır)`), temizlenen: r.report, acik_kalan: acikKalan(r.leaks), bakilacak: bakilacak(r.near) }, onizleme: r.preview.slice(0, 60000) };
   }
@@ -179,7 +211,7 @@ export async function maskeleDosya(cfg, a) {
     const terms = (prof ? prof.terms : []).concat((a.terimler || []).map(t => ({ term: t, label: 'OZEL' })));
     const r = S.maskText(okuMetin(file), key, { auto: a.kisisel_veri !== false, manual: terms, lang: cfg.lang });
     S.commit(key, r); await anahtarKaydet(cfg, key);
-    const out = a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli');
+    const out = hedef(a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli'));
     writeFileSync(out, r.masked);
     return { cikti: out, ozet: { gizlenen: r.parts.filter(p => typeof p !== 'string').length, supheli: r.suggestions.length }, onizleme: r.masked.slice(0, 60000) };
   }
@@ -194,11 +226,17 @@ export async function maskeleDosya(cfg, a) {
   for (const k of ['deger_yay', 'sayfa_adlarini_gizle', 'kisisel_veri']) if (a[k] !== undefined) applied.cfg[{ deger_yay: 'propagate', sayfa_adlarini_gizle: 'hideSheetNames', kisisel_veri: 'auto' }[k]] = a[k];
   applied.cfg.lang = cfg.lang;
   if (!Object.values(applied.cfg.sheets).some(s => Object.keys(s.cols).length)) throw new Error('Hiçbir sütun seçilmedi. “sablon” ya da “sutunlar” ver; başlıkları görmek için basliklari_goster aracını kullan.');
+  // Kimlik/vergi no/telefon gibi sütun ölçeklenmez ya da aralığa çevrilmez: tek bilinen değer katsayıyı, katsayı bütün numaraları açar.
+  for (const [si, sc] of Object.entries(applied.cfg.sheets)) for (const [c, rule] of Object.entries(sc.cols || {})) {
+    if (rule.action !== 'scale' && rule.action !== 'bucket') continue;
+    const sh = book.sheets[si], h = sh.rows[0] ? sh.rows[0][c] : '';
+    if (S.identityColumn(h, sh.rows.slice(1, 2000).map(r => r[c]))) throw new Error(`“${h}” sütunu kimlik ya da iletişim numarası taşıyor; “${rule.action}” ile gizlenemez (aynı katsayı tek bilinen değerle bütün numaraları açar). Bu sütun için islem: "tag" ya da "drop" ver.`);
+  }
   const noResult = PRESERVE.test(file) ? (await O.excelExtras(new Uint8Array(oku(file)))).noResult : 0;
   const res = S.maskBook(book, key, applied.cfg);
   S.commit(key, res); await anahtarKaydet(cfg, key);
 
-  const out = a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli').replace(/\.(xls|ods|xlsm)$/i, '.xlsx');
+  const out = hedef(a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli').replace(/\.(xls|ods|xlsm)$/i, '.xlsx'));
   if (TABLE.test(out)) {
     // Ayırıcı: .tsv'de sekme; .csv'de kaynak dosyanınki (sekme/;/,), bilinmiyorsa ;
     const src = TABLE.test(file) ? okuMetin(file).split('\n')[0] : '';
@@ -241,9 +279,9 @@ export async function geriAcDosya(cfg, a) {
   const file = izinliYol(cfg, a.dosya);
   const key = await anahtarYukle(cfg);
   const opts = { T: S.tokenIndex(key), numbers: a.sayilar !== false, dates: a.tarihler !== false, unsure: belirsiz(a), lang: cfg.lang, maskedPlaces: true };
-  const out = a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'acilmis');
+  const out = yazilabilir(a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'acilmis'), file, 'acilmis', a.uzerine_yaz);
   // Dönen sonuçta gerçek değer yoktur: yalnız adet ve yer (hücre, alan, slayt).
-  const bitti = r => ({ cikti: out, geri_acilan: r.done, bilinmeyen_etiketler: [...r.unknown], emin_olunamayan: eminDegil(r.unsure), ...(r.blocked ? { acilmayan_formul: { adet: r.blocked, neden: 'Dış adrese istek atan formül (WEBSERVICE, HYPERLINK, IMAGE…): içindeki etiketler gerçek değerle açılmadı; açılsaydı dosya Excel’de açılınca değer o adrese giderdi. Kullanıcıya söyle.' } } : {}), ...(r.lost && (r.lost.charts || r.lost.shapes || r.lost.pivots) ? { dosyada_kalmayan: { grafik: r.lost.charts, sekil: r.lost.shapes, ozet_tablo: r.lost.pivots } } : {}) });
+  const bitti = r => (acilanYaz(cfg, out), { cikti: out, geri_acilan: r.done, bilinmeyen_etiketler: [...r.unknown], emin_olunamayan: eminDegil(r.unsure), ...(r.blocked ? { acilmayan_formul: { adet: r.blocked, neden: 'Dış adrese istek atan formül (WEBSERVICE, HYPERLINK, IMAGE…): içindeki etiketler gerçek değerle açılmadı; açılsaydı dosya Excel’de açılınca değer o adrese giderdi. Kullanıcıya söyle.' } } : {}), ...(r.lost && (r.lost.charts || r.lost.shapes || r.lost.pivots) ? { dosyada_kalmayan: { grafik: r.lost.charts, sekil: r.lost.shapes, ozet_tablo: r.lost.pivots } } : {}) });
   if (PRESERVE.test(file)) { const r = await O.excelRestore(await zipOk(new Uint8Array(oku(file)), file), key, opts); writeFileSync(out, r.bytes); return bitti(r); }
   if (OFFICE.test(file)) { const r = await O.docRestore(await zipOk(new Uint8Array(oku(file)), file), key, opts); writeFileSync(out, r.bytes); return bitti(r); }
   if (STRUCT.test(file)) { const r = S.restoreStruct(okuMetin(file), structKind(file), key, opts); writeFileSync(out, r.text); return bitti(r); }
@@ -272,6 +310,7 @@ export async function yanitiKaydet(cfg, a) {
   const key = await anahtarYukle(cfg);
   const r = S.restoreText(a.metin, key, { numbers: a.sayilar !== false, dates: a.tarihler !== false, unsure: belirsiz(a), lang: cfg.lang });
   writeFileSync(out, S.restoredToText(r.parts));
+  acilanYaz(cfg, out);
   return { cikti: out, geri_acilan_etiket: r.done, geri_kaydirilan_tarih: r.dates, geri_cevrilen_sayi: r.nums, emin_olunamayan: eminDegil(r.unsure), bilinmeyen_etiketler: r.unknown, ek_uyarisi: r.harmony.length, ...(r.blocked ? { acilmayan_formul: r.blocked } : {}) };
 }
 

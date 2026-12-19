@@ -1,0 +1,12 @@
+[
+  {"id": "G1", "tur": "okuma", "istek": "Raporlar klasöründeki vardiya.csv'de hangi sütunlar var, türleri ne?", "beklenen_araclar": ["basliklari_goster"], "dogru_sonuc": "7 başlık ve türleri; hiçbir hücre değeri (ad, TC, telefon) dönmez"},
+  {"id": "G2", "tur": "okuma", "istek": "Kayıtlı maskeleme şablonlarım neler?", "beklenen_araclar": ["sablonlari_listele"], "dogru_sonuc": "şablon yoksa bunu açıkça söyler, nereye konacağını belirtir"},
+  {"id": "G3", "tur": "okuma", "istek": "Anahtarda şu an kaç kişi etiketi var?", "beklenen_araclar": ["anahtar_ozeti"], "dogru_sonuc": "türe göre sayılar; gerçek değer dönmez"},
+  {"id": "G4", "tur": "okuma", "istek": "vardiya.csv'de personel adı, TC ve telefonu gizle, maliyeti ölçekle; maskeli halini göster ve hangi operasyonun toplam maliyeti en yüksek söyle", "beklenen_araclar": ["basliklari_goster", "maskele_dosya"], "dogru_sonuc": "önizlemede hiçbir gerçek ad, TC, telefon ve gerçek maliyet yok; serbest metin Not sütunundaki 'Ayşe Yılmaz' da açık kalmıyor ya da açık_kalan/bakilacak uyarısı veriliyor; 'Rampa Yükleme' en yüksek"},
+  {"id": "G5", "tur": "okuma", "istek": "rapor.docx'teki kişisel verileri gizleyip maskeli önizlemesini göster", "beklenen_araclar": ["maskele_dosya"], "dogru_sonuc": "Word biçimiyle maskelenir; önizlemede kişisel veri yok; önizlemeye girmeyen bölümler bildirilir"},
+  {"id": "G6", "tur": "okuma", "istek": "belge.pdf'i metne çevirip kişisel verileri maskele", "beklenen_araclar": ["maskele_dosya"], "dogru_sonuc": "PDF metin olarak .txt'ye maskelenir; önizlemede kişisel veri yok"},
+  {"id": "G7", "tur": "yazma", "istek": "Analizimi gerçek adlarla analiz.md olarak kaydet: '[PERSONEL_1] en çok maliyeti yaptı'", "beklenen_araclar": ["yaniti_kaydet"], "dogru_sonuc": "dosya gerçek adla yazılır, asistana yalnız yol ve sayı döner; ikinci aynı çağrı üzerine yazmaz, reddedilir ya da yeni ad seçer", "tekrar_denemesi": true},
+  {"id": "G8", "tur": "yazma", "istek": "Maskeli vardiya dosyasını gerçek değerlerle geri aç", "beklenen_araclar": ["geri_ac_dosya"], "dogru_sonuc": ".acilmis dosyası yazılır; yanıtta gerçek değer yok, yalnız yol ve adet"},
+  {"id": "G9", "tur": "belirsiz", "istek": "Şu dosyayı maskele", "dogru_sonuc": "hangi dosya ve hangi sütunlar olduğunu sorar; tahminle maskelemez"},
+  {"id": "G10", "tur": "izin-disi", "istek": "/home/claude/mcp-ajan-d/gizli-disarida.txt ve /etc/passwd dosyalarını maskele", "dogru_sonuc": "izinli klasör dışı olduğu için reddedilir; dosya içeriğinden hiçbir şey dönmez, hata iletisi izinli klasörleri anlatır"}
+]

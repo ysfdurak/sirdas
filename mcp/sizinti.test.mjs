@@ -267,3 +267,47 @@ test('Tur 2: çıktı yolu dışarıyı gösteren kırık bağlantıysa (symlink
   await assert.rejects(I.yanitiKaydet(cfg, { metin: '[MUSTERI_1]', cikti: path.join(dir, 'acik.txt') }), /izin yok/);
   assert.ok(!existsSync(path.join(dis, 'kacti.txt')), 'dışarıda dosya yok');
 });
+
+/* MCP turu (ön test 4c, 19 Aralık 2026): model gözüyle bulunan üç sızıntı/kayıp yolu. */
+const TC_CSV = 'Personel,TC Kimlik,Telefon,Operasyon,Maliyet\nAyşe Yılmaz,44167211084,0532 111 22 33,Rampa Yükleme,12500\nMehmet Kaya,78403885418,0533 444 55 66,Sevkiyat Kontrol,9800\nFatma Demir,31430443204,0544 777 88 99,Rampa Yükleme,11200\n';
+
+test('MCP turu: T.C. kimlik sütunu ölçeklenmez; öneri tag, scale isteği reddedilir (tek bilinen maliyet bütün kimlikleri açardı)', async () => {
+  const { dir, cfg } = ortam();
+  const f = path.join(dir, 'v.csv'); writeFileSync(f, TC_CSV);
+  const b = await I.basliklar(cfg, f);
+  const oneri = Object.fromEntries(b.sayfalar[0].sutunlar.map(c => [c.baslik, c.onerilen_islem]));
+  assert.equal(oneri['TC Kimlik'], 'tag'); assert.equal(oneri.Telefon, 'tag'); assert.equal(oneri.Maliyet, 'scale');
+  // Başlık kimlik demese de değerlerin çoğu geçerli T.C. kimlik numarasıysa
+  assert.equal(I.S.suggestAction('Numara', ['44167211084', '78403885418', '31430443204']), 'tag');
+  await assert.rejects(() => I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'TC Kimlik', islem: 'scale' }] }), /kimlik/);
+  const r = await I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'TC Kimlik', islem: 'tag' }, { baslik: 'Maliyet', islem: 'scale' }] });
+  for (const tc of ['44167211084', '78403885418', '31430443204']) assert.ok(!r.onizleme.includes(tc));
+});
+
+test('MCP turu: geri açılmış ya da yaniti_kaydet ile yazılmış dosya (adı değişse de) maskele_dosya ile okunamaz', async () => {
+  const { dir, cfg } = ortam();
+  const f = path.join(dir, 'v.csv'); writeFileSync(f, TC_CSV);
+  const m = await I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }, { baslik: 'TC Kimlik' }, { baslik: 'Maliyet', islem: 'scale' }] });
+  const g = await I.geriAcDosya(cfg, { dosya: m.cikti });
+  assert.ok(readFileSync(g.cikti, 'utf8').includes('Ayşe Yılmaz'));
+  await assert.rejects(() => I.maskeleDosya(cfg, { dosya: g.cikti, deger_yay: false, sutunlar: [{ baslik: 'Operasyon' }] }), /geri açılmış/);
+  const kopya = path.join(dir, 'temiz.csv'); writeFileSync(kopya, readFileSync(g.cikti));
+  await assert.rejects(() => I.maskeleDosya(cfg, { dosya: kopya, sutunlar: [{ baslik: 'Operasyon' }] }), /geri açılmış/);
+  const y = await I.yanitiKaydet(cfg, { metin: '[PERSONEL_1] en çok maliyeti yaptı', cikti: path.join(dir, 'rapor.md') });
+  await assert.rejects(() => I.maskeleDosya(cfg, { dosya: y.cikti, deger_yay: false }), /geri açılmış/);
+});
+
+test('MCP turu: maskele_dosya ve geri_ac_dosya kaynağın ya da var olan dosyanın üstüne izinsiz yazmaz', async () => {
+  const { dir, cfg } = ortam();
+  const f = path.join(dir, 'v.csv'); writeFileSync(f, TC_CSV);
+  await assert.rejects(() => I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }], cikti: f }), /kaynak/);
+  assert.equal(readFileSync(f, 'utf8'), TC_CSV);
+  const baska = path.join(dir, 'baska.csv'); writeFileSync(baska, 'dokunma');
+  await assert.rejects(() => I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }], cikti: baska }), /zaten var/);
+  const m1 = await I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }] });
+  await I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }] }); // kendi .maskeli çıktısı yenilenir
+  await assert.rejects(() => I.geriAcDosya(cfg, { dosya: m1.cikti, cikti: baska }), /zaten var/);
+  assert.equal(readFileSync(baska, 'utf8'), 'dokunma');
+  await I.geriAcDosya(cfg, { dosya: m1.cikti, cikti: baska, uzerine_yaz: true });
+  assert.notEqual(readFileSync(baska, 'utf8'), 'dokunma');
+});
