@@ -1,8 +1,11 @@
-# Kurum kurulum kiti: GitHub → Actions → "Kurulum kiti" → Run workflow. Sürüm DURUM.md'den okunur; Release oluşturur.
+# Kurum kurulum kiti: DURUM.md'deki sürüm artınca kendiliğinden; elle de: GitHub → Actions → "Kurulum kiti" → Run workflow. Sürüm DURUM.md'den okunur; Release oluşturur.
 # Ortak iş akışı: ysfdurak/ysfdurak.com/.github/workflows/statik-kurulum-kiti.yml · belge: KURULUM.md
 name: Kurulum kiti
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [DURUM.md]   # sürüm artınca Release kendiliğinden (aynı sürümse sessizce geçer); Glama yeni sürümü buradan alır
 permissions:
   contents: write
 jobs:
