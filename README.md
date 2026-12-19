@@ -8,6 +8,8 @@
 [![Tests](https://github.com/ysfdurak/sirdas/actions/workflows/test.yml/badge.svg)](https://github.com/ysfdurak/sirdas/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
+[![Sırdaş MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/ysfdurak/sirdas/badges/card.svg)](https://glama.ai/mcp/servers/ysfdurak/sirdas)
+
 ![Sırdaş: a table masked column by column, checked, then the AI answer restored](docs/media/demo.webp)
 
 | Choose what to hide, column by column | Check before you send |
