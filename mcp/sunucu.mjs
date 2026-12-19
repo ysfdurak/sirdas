@@ -24,75 +24,75 @@ const server = new McpServer({ name: 'sirdas', version: I.S.VERSION }, {
 });
 const ok = obj => ({ content: [{ type: 'text', text: JSON.stringify(obj, null, 2) }], structuredContent: obj });
 const run = fn => async args => { try { return ok(await fn(args)); } catch (e) { return { isError: true, content: [{ type: 'text', text: String((e && e.message) || e) }] }; } };
-const ISLEM = z.enum(['tag', 'drop', 'scale', 'bucket', 'date']).describe('tag: etiketle · drop: hiç gönderme · scale: gizli katsayıyla çarp (hesap doğru kalır) · bucket: aralığa çevir · date: tarihleri tam hafta kaydır');
+const ISLEM = z.enum(['tag', 'drop', 'scale', 'bucket', 'date']).describe('tag: replace with a label · drop: never send · scale: multiply by a hidden factor (sums stay correct) · bucket: turn into a range · date: shift dates by whole weeks');
 
-const BELIRSIZ = z.enum(['cevir', 'birak']).optional().describe('Maskelenen değere kesin bağlanamayan sayı ve tarihlerin hepsini çevir ya da bırak. Verilmezse para birimli olanlar çevrilir, diğerleri bırakılır.');
+const BELIRSIZ = z.enum(['cevir', 'birak']).optional().describe('Convert or keep all numbers and dates that cannot be tied for certain to a masked value. If not given, amounts with a currency are converted and the rest kept.');
 
 server.registerTool('basliklari_goster', {
-  title: 'Sütun başlıklarını göster',
-  description: 'Excel/CSV dosyasının sayfa sırasını, satır sayısını, sütun başlıklarını ve sütun türünü (metin/sayı/tarih) ve önerilen işlemi verir (kod sütunu ölçeklenmez, etiketlenir); JSON/XML dosyasında alan yollarını, adetlerini ve türlerini verir. Hücre değeri, örnek değer ve sayfa adı döndürmez. Neyin gizleneceğini önermek için kullan.',
-  inputSchema: z.object({ dosya: z.string().describe('Dosyanın tam yolu (izinli klasörlerin içinde)') }),
+  title: 'Show column headers',
+  description: 'For an Excel/CSV file returns the sheet order, row count, column headers, column type (text/number/date) and the suggested action (a code column is tagged, not scaled); for a JSON/XML file the field paths, counts and types. Returns no cell values, sample values or sheet names. Use it to suggest what to hide.',
+  inputSchema: z.object({ dosya: z.string().describe('Full path of the file (inside the allowed folders)') }),
   annotations: { readOnlyHint: true }
 }, run(a => I.basliklar(cfg, a.dosya)));
 
 server.registerTool('maskele_dosya', {
-  title: 'Dosyayı maskele',
-  description: 'Dosyayı maskeler, maskeli kopyayı diske yazar ve sana yalnızca maskeli önizlemeyi döndürür. Excel (.xlsx biçimiyle; formül, not, grafik, gizli sayfa temizlenir), CSV, Word ve PowerPoint (biçimiyle; terimler ve kişisel veriler belgenin her yerinde gizlenir), JSON/XML (alan yoluyla), PDF (yalnızca metin, .txt çıktı) ve düz metin. Anahtar kullanıcının bilgisayarında kalır; aynı değer her dosyada aynı etiketi alır.',
+  title: 'Mask a file',
+  description: 'Masks the file, writes the masked copy to disk and returns only the masked preview to you. Excel (keeps the .xlsx format; formulas, notes, charts and hidden sheets are removed), CSV, Word and PowerPoint (keeps the format; terms and personal data are hidden everywhere in the document), JSON/XML (by field path), PDF (text only, .txt output) and plain text. The key stays on the user’s computer; the same value gets the same label in every file.',
   inputSchema: z.object({
-    dosya: z.string().describe('Maskelenecek dosyanın tam yolu'),
-    sablon: z.string().optional().describe('Kayıtlı şablonun adı ya da .json şablon dosyasının yolu (sablonlari_listele)'),
-    sutunlar: z.array(z.object({ baslik: z.string(), islem: ISLEM.default('tag'), etiket: z.string().optional() })).optional().describe('Şablona ek sütun kuralları, başlık adıyla'),
-    alanlar: z.array(z.object({ yol: z.string().describe('basliklari_goster’in verdiği alan yolu, ör. kayitlar[].musteri.ad ya da Liste/Musteri/@vkn'), islem: ISLEM.default('tag'), etiket: z.string().optional() })).optional().describe('JSON/XML için gizlenecek alanlar'),
-    terimler: z.array(z.string()).optional().describe('Word, PowerPoint, PDF ve metinde ayrıca gizlenecek ifadeler (operasyon adı, müşteri adı…)'),
-    bicimi_koru: z.boolean().optional().describe('Excel .xlsx çıktısında biçimi koru (varsayılan açık)'),
-    deger_yay: z.boolean().optional().describe('Gizlenen değerler başka hücrelerde geçerse onları da gizle (varsayılan açık)'),
-    sayfa_adlarini_gizle: z.boolean().optional().describe('Varsayılan açık'),
-    kisisel_veri: z.boolean().optional().describe('Kişisel verileri (ad, T.C. kimlik, IBAN, telefon…) otomatik bul'),
-    yakin_degerleri_gizle: z.boolean().optional().describe('Emin olunamayan eşleşmeleri de gizle: 1-2 harfli ad, küçük sayı, ekli yazılmış ad, gizli sütundan hesaplanan formül sonucu (varsayılan kapalı; özetteki “bakilacak” bunları yeriyle sayar)'),
-    onizleme_satir: z.number().int().optional().describe('Sayfa başına önizleme satırı (1–500, varsayılan 50)'),
-    cikti: z.string().optional().describe('Maskeli dosyanın yolu (varsayılan: kaynağın yanında .maskeli). Kaynak dosyanın kendisi olamaz; var olan başka bir dosya ise uzerine_yaz gerekir.'),
-    uzerine_yaz: z.boolean().optional().describe('cikti zaten varsa üstüne yaz (varsayılan kapalı; yalnız kullanıcı açıkça isterse). Önceki .maskeli çıktısı bu olmadan da yenilenir.')
+    dosya: z.string().describe('Full path of the file to mask'),
+    sablon: z.string().optional().describe('Name of a saved template or path of a .json template file (sablonlari_listele)'),
+    sutunlar: z.array(z.object({ baslik: z.string(), islem: ISLEM.default('tag'), etiket: z.string().optional() })).optional().describe('Extra column rules on top of the template, by header name'),
+    alanlar: z.array(z.object({ yol: z.string().describe('Field path as given by basliklari_goster, e.g. kayitlar[].musteri.ad or Liste/Musteri/@vkn'), islem: ISLEM.default('tag'), etiket: z.string().optional() })).optional().describe('Fields to hide in JSON/XML'),
+    terimler: z.array(z.string()).optional().describe('Additional terms to hide in Word, PowerPoint, PDF and text (operation name, customer name…)'),
+    bicimi_koru: z.boolean().optional().describe('Keep formatting in the Excel .xlsx output (on by default)'),
+    deger_yay: z.boolean().optional().describe('If hidden values appear in other cells, hide them too (on by default)'),
+    sayfa_adlarini_gizle: z.boolean().optional().describe('On by default'),
+    kisisel_veri: z.boolean().optional().describe('Detect personal data automatically (name, Turkish ID number, IBAN, phone…)'),
+    yakin_degerleri_gizle: z.boolean().optional().describe('Also hide uncertain matches: 1-2 letter names, small numbers, names written with suffixes, formula results computed from a hidden column (off by default; “bakilacak” in the summary counts them with their location)'),
+    onizleme_satir: z.number().int().optional().describe('Preview rows per sheet (1–500, default 50)'),
+    cikti: z.string().optional().describe('Path of the masked file (default: next to the source with .maskeli). Cannot be the source file itself; if another existing file, uzerine_yaz is required.'),
+    uzerine_yaz: z.boolean().optional().describe('Overwrite cikti if it exists (off by default; only when the user explicitly asks). A previous .maskeli output is refreshed without it.')
   }),
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
 }, run(a => I.maskeleDosya(cfg, a)));
 
 server.registerTool('geri_ac_dosya', {
-  title: 'Dosyayı geri aç',
-  description: 'Etiketli bir dosyayı (Excel, Word, PowerPoint, JSON, XML, CSV, Markdown ya da metin) biçimini koruyarak gerçek değerlerle yeni bir dosyaya yazar (<ad>.acilmis). Ölçeklenmiş sayılar ve kaydırılmış tarihler, gönderilen dosyayla karşılaştırılarak geri çevrilir; açık gönderilmiş olanlara dokunulmaz. Emin olunamayanlar “emin_olunamayan” içinde adet ve yerle döner: kullanıcıya söyle. İçeriği sana DÖNDÜRMEZ.',
+  title: 'Restore a file',
+  description: 'Writes a tagged file (Excel, Word, PowerPoint, JSON, XML, CSV, Markdown or text) to a new file with the real values, keeping its format (<name>.acilmis). Scaled numbers and shifted dates are converted back by comparing with the file that was sent; values sent in clear are not touched. Uncertain ones come back in “emin_olunamayan” with count and location: tell the user. Does NOT return the content to you.',
   inputSchema: z.object({
-    dosya: z.string().describe('Etiketli dosyanın tam yolu (izinli klasörlerin içinde), ör. asistanın yazdığı .maskeli ya da yanıt dosyası'),
-    cikti: z.string().optional().describe('Gerçek değerli dosyanın yolu (varsayılan: kaynağın yanında .acilmis). Var olan başka bir dosya ise uzerine_yaz gerekir.'),
-    sayilar: z.boolean().optional().describe('Ölçeklenmiş sayıları geri çevir (varsayılan açık)'),
-    tarihler: z.boolean().optional().describe('Kaydırılmış tarihleri geri al (varsayılan açık)'),
+    dosya: z.string().describe('Full path of the tagged file (inside the allowed folders), e.g. the .maskeli file or the answer file written by the assistant'),
+    cikti: z.string().optional().describe('Path of the file with real values (default: next to the source with .acilmis). If another existing file, uzerine_yaz is required.'),
+    sayilar: z.boolean().optional().describe('Convert scaled numbers back (on by default)'),
+    tarihler: z.boolean().optional().describe('Shift dates back (on by default)'),
     emin_olunamayan: BELIRSIZ,
-    uzerine_yaz: z.boolean().optional().describe('cikti zaten varsa üstüne yaz (varsayılan kapalı; yalnız kullanıcı açıkça isterse)')
+    uzerine_yaz: z.boolean().optional().describe('Overwrite cikti if it exists (off by default; only when the user explicitly asks)')
   }),
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
 }, run(a => I.geriAcDosya(cfg, a)));
 
 server.registerTool('yaniti_kaydet', {
-  title: 'Yanıtı gerçek değerlerle kaydet',
-  description: 'Etiketlerle yazdığın yanıtı alır, gerçek değerlerle kullanıcının belirttiği dosyaya yazar. Ölçeklenmiş sayılar ve bunlardan yaptığın hesaplar geri çevrilir; yüzde, adet, yıl ve açık gönderilmiş sayılara dokunulmaz. Tutarları para birimiyle yaz (ör. 1.250 TL) ki tanınsın. Emin olunamayanlar adetle döner. İçeriği sana döndürmez.',
+  title: 'Save the answer with real values',
+  description: 'Takes the answer you wrote with labels and writes it with real values to the file the user names. Scaled numbers and the calculations you made from them are converted back; percentages, counts, years and numbers sent in clear are not touched. Write amounts with their currency (e.g. 1.250 TL) so they are recognised. Uncertain ones come back with a count. Does not return the content to you.',
   inputSchema: z.object({
-    metin: z.string().describe('Etiketlerle ([PERSONEL_1] gibi) ve maskeli sayılarla yazdığın yanıt metni'),
-    cikti: z.string().describe('Yazılacak dosya, ör. .../rapor.md (izinli klasörlerin içinde)'),
-    sayilar: z.boolean().optional().describe('Ölçeklenmiş sayıları ve bunlardan yapılan hesapları geri çevir (varsayılan açık)'),
-    tarihler: z.boolean().optional().describe('Kaydırılmış tarihleri geri al (varsayılan açık)'),
+    metin: z.string().describe('Your answer text written with labels (such as [PERSONEL_1]) and masked numbers'),
+    cikti: z.string().describe('File to write, e.g. .../report.md (inside the allowed folders)'),
+    sayilar: z.boolean().optional().describe('Convert scaled numbers and calculations made from them back (on by default)'),
+    tarihler: z.boolean().optional().describe('Shift dates back (on by default)'),
     emin_olunamayan: BELIRSIZ,
-    uzerine_yaz: z.boolean().optional().describe('cikti zaten varsa üstüne yaz (varsayılan kapalı; yalnız kullanıcı açıkça isterse, eski dosya kaybolur)')
+    uzerine_yaz: z.boolean().optional().describe('Overwrite cikti if it exists (off by default; only when the user explicitly asks; the old file is lost)')
   }),
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
 }, run(a => I.yanitiKaydet(cfg, a)));
 
 server.registerTool('sablonlari_listele', {
-  title: 'Şablonları listele',
-  description: 'Kayıtlı maskeleme şablonlarını (ad, sütun başlıkları ve işlemleri) listeler. Şablonlar web sürümünde “Dosyaya al” ile indirilip şablon klasörüne konur.',
+  title: 'List templates',
+  description: 'Lists saved masking templates (name, column headers and actions). Templates are downloaded with “Save to file” in the web version and placed in the template folder.',
   inputSchema: z.object({}), annotations: { readOnlyHint: true }
 }, run(() => ({ klasor: cfg.tplDir, sablonlar: I.sablonlar(cfg).map(x => ({ ad: x.profile.name, sutunlar: x.profile.columns.map(c => ({ baslik: c.header, islem: c.action })) })) })));
 
 server.registerTool('anahtar_ozeti', {
-  title: 'Anahtar özeti',
-  description: 'Anahtarda kaç etiket olduğunu türlerine göre verir. Gerçek değer döndürmez.',
+  title: 'Key summary',
+  description: 'Returns how many labels the key holds, by type. Returns no real values.',
   inputSchema: z.object({}), annotations: { readOnlyHint: true }
 }, run(() => I.anahtarOzeti(cfg)));
 
