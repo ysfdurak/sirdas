@@ -34,7 +34,54 @@
   "gecersiz": "Sayı/tarih giren form yok; dosya ve yapıştırma girdileri hoyrat testinde (test/ekran/hoyrat.py) denenir.",
   "bos": "Kaydedilen kayıt yok; boş maskeleme 'seçim yok' iletisiyle durur (duman testi).",
   "dosya": "İndirilen dosyaların içi Node testlerinde açılıp denetlenir (mcp/sizinti.test.mjs, mcp/ofis.test.mjs).",
-  "rastgele": "Rastgele yürüyüş hoyrat testinin maymun bölümünde (test/ekran/hoyrat.py --yalniz maymun).",
-  "taslak": "Dil değiştirmek sayfayı yeniden yükler; maskeleme anahtarı kaydedilmemişse tarayıcı çıkmadan önce sorar (src/app.js › beforeunload). Yazılan yanıt metni korunmaz: tur 2 bulgusu (düşük), ürün kararı bekliyor."
- }
+  "rastgele": "Rastgele yürüyüş hoyrat testinin maymun bölümünde (test/ekran/hoyrat.py --yalniz maymun)."
+ },
+ "taslak": [
+  {
+   "ad": "Yanıt kutusu, örnek veride TR→EN",
+   "alan": "#reply",
+   "adimlar": [
+    {
+     "js": "() => { document.querySelector('#reply').value = '' }"
+    }
+   ],
+   "deger": "benim yanıtım",
+   "olaylar": [
+    "dil_en"
+   ],
+   "olay_adimlari": {
+    "dil_en": [
+     {
+      "tikla": "#langSwitch a[lang=en]"
+     }
+    ]
+   }
+  },
+  {
+   "ad": "Yanıt kutusu, örnek veride EN→TR",
+   "alan": "#reply",
+   "adimlar": [
+    {
+     "tikla": "#langSwitch a[lang=en]"
+    },
+    {
+     "bekle": 900
+    },
+    {
+     "js": "() => { document.querySelector('#reply').value = '' }"
+    }
+   ],
+   "deger": "my reply",
+   "olaylar": [
+    "dil_tr"
+   ],
+   "olay_adimlari": {
+    "dil_tr": [
+     {
+      "tikla": "#langSwitch a[lang=tr]"
+     }
+    ]
+   }
+  }
+ ]
 }
