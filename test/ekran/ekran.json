@@ -83,5 +83,6 @@
     ]
    }
   }
- ]
+ ],
+ "iki_sekme": [{"ad": "Şablonlar", "a": [{"yaz": ["#tplName", "Birinci"]}, {"tikla": "#tplSave"}], "b": [{"yaz": ["#tplName", "İkinci"]}, {"tikla": "#tplSave"}], "kontrol": "() => { const a = JSON.parse(localStorage.getItem(\"sirdas_sablonlar\") || \"[]\").map(x => x.name); return a.includes(\"Birinci\") && a.includes(\"İkinci\") || \"kayıtta \" + a.join(\", \") }"}]
 }

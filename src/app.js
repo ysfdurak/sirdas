@@ -1059,7 +1059,14 @@
   /* ---------------- Şablonlar ---------------- */
   const TPL_KEY = 'sirdas_sablonlar';
   let tplMem = null;
-  function tpls() { if (tplMem) return tplMem; try { tplMem = JSON.parse(store.get(TPL_KEY) || '[]').filter(S.validProfile); } catch { tplMem = []; } return tplMem; }
+  // Liste her okumada depodan alınır: başka sekmenin kaydettiği şablon, bu sekmenin sonraki kaydıyla silinmesin
+  // (Aralık 2026, ekran testi iki_sekme). Saklama kapalıysa (get null) bellekteki liste kullanılır.
+  function tpls() {
+    const ham = store.get(TPL_KEY);
+    if (ham == null) return tplMem || (tplMem = []);
+    try { tplMem = JSON.parse(ham).filter(S.validProfile); } catch { tplMem = tplMem || []; }
+    return tplMem;
+  }
   function saveTpls(list) { tplMem = list; store.set(TPL_KEY, JSON.stringify(list)); }
   function renderTplSel(selectName) {
     const sel = $('tplSel'), list = tpls(); sel.textContent = '';
