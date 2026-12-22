@@ -52,6 +52,7 @@ function sitePage(lang) {
   body = body.replace('<!--@FONTS-->\n', '');
   body = body.replace('<!--@SCRIPTS-->', `<script>window.SIRDAS_ENV={xlsxUrl:'/lib/xlsx.full.min.js',exceljsUrl:'/lib/exceljs.min.js',jszipUrl:'/lib/jszip.min.js',pdfUrl:'/lib/pdf.min.mjs',pdfWorkerUrl:'/lib/pdf.worker.min.mjs',workerUrl:'/src/worker.js'}</script>
 <script src="/src/ice-aktarma.js?v=${VERSION}"></script>
+<script src="/src/ortak-zaman.js?v=${VERSION}"></script>
 <script src="/src/core.js?v=${VERSION}"></script>
 <script src="/src/ofis.js?v=${VERSION}"></script>
 <script src="/src/i18n.js?v=${VERSION}"></script>
@@ -107,7 +108,7 @@ function ozetliCsp(sayfa) {
 }
 
 function artifactPage() {
-  const core = read('src/ice-aktarma.js') + '\n' + read('src/core.js'), ofis = read('src/ofis.js'), worker = read('src/worker.js'), i18n = read('src/i18n.js'), app = read('src/app.js');
+  const core = read('src/ice-aktarma.js') + '\n' + read('src/core.js'), ofis = read('src/ofis.js'), worker = read('src/worker.js'), i18n = read('src/i18n.js'), app = read('src/ortak-zaman.js') + '\n' + read('src/app.js');
   const J = 'https://cdn.jsdelivr.net/npm/';
   const env = { artifact: true, xlsxUrl: J + '@e965/xlsx@0.20.3/dist/xlsx.full.min.js', exceljsUrl: J + 'exceljs@4.4.0/dist/exceljs.min.js', jszipUrl: J + 'jszip@3.10.1/dist/jszip.min.js', pdfUrl: J + 'pdfjs-dist@4.10.38/legacy/build/pdf.min.mjs', pdfWorkerUrl: J + 'pdfjs-dist@4.10.38/legacy/build/pdf.worker.min.mjs', workerSrc: core + '\n' + worker };
   const inline = s => s.replace(/<\/script/gi, '<\\/script');

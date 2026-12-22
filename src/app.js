@@ -1254,7 +1254,7 @@
 
     // anahtar
     const b64u = s => btoa(unescape(encodeURIComponent(s))), unb64u = s => decodeURIComponent(escape(atob(s)));
-    const today = () => new Date().toISOString().slice(0, 10);
+    const today = () => OrtakZaman.yerelGun();
     $('factorSet').onclick = () => factorAction($('factorIn').value);
     $('factorIn').onkeydown = e => { if (e.key === 'Enter') factorAction($('factorIn').value); };
     $('factorNew').onclick = () => factorAction();
