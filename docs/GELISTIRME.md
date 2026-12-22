@@ -7,6 +7,8 @@ Bu belge, projeyi kendin değiştirebilmen ve sorulduğunda anlatabilmen için y
 ```
 sirdas/
 ├─ src/core.js        ← ÇEKİRDEK: maskeleme, geri açma, şablon, şifreleme, XML tarayıcı, JSON/XML alanları. DOM ve ağ yok.
+├─ src/ice-aktarma.mjs ← portföyün ortak içe aktarma paketi (kodlama, ayraç, CSV, başlık anahtarı); esitle.sh ile kopyalanır, elle değişmez
+├─ src/ice-aktarma.js ← ÜRETİLİR (tools/ice-aktarma-uret.mjs, build.mjs da çalıştırır): paketin klasik betik eşi, core.js'ten önce yüklenir
 ├─ src/ofis.js        ← Office katmanı: biçimli Excel (ExcelJS), Word ve PowerPoint (JSZip), PDF metni (pdf.js)
 ├─ src/app.js         ← web arayüzü (ekran, seçim, dosya işleri)
 ├─ src/i18n.js        ← Türkçe ve İngilizce arayüz metinleri
