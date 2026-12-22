@@ -149,7 +149,7 @@ with sync_playwright() as p:
     pg2 = b.new_page(locale='en-US'); hata2 = []; pg2.on('pageerror', lambda e: hata2.append(str(e)))
     pg2.goto(URL + 'en/index.html', wait_until='domcontentloaded')
     pg2.set_input_files('#file', {'name': 'sales.csv', 'mimeType': 'text/csv', 'buffer': b'Customer,Amount\nAcme,"1,234.50"\nBolt,99.00\n'})
-    pg2.wait_for_function("document.body.innerText.includes('Acme')"); pg2.wait_for_timeout(600)
+    pg2.get_by_text('Acme').first.wait_for(state='attached'); pg2.wait_for_timeout(600)
     ok('açılışta hemen dosya açınca hata yok, örnek cevap kalmıyor', not hata2 and not pg2.input_value('#reply').strip())
     b.close()
 print('SONUÇ:', 'hepsi geçti' if all(sonuc) else 'HATA')
