@@ -869,7 +869,7 @@
     if (e?.code === 'too_many_pages') return t('tooManyPages', { f: name, n: nf(e.pages), m: nf(e.max) });
     return null;
   }
-  /** Metin dosyası: UTF-8 değilse Türkçe Windows kodlaması (S.decodeText); kullanıcıya hangi kodlamayla okunduğu söylenir. */
+  /** Metin dosyası: kodlama ortak paketten (S.decodeText → metinCoz); enc paketin döndürdüğü kodlama, windows-1254 ise kullanıcıya söylenir. */
   const fileText = async f => S.decodeText(new Uint8Array(await f.arrayBuffer()));
   const encNote = enc => (enc === 'windows-1254' ? t('readEnc') : '');
   async function readFile(file) {

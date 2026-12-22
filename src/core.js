@@ -2,6 +2,8 @@
  * Sırdaş çekirdeği
  * Web arayüzü, arka plan hesaplayıcısı (Worker), MCP sunucusu ve testler bu dosyayı ortak kullanır.
  * DOM'a ve ağa dokunmaz: girdi alır, sonuç döndürür. Tarayıcıda `Sirdas`, Node'da `require('./core.js')`.
+ * Metin dosyasının kodlaması, CSV ayrıştırma, ayraç ve başlık anahtarı portföyün ortak içe aktarma paketinden gelir
+ * (src/ice-aktarma.mjs → üretilen src/ice-aktarma.js; tarayıcıda core.js'ten önce yüklenir). Bu işler burada yeniden yazılmaz.
  *
  * Bölümler:
  *  1. Metin yardımcıları      6. Tablo maskeleme (maskBook)
@@ -11,10 +13,13 @@
  *  5. Sayı ve tarih          10. Tablo okuma yardımcıları
  */
 (function (root, factory) {
-  const api = factory();
-  if (typeof module === 'object' && module.exports) module.exports = api;
+  const node = typeof module === 'object' && module.exports;
+  const IA = node ? require('./ice-aktarma.js') : root.IceAktarma;
+  if (!IA) throw new Error('src/ice-aktarma.js core.js\'ten önce yüklenmeli');
+  const api = factory(IA);
+  if (node) module.exports = api;
   else root.Sirdas = api;
-})(typeof self !== 'undefined' ? self : this, function () {
+})(typeof self !== 'undefined' ? self : this, function (IA) {
   'use strict';
   const VERSION = '1.3.4';
 
@@ -23,7 +28,12 @@
   const clean = s => tl(s).replace(/\s+/g, ' ').trim();
   const digits = s => String(s).replace(/\D/g, '');
   const normValue = s => String(s).replace(/\s+/g, ' ').trim();
-  const normHeader = h => clean(h).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  // Başlık anahtarı ortak paketten: "EMAIL" → email, "IBAN" → iban, "TC KIMLIK" → tc_kimlik, "Adı Soyadı" → adi_soyadi.
+  // Eskiden tr küçültmesi kullanılıyordu ("EMAIL" → "emaıl") ve büyük harfli kişisel veri sütunu tanınmıyordu (1.3.5).
+  // Sözcükler "_" ile ayrılır; anahtarı sözcüklerine ayırmak için headWords. Paket Latin dışı harfleri atar; yalnız Latin
+  // dışı harfli başlık ("Имя") boş anahtar alıp başka sütunla karışmasın diye o durumda harfleri korunur.
+  const normHeader = h => IA.baslikAnahtari(h) || String(h ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '');
+  const headWords = h => normHeader(h).split('_').filter(Boolean);
   const L = '(?<![\\p{L}\\p{N}])', R = '(?![\\p{L}\\p{N}])';
   const CAP = '(?:\\p{Lu}\\p{Ll}+|\\p{Lu}{2,})';
   const TRMAP = { 'Ç': 'C', 'Ğ': 'G', 'İ': 'I', 'I': 'I', 'Ö': 'O', 'Ş': 'S', 'Ü': 'U', 'Â': 'A', 'Î': 'I', 'Û': 'U' };
@@ -453,7 +463,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     TUTAR: 'maaş|ücret|gelir|salary'
   };
   const COL_MAP = new Map();
-  for (const c in COLS) COLS[c].split('|').forEach(h => COL_MAP.set(h, c));
+  for (const c in COLS) COLS[c].split('|').forEach(h => COL_MAP.set(normHeader(h), c)); // başlıkla aynı anahtar biçimi
 
   /** Başlığa bakarak kişisel veri sütunu önerir: { sütunNo: 'AD' } */
   function suggestColumns(headerRow, cats) {
@@ -467,12 +477,12 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   const MONEY_HEAD = /(?<!\p{L})(?:tutar|maliyet|butce|gider|gelir|ciro|bakiye|fark|ucret|fiyat|maas|masraf|borc|alacak|odeme|bedel|tl|try|usd|eur|cost|budget|amount|price|revenue|expense|balance|salary)/u;
   /** Başlığın söylediği tür: 'code' (Vergi No) · 'rate' (Pay, Oran, Marj %) · 'qty' (Adet, Stok) · '' */
   function headKind(h) {
-    const f = foldText(normHeader(h || '')), w = f.split(' ');
+    const f = normHeader(h || ''), w = headWords(h || '');
     if (w.some(x => CODE_HEAD.test(x))) return 'code';
     if (/%/.test(h) && !/\(\s*(?:%\s*\d+|\d+\s*%)\s*\)/.test(h) || w.some(x => RATE_HEAD.has(x))) return 'rate'; // "KDV (%20)" tutardır
     return !MONEY_HEAD.test(f) && w.some(x => QTY_HEAD.has(x)) ? 'qty' : '';
   }
-  const CODE_HEAD = /^(?:no|nosu|numara|numarası|kod|kodu|id|code|number|ref|referans|barkod|barcode|sku|sicil|poz)$/;
+  const CODE_HEAD = /^(?:no|nosu|numara|numarasi|kod|kodu|id|code|number|ref|referans|barkod|barcode|sku|sicil|poz)$/; // başlık sözcüğü (headWords: ASCII)
   /**
    * Sütun seçilince önerilen işlem. values: hücrelerin görünen metni, raws: Excel'deki ham değerleri.
    * Kod sütunu (başlığı No, Kod, ID… ya da değerleri 1001, 1002, 1003 gibi ardışık) etiketlenir: ölçeklenen kod başka bir müşterinin koduna dönüşebilir.
@@ -502,7 +512,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     // bilinen tek bir değer (ör. bir maliyet) katsayıyı, katsayı da bütün kimlik numaralarını verir (MCP turu, 19 Aralık 2026).
     if (identityColumn(header, values)) return 'tag';
     if (pct / n >= 0.7) return 'bucket';
-    if (ints === num && (normHeader(header || '').split(' ').some(w => CODE_HEAD.test(w)) || (ints >= 4 && seq === ints - 1))) return 'tag';
+    if (ints === num && (headWords(header || '').some(w => CODE_HEAD.test(w)) || (ints >= 4 && seq === ints - 1))) return 'tag';
     return 'scale';
   }
 
@@ -1065,7 +1075,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     const r = key.rec || newRec(), old = CTX.get(r); if (old && old.factor === key.factor && old.shift === key.dayShift && old.nH === key.scaled.headers.length + '|' + key.dated.headers.length) return old;
     const H = new Set(key.scaled.headers), D = new Set(key.dated.headers), byHead = new Map(), sheets = new Map();
     for (const k in r.cols) { const [s, h] = k.split('\u0001'); if (h[0] !== '#' && h[0] !== '/') { if (!byHead.has(h)) byHead.set(h, new Set()); byHead.get(h).add(r.cols[k]); if (!sheets.has(s)) sheets.set(s, new Set()); sheets.get(s).add(h); } }
-    const heads = [...H].flatMap(h => foldText(h).split(' ')).filter(w => w.length >= 3 && !/^(?:usd|eur|gbp|try)$/.test(w));
+    const heads = [...H].flatMap(h => foldText(h).split(/[\s_]+/)).filter(w => w.length >= 3 && !/^(?:usd|eur|gbp|try)$/.test(w));
     const dm = new Map(), my = new Set(), openDm = new Set();
     for (const d in r.days) { const [y, m, g] = d.split('-'), k = m + '-' + g; if (!dm.has(k)) dm.set(k, []); dm.get(k).push(d); my.add(y + '-' + m); }
     for (const d in r.openDays) openDm.add(d.slice(d.indexOf('-') + 1));
@@ -1682,12 +1692,12 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
    */
   function askColumn(vals, head, isOpen, scaled) {
     const v = vals.filter(x => x).map(Math.abs); if (!v.length || v.filter(isOpen).length >= v.length * 0.6) return false;
-    const f = foldText(normHeader(head)), kind = headKind(head), ints = v.every(Number.isInteger), money = MONEY_HEAD.test(f) || WITH_MULT.test(foldText(head)), max = Math.max(...v.slice(0, 5000));
+    const f = normHeader(head), kind = headKind(head), ints = v.every(Number.isInteger), money = MONEY_HEAD.test(f) || WITH_MULT.test(foldText(head)), max = Math.max(...v.slice(0, 5000));
     if (kind === 'code' && ints) return false;
     if (money) return true;
-    if (ints && v.every(x => x >= 1900 && x < 2100) && (v.length > 1 || /(?:^|\s)(?:yil|year|sene|donem|period)/.test(f))) return false;
+    if (ints && v.every(x => x >= 1900 && x < 2100) && (v.length > 1 || /(?:^|_)(?:yil|year|sene|donem|period)/.test(f))) return false;
     if (max <= 100 && !/\d/.test(head) && (PCT_HEAD.test(f) || /%/.test(head))) return false; // "Marj %"; "KDV %20" tutardır
-    if (ints && kind === 'qty' && QTY_HEAD.has(f.split(' ').pop()) && max < Math.max(1000, scaled / 10)) return false; // tutarlarla aynı büyüklükteki "Gün" gün değildir
+    if (ints && kind === 'qty' && QTY_HEAD.has(f.split('_').pop()) && max < Math.max(1000, scaled / 10)) return false; // tutarlarla aynı büyüklükteki "Gün" gün değildir
     return v.some(x => x >= 100 || (!Number.isInteger(x) && x > 1) || (x >= 10 && x >= scaled / 10));
   }
   const cellNum = (v, lang) => { if (typeof v === 'number') return v; if (typeof v !== 'string' || isPct(v)) return null; const p = parseNumber(v.trim(), lang); return p ? p.n * multOf(p.style) : null; };
@@ -2155,7 +2165,19 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     // Aynı numaranın +90'lı ve 0'lı yazılışı tek girdidir (1.3.0); eski anahtarın girdileri yeni adlarıyla bulunur.
     for (const [old, e] of Object.entries(k.entries || {})) if (/^TEL\|\d+$/.test(old)) { const nk = 'TEL|' + telKey(old.slice(4)); if (nk !== old && !k.entries[nk]) { delete k.entries[old]; k.entries[nk] = Object.assign({}, e, { key: nk }); } }
     if (k.rec) k.rec = Object.assign(newRec(), k.rec);
-    return Object.assign(base, k, { scaled: Object.assign({ headers: [] }, k.scaled), dated: Object.assign({ headers: [] }, k.dated), sheetNames: k.sheetNames || {}, excluded: k.excluded || [] });
+    // 1.3.5'ten önceki anahtar başlıkları eski biçimde ("birim fiyat", "maaş") saklıyordu; ortak başlık anahtarına çevrilir
+    // ("birim_fiyat", "maas"). Çeviri aynı anahtarı değiştirmez, iki kez çalışması zararsızdır.
+    const heads = x => Object.assign({ headers: [] }, x, { headers: [...new Set(((x && x.headers) || []).map(normHeader).filter(Boolean))] });
+    if (k.rec && k.rec.cols) {
+      const cols = {};
+      for (const [key0, st] of Object.entries(k.rec.cols)) {
+        const i = key0.indexOf('\u0001'), h = i < 0 ? '' : key0.slice(i + 1);
+        const nk = i < 0 || h[0] === '#' || h[0] === '/' ? key0 : normHeader(h) ? key0.slice(0, i + 1) + normHeader(h) : null; if (!nk) continue;
+        cols[nk] = cols[nk] !== undefined && cols[nk] !== st ? '?' : st;
+      }
+      k.rec.cols = cols;
+    }
+    return Object.assign(base, k, { scaled: heads(k.scaled), dated: heads(k.dated), sheetNames: k.sheetNames || {}, excluded: k.excluded || [] });
   }
   /** Yüklenen anahtarda bu oturumdakiyle aynı etiketi başka değere vermiş olanlar: [etiket]. Birleştirilince bu oturumun değeri geçerli kalır. */
   function keyClashes(a, b) { const m = new Map(Object.values(a.entries).map(e => [e.token, e.key])); return Object.values(b.entries).filter(e => m.has(e.token) && m.get(e.token) !== e.key && !a.entries[e.key]).map(e => e.token); }
@@ -2176,19 +2198,17 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   }
 
   /* ---------------- 10. Tablo okuma yardımcıları ---------------- */
-  /** Excel'den kopyalanan ya da CSV metnini satır/sütun dizisine çevirir. */
+  /**
+   * Excel'den kopyalanan ya da CSV metnini satır/sütun dizisine çevirir. Ayraç ve ayrıştırma ortak paketten (ayracBul,
+   * csvAyristir): tırnak yalnız hücre başında açılır ('12" boru' düz metindir), tırnak içindeki satır sonu hücrede kalır.
+   * tabloOku kullanılmaz: maskeleme aracı satır atlamamalı (boş ve örnek satır, başlığın üstündeki satırlar çıktıda da yerinde kalır).
+   */
   function parseTable(text) {
-    // Satırlara tırnak dışındaki satır sonlarından böl: tırnak içinde satır sonu olan hücre tek hücre kalır.
-    const src = String(text).replace(/\r\n?/g, '\n'), lines = []; let st = 0, q = false;
-    for (let i = 0; i <= src.length; i++) {
-      if (i === src.length || (src[i] === '\n' && !q)) { lines.push(src.slice(st, i)); st = i + 1; }
-      else if (src[i] === '"') q = !q;
-    }
-    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-    if (!lines.length) return null;
-    const d = ['\t', ';', '|', ','].map(x => [x, splitCells(lines[0], x).length]).sort((a, b) => b[1] - a[1])[0][0];
-    const unq = t => { const v = t.trim(); return /^".*"$/s.test(v) ? v.slice(1, -1).replace(/""/g, '"') : v; };
-    return lines.map(l => splitCells(l, d).map(c => unq(c.t)));
+    const src = String(text).replace(/^\uFEFF/, '');
+    if (!src.trim()) return null;
+    const rows = IA.csvAyristir(src, IA.ayracBul(src)).map(r => r.map(c => c.trim()));
+    while (rows.length && rows[rows.length - 1].every(c => !c)) rows.pop();
+    return rows.length ? rows : null;
   }
   /** Kitabı her satırı aynı genişlikte, metin hücreli hale getirir. */
   /**
@@ -2326,23 +2346,22 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
 
   /* ---------------- 13a. Dosya metni: kodlama ve JSON sayıları ---------------- */
   /**
-   * Bayttan metin. UTF-8 değilse Türkçe Windows (windows-1254) denenir: Excel'in "CSV" kaydı böyledir, yanlış okununca
-   * harfler bozulur ve gizlenecek adlar eşleşmez. XML kendi kodlamasını bildiriyorsa o kullanılır. Dönüş: { text, enc }
+   * Bayttan metin (CSV, TSV, TXT, JSON, XML dosyası). Kodlama ortak paketten (metinCoz): BOM, katı UTF-8, olmazsa Türkçe
+   * Windows (windows-1254, Excel'in "CSV" kaydı). Dönüş: { text, enc }; enc paketin kodlama adıdır (utf-8, utf-8-bom,
+   * utf-16le, utf-16be, windows-1254) ya da XML'in bildirdiği kodlama. Sırdaş'a özgü olan: UTF-8 olmayan XML kendi bildirdiği
+   * kodlamayla okunur (paket XML bildirimine bakmaz); boş dosya boş metindir. .xlsx/.ods bu yoldan geçmez (SheetJS okur).
+   * Metin olmayan dosya (program, resim, "CSV" adlı zip) reddedilir: limitError('not_text') (1.2.8, hoyrat testi).
    */
   function decodeText(bytes) {
-    const r = decodeBytes(bytes);
-    // Metin olmayan dosya (program, resim) reddedilir; "CSV" diye verilen ikili dosya maskelenmeden geçmesin (1.2.8, hoyrat testi).
-    if (r.text.includes('\u0000')) throw limitError('not_text');
-    return r;
-  }
-  function decodeBytes(bytes) {
-    const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), dec = (e, o) => new TextDecoder(e, o).decode(u);
-    if (u[0] === 0xff && u[1] === 0xfe) return { text: dec('utf-16le'), enc: 'utf-16le' };
-    if (u[0] === 0xfe && u[1] === 0xff) return { text: dec('utf-16be'), enc: 'utf-16be' };
-    try { return { text: dec('utf-8', { fatal: true }), enc: 'utf-8' }; } catch { /* UTF-8 değil */ }
-    const head = String.fromCharCode(...u.subarray(0, 200)).match(/^<\?xml[^>]*encoding=["']([\w-]+)["']/);
-    if (head && !/utf-?8/i.test(head[1])) { try { return { text: dec(head[1]), enc: head[1].toLowerCase() }; } catch { /* bilinmeyen ad */ } }
-    return { text: dec('windows-1254'), enc: 'windows-1254' };
+    const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    let r;
+    try { r = IA.metinCoz(u); }
+    catch (e) { if (e && e.kod === 'bos') return { text: '', enc: 'utf-8' }; if (e instanceof IA.IceAktarmaHatasi) throw limitError('not_text', { reason: e.kod }); throw e; }
+    if (r.kodlama === 'windows-1254') {
+      const head = String.fromCharCode(...u.subarray(0, 200)).match(/^<\?xml[^>]*encoding=["']([\w-]+)["']/);
+      if (head && !/utf-?8/i.test(head[1])) { try { return { text: new TextDecoder(head[1]).decode(u), enc: head[1].toLowerCase() }; } catch { /* bilinmeyen ad */ } }
+    }
+    return { text: r.metin, enc: r.kodlama };
   }
   /** Çıktı her zaman UTF-8 yazılır; XML bildirimi başka kodlama söylüyorsa düzeltilir, yoksa dosya açılınca harfler bozulur. */
   const asUtf8 = xml => String(xml).replace(/^\ufeff/, '').replace(/^(<\?xml[^>]*encoding=["'])(?!utf-8["'])[\w-]+/i, '$1UTF-8');
@@ -2640,6 +2659,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     makeProfile, applyProfile, profileScore, validProfile,
     encryptKey, decryptKey, parseTable, makeSheet,
     maskTexts, entryFor, xmlScan, xmlApply, decodeXml, encodeXml, redistribute, localName, structFields, maskStruct, restoreStruct, walkJSON, decimalsOf: n => decimalsOf(n), roundest,
-    LIMITS, limitError, zipInflated, checkZip, fileLimit
+    LIMITS, limitError, zipInflated, checkZip, fileLimit,
+    iceAktarma: IA // ortak içe aktarma paketi (ayracBul, csvAyristir, metinCoz…): MCP ve eklenti ayrı kod yazmasın
   };
 });

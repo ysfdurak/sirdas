@@ -1,6 +1,6 @@
 /* Sırdaş arka plan hesaplayıcısı: büyük tablolarda sayfa donmasın diye maskeleme burada çalışır.
    Tablo bir kez yüklenir ("load"), sonra her seçim değişikliğinde yalnızca anahtar ve ayarlar gelir ("mask"). */
-if (typeof Sirdas === 'undefined') self.importScripts('core.js');
+if (typeof Sirdas === 'undefined') self.importScripts('ice-aktarma.js', 'core.js');
 let book = null;
 self.onmessage = e => {
   const m = e.data;
