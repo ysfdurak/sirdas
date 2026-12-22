@@ -102,8 +102,10 @@
   // Saat dilimi köprüsü: SheetJS tarihleri yerel saatle ("2 Mart 00:00 bu bilgisayarda"), ExcelJS ise UTC ile
   // okur/yazar. Dönüştürmeden yazınca İstanbul'da 2 Mart 1 Mart'a dönüyor, New York'ta hücreye saat kesri ekleniyordu.
   // Excel'in kendisi saat dilimi tutmaz; ekranda görünen gün ve saat iki yönde de aynı kalmalı.
-  const toExcelDate = d => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds()));
-  const fromExcelDate = d => new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds());
+  // Excel 1900'ü artık yıl sayar: 1 Mart 1900'den önceki seri numaralarında (süre, yalnız saat) SheetJS ile ExcelJS bir gün ayrı düşer.
+  const eski = d => (d.getTime() < Date.UTC(1900, 2, 1) ? 864e5 : 0);
+  const toExcelDate = d => { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds())); return new Date(x.getTime() - eski(x)); };
+  const fromExcelDate = d0 => { const d = new Date(d0.getTime() + eski(d0)); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()); };
   async function excelMaskPreserve(bytes, book, res, cfg = {}) {
     const ExcelJS = need('ExcelJS');
     const wb = new ExcelJS.Workbook();
@@ -207,8 +209,8 @@
     let formulas = 0;
     for (const ws of wb.worksheets) {
       let headRow = 0; const heads = {}, fs = [], name = (!opts.maskedPlaces && ren[ws.name]) || ws.name;
-      ws.eachRow({ includeEmpty: false }, (row, n) => { if (headRow) return; headRow = n; row.eachCell((c, ci) => { heads[ci] = textOf(c.value); }); });
-      const first = Math.min(...Object.keys(heads).map(Number)), body = [];
+      ws.eachRow({ includeEmpty: false }, (row, n) => { if (headRow) return; headRow = n; row.eachCell((c, ci) => { heads[ci] = c.isMerged && c.master !== c ? null : textOf(c.value); }); }); // birleşik başlığın öteki hücreleri boştur; ExcelJS onlarda da ilk hücrenin yazısını verir
+      const first = Math.min(...Object.keys(heads).filter(k => heads[k] != null && String(heads[k]).trim()).map(Number)) - S.headAt(key, ws.name), body = [];
       ws.eachRow({ includeEmpty: false }, (row, n) => { if (n <= headRow) return; const a = []; row.eachCell({ includeEmpty: false }, (c, ci) => { const v = c.type === FORMULA ? c.result : textOf(c.value); if (typeof v === 'number' || typeof v === 'string') a[ci - first] = v; }); body.push(a); });
       const hs = []; for (const ci in heads) hs[ci - first] = heads[ci]; const cols = S.answerColumns(key, ws.name, Array.from(hs, h => h ?? ''), body, opts.lang);
       ws.eachRow({ includeEmpty: false }, (row, n) => {
@@ -219,6 +221,7 @@
           if (cell.type === FORMULA) { fs.push({ cell, f: cell.formula, v: cell.value, res: cell.result, o, head }); return; }
           let v = textOf(cell.value); if (v == null) return;
           if (v instanceof Date) v = fromExcelDate(v);
+          if (n === headRow && S.sentHead(key, ws.name, v)) { o.numbers = false; o.dates = false; }
           const r = T.add(S.restoreValue(v, key, o, head), `${name}!${cell.address}`);
           if (r.changed) cell.value = r.value instanceof Date ? toExcelDate(r.value) : r.value;
         });
@@ -253,6 +256,8 @@
       const rg = XLSX.utils.decode_range(ws['!ref']), at = (r, c) => ws[XLSX.utils.encode_cell({ r, c })], labels = {}, heads = [], body = [];
       for (let c = rg.s.c; c <= rg.e.c; c++) { const h = at(rg.s.r, c); heads.push(h ? String(h.v) : ''); }
       for (let r = rg.s.r + 1; r <= rg.e.r; r++) body.push(heads.map((_, i) => { const x = at(r, rg.s.c + i); return x && (x.t === 'n' || x.t === 's') ? x.v : null; }));
+      // Başta boş kalan sütun dosyada kırpılmışsa sıra numaraları maskelerkenki yerine oturtulur
+      const ek = heads.some(h => h.trim()) ? Math.max(0, S.headAt(key, n) - heads.findIndex(h => h.trim())) : 0; for (let k = 0; k < ek; k++) { heads.unshift(''); for (const b of body) b.unshift(null); }
       const cols = S.answerColumns(key, n, heads, body, opts.lang);
       for (const addr of Object.keys(ws)) {
         if (addr[0] === '!') continue;
@@ -261,7 +266,7 @@
         if (cell.f) { const r = S.restoreFormula(cell.f, key, opts, ren); T.add({ ...r, changed: r.changed ? 1 : 0 }, where); cell.f = r.formula; }
         const val = ['d', 'n'].includes(cell.t) ? cell.v : cell.t === 's' ? String(cell.v) : null; if (val == null) continue;
         if (labels[pos.r] === undefined) { labels[pos.r] = ''; for (let c = rg.s.c; c <= rg.e.c; c++) { const x = at(pos.r, c); if (x && x.t === 's') { labels[pos.r] = String(x.v); break; } } }
-        const h = at(rg.s.r, pos.c), r = S.restoreValue(val, key, Object.assign({ typed: true }, opts, { sheet: n, idx: pos.c - rg.s.c, label: labels[pos.r], ...fmtHint(cell.z), ...(pos.r > rg.s.r ? { col: cols[pos.c - rg.s.c] } : {}) }), pos.r > rg.s.r ? (h ? String(h.v) : '') : null);
+        const h = at(rg.s.r, pos.c), sent = pos.r === rg.s.r && S.sentHead(key, n, val), r = S.restoreValue(val, key, Object.assign({ typed: true }, opts, sent ? { numbers: false, dates: false } : {}, { sheet: n, idx: pos.c - rg.s.c + ek, label: labels[pos.r], ...fmtHint(cell.z), ...(pos.r > rg.s.r ? { col: cols[pos.c - rg.s.c + ek] } : {}) }), pos.r > rg.s.r ? (h ? String(h.v) : '') : null);
         if (!cell.f) T.add(r, where);
         if (cell.z) cell.z = openFormat(key)(cell.z);
         if (r.changed) { cell.v = r.value; cell.t = r.value instanceof Date ? 'd' : typeof r.value === 'number' ? 'n' : typeof r.value === 'boolean' ? 'b' : 's'; delete cell.w; delete cell.h; delete cell.r; }

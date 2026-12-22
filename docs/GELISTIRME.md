@@ -224,12 +224,15 @@ pdf.js sayfaların metnini çıkarır ve metin Metin görünümünde maskelenir.
 
 ## 1.3.6 · 22 Aralık 2026 (gerçek dosyalarla sınama)
 
-İnternetten indirilen 600'ü aşkın gerçek Excel dosyasının bütün sütunları maskelendi, maskeli dosyanın içindeki bütün metin tarandı, sonra dosya geri açılıp kaynakla hücre hücre karşılaştırıldı. Testler yeşilken dört hata çıktı:
+İnternetten indirilen 600'ü aşkın gerçek Excel dosyasının bütün sütunları maskelendi, maskeli dosyanın içindeki bütün metin tarandı, sonra dosya geri açılıp kaynakla hücre hücre karşılaştırıldı. Testler yeşilken şu hatalar çıktı:
 
 - **Sızıntı: tarih biçimli hücredeki yazı.** Bir sütun tarih biçimindeyken içine firma adı yazılmışsa SheetJS bu hücreyi "geçersiz tarih" olarak veriyor. Kod onu sayı sandı, önizlemede etiketi gösterdi ama dosyada gerçek yazıyı bıraktı; sızıntı denetimi de "temiz" dedi. Artık okuma sırasında yazıya çevriliyor ve hücre yalnız gerçekten sayıysa atlanıyor.
 - **Çok küçük sayılar 0 oluyordu.** `1.16e-9` gibi bilimsel yazımda ondalık sayısı 0 bulunuyordu; ölçeklenen değer 0'a yuvarlanıyor ve geri açınca kayboluyordu.
 - **Aynı görünen iki sayı karışıyordu.** 117,367 ve 117,443 ekranda "117" göründüğü için aynı etiketi alıyor, geri açınca ikisi de birincisine dönüyordu. Artık ham değer farklıysa etiket de farklı.
 - **Satır girintisi kayboluyordu.** Raporlarda "   Tarım" gibi baştaki boşluk alt kalemi anlatır; etiketle birlikte korunuyor.
+- **Dosya sessizce maskeli kalıyordu.** İlk satırı birleşik bir rapor başlığı olan dosyalarda (kurum raporlarının çoğu böyledir) başlıksız sütunlar sıra numarasıyla tanınır. A sütunu boşsa numaralar bir kayıyor, birleşik başlığın öteki hücreleri de dolu görünüyordu; bütün sayılar ölçekli kalıyordu. İlk başlığın yeri artık anahtara yazılıyor (`#ilk`).
+- **"4SRB", "2a", "0700" ölçekleniyordu** ama geri açarken sayı olarak tanınmıyordu. Geri tanınmayacak yazı artık etiketleniyor.
+- **Süreler bir gün kayıyordu** (1900 artık yıl farkı: SheetJS ile ExcelJS 1 Mart 1900 öncesini ayrı sayar) ve açık gönderilmiş başlıktaki tarih, gövdedeki kaydırılmış bir tarihle çakışınca değişiyordu.
 
 **Bilerek kalan:** Aynı adın büyük/küçük harf farkı ("soil wet" / "Soil wet") tek etiket alır ve ilk yazılışa döner; ayrı etiket vermek yapay zekânın aynı müşteriyi iki ayrı müşteri sanmasına yol açardı. "Toplam" satırları etiketlenmez.
 

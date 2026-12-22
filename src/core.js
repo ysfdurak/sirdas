@@ -29,7 +29,7 @@
   const digits = s => String(s).replace(/\D/g, '');
   const normValue = s => String(s).replace(/\s+/g, ' ').trim();
   // Başlık anahtarı ortak paketten: "EMAIL" → email, "IBAN" → iban, "TC KIMLIK" → tc_kimlik, "Adı Soyadı" → adi_soyadi.
-  // Eskiden tr küçültmesi kullanılıyordu ("EMAIL" → "emaıl") ve büyük harfli kişisel veri sütunu tanınmıyordu (1.3.6).
+  // Eskiden tr küçültmesi kullanılıyordu ("EMAIL" → "emaıl") ve büyük harfli kişisel veri sütunu tanınmıyordu (1.3.5).
   // Sözcükler "_" ile ayrılır; anahtarı sözcüklerine ayırmak için headWords. Paket Latin dışı harfleri atar; yalnız Latin
   // dışı harfli başlık ("Имя") boş anahtar alıp başka sütunla karışmasın diye o durumda harfleri korunur.
   const normHeader = h => IA.baslikAnahtari(h) || String(h ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '');
@@ -1095,6 +1095,8 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
         const all = byHead.get(h); if (all) return all.size === 1 && !all.has('?') && !all.has('o') ? [...all][0] : null; // yeni sayfadaki "Not" sütunu, gönderilen "Not" değildir
         return H.has(h) ? 's' : D.has(h) ? 'd' : null;
       },
+      /** Gönderilen sayfada ilk dolu başlığın sırası (0: ilk sütun) */
+      headAt(sheet) { const n = r.cols[sheet + '\u0001#ilk']; return typeof n === 'number' ? n : 0; },
       /** Yapıştırılan tablonun hangi sayfadan geldiği: başlıkların hepsi tek bir sayfada varsa o sayfa. */
       sheetOf(hs) { const k = hs.map(normHeader).filter(Boolean), m = [...sheets].filter(([, set]) => k.length && k.every(h => set.has(h))); return m.length === 1 ? m[0][0] : null; },
       /** Yeni sütun eklenmiş yanıt tablosu: başlıkların en çok tuttuğu tek sayfa (en az ikisi, biri ölçekli sütun). */
@@ -1342,9 +1344,11 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
             const label = labelFor(x, c);
             if (rule.action === 'drop') return;
             if (rule.action === 'scale') {
-              const p = parseNumber(typeof raw === 'number' ? raw : t, lang);
-              if (p) {
-                const mu = multOf(p.style), y = p.style ? scaleText(p, key.factor, more[c]) : null, n = y ? y.n : formatNumber(p.n * key.factor, p.decimals + 2);
+              const p = typeof raw !== 'number' && /^0\d+$/.test(t) ? null : parseNumber(typeof raw === 'number' ? raw : t, lang); // "0700" tutar değil saat ya da koddur: ölçeklenirse baştaki sıfır geri gelmez
+              const y = p && p.style ? scaleText(p, key.factor, more[c]) : null;
+              // "4SRB", "2a" (dipnot): geri açarken sayı olarak tanınmayacak yazı ölçeklenmez, etiketlenir. Yoksa yanıtta sessizce yanlış değer kalıyordu.
+              if (p && (!y || isPct(t) || amountsIn(y.text, [], lang).list.length)) {
+                const mu = multOf(p.style), n = y ? y.n : formatNumber(p.n * key.factor, p.decimals + 2);
                 o = { p: [{ x: y ? y.text : n, v: t, k: 's' }], n: [n * mu, p.n * mu] }; stats.scaled++; log.num(p.n * mu, n * mu, mu === 1 ? p.decimals : 0, !!(p.style && p.style.grp));
               }
             } else if (rule.action === 'bucket') {
@@ -1458,6 +1462,9 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       const labels = {}, hr = os.sc.hdr && os.out[0];
       if (include) { // gönderilen sütunların hali, gönderildikleri başlık ve sayfa adıyla
         let i = 0; const w = (os.out[0] || []).length;
+        // İlk satırı yalnız B sütununda duran başlıklı rapor ("… yılına göre öğretmenler"): başlıksız sütunlar sıra numarasıyla tanınır.
+        // Okurken ilk dolu sütun başka çıkarsa (A boş) numaralar kayıyor, dosya sessizce maskeli kalıyordu; başlangıç burada yazılır.
+        if (hr) { let j = 0; for (let c = 0; c < w; c++) { if (os.dropped.includes(c)) continue; if (disp1(hr[c]).trim()) { log.rec.cols[outName + '\u0001#ilk'] = j; break; } j++; } }
         for (let c = 0; c < w; c++) { if (os.dropped.includes(c)) continue; const a = (os.sc.cols[c] || {}).action; if (!a && !os.out.some((row, r) => r >= (os.sc.hdr ? 1 : 0) && row[c] != null && row[c] !== '')) { i++; continue; } /* boş gönderilen sütunu (KDV) yapay zekâ doldurur: hali bilinmez */ log.col(outName, hr ? disp1(hr[c]) : '', i++, a ? { scale: 's', date: 'd', bucket: 'b', tag: 't', group: 'g' }[a] || 'o' : 'o'); }
         if (!cfg.hideSheetNames) log.text(os.name);
       }
@@ -1797,6 +1804,9 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     return out;
   }
   /** Başlık satırından, tablonun gönderildiği sayfa (CSV yanıtı için). */
+  /** Bu sayfada bu başlık aynen gönderildi mi? Başlık ölçeklenmez, kaydırılmaz: içindeki "1 Ocak 2002" geri açarken de değişmez. */
+  const sentHead = (key, sheet, text) => typeof text === 'string' && !!normHeader(text) && restoreCtx(key).rec.cols[sheet + '\u0001' + normHeader(text)] !== undefined;
+  const headAt = (key, sheet) => restoreCtx(key).headAt(sheet);
   const sheetFor = (key, headers) => restoreCtx(key).sheetLike(headers);
   const PLAIN = { pre: '', sign: '-', suf: '' };
   /**
@@ -2171,7 +2181,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     // Aynı numaranın +90'lı ve 0'lı yazılışı tek girdidir (1.3.0); eski anahtarın girdileri yeni adlarıyla bulunur.
     for (const [old, e] of Object.entries(k.entries || {})) if (/^TEL\|\d+$/.test(old)) { const nk = 'TEL|' + telKey(old.slice(4)); if (nk !== old && !k.entries[nk]) { delete k.entries[old]; k.entries[nk] = Object.assign({}, e, { key: nk }); } }
     if (k.rec) k.rec = Object.assign(newRec(), k.rec);
-    // 1.3.6'ten önceki anahtar başlıkları eski biçimde ("birim fiyat", "maaş") saklıyordu; ortak başlık anahtarına çevrilir
+    // 1.3.5'ten önceki anahtar başlıkları eski biçimde ("birim fiyat", "maaş") saklıyordu; ortak başlık anahtarına çevrilir
     // ("birim_fiyat", "maas"). Çeviri aynı anahtarı değiştirmez, iki kez çalışması zararsızdır.
     const heads = x => Object.assign({ headers: [] }, x, { headers: [...new Set(((x && x.headers) || []).map(normHeader).filter(Boolean))] });
     if (k.rec && k.rec.cols) {
@@ -2660,7 +2670,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     validTCKN, validVKN, validIBAN, luhn, isCodeLike,
     suggestColumns, suggestAction, identityColumn, newKey, randomFactor, checkFactor, setFactor, upgradeKey, mergeKeys, keyClashes, commit, keyWith, allEntries,
     maskText, maskBook, toAOA, toTSV, numText, toCSV, cellValue, partsToText,
-    restoreText, riskyFormula, tokenIndex, spreadList, answerColumns, sheetFor, restoreValue, restoreSerial, restoreFormula, restoredToText, dateOrder, isPct, isTotal,
+    restoreText, riskyFormula, tokenIndex, spreadList, answerColumns, headAt, sentHead, sheetFor, restoreValue, restoreSerial, restoreFormula, restoredToText, dateOrder, isPct, isTotal,
     parseNumber, formatNumber, parseDate, formatDate, fmtLocal, addDays, niceStep, bucketLabel,
     makeProfile, applyProfile, profileScore, validProfile,
     encryptKey, decryptKey, parseTable, makeSheet,
