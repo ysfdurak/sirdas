@@ -124,7 +124,7 @@
         const val = S.cellValue(v);
         const had = cell.value;
         if ((val === '' || val == null) && (had == null || had === '')) return;
-        if (v && v.raw !== undefined && cell.type !== FORMULA) return; // ad sayı biçiminde: hücre sayı kalır, biçim aşağıda temizlenir
+        if (v && v.raw !== undefined && cell.type !== FORMULA && typeof had === 'number') return; // ad sayı biçiminde: hücre sayı kalır, biçim aşağıda temizlenir
         const changed = !!(v && v.p), formula = cell.type === FORMULA, link = !!cell.hyperlink;
         if (formula) rep.formulas++;
         if (link) rep.links++;
@@ -742,6 +742,8 @@
         for (let c = 0; c < rows[r].length; c++) {
           const cell = ws[XLSX.utils.encode_cell({ r: rg.s.r + k, c: rg.s.c + c })]; if (!cell) continue;
           if (cell.f) formulas[`${r},${c}`] = cell.f;
+          // Tarih biçimli hücredeki yazı ("CONFIDENTIAL", "1018MayComments") SheetJS'ten geçersiz tarih olarak döner; sayı sanılıp maskeli dosyada açık kalıyordu.
+          if (cell.t === 's' && typeof raw[r][c] !== 'string') raw[r][c] = String(cell.v);
           if (cell.t === 'n' && rows[r][c]) rows[r][c] = localNum(String(rows[r][c]), cell.v, lang);
           if (!(raw[r][c] instanceof Date) || !(cell.v instanceof Date)) continue;
           const time = timeOnly(cell);

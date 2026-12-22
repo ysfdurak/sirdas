@@ -21,7 +21,7 @@
   else root.Sirdas = api;
 })(typeof self !== 'undefined' ? self : this, function (IA) {
   'use strict';
-  const VERSION = '1.3.5';
+  const VERSION = '1.3.6';
 
   /* ---------------- 1. Metin yardımcıları ---------------- */
   const tl = s => String(s).toLocaleLowerCase('tr');
@@ -29,7 +29,7 @@
   const digits = s => String(s).replace(/\D/g, '');
   const normValue = s => String(s).replace(/\s+/g, ' ').trim();
   // Başlık anahtarı ortak paketten: "EMAIL" → email, "IBAN" → iban, "TC KIMLIK" → tc_kimlik, "Adı Soyadı" → adi_soyadi.
-  // Eskiden tr küçültmesi kullanılıyordu ("EMAIL" → "emaıl") ve büyük harfli kişisel veri sütunu tanınmıyordu (1.3.5).
+  // Eskiden tr küçültmesi kullanılıyordu ("EMAIL" → "emaıl") ve büyük harfli kişisel veri sütunu tanınmıyordu (1.3.6).
   // Sözcükler "_" ile ayrılır; anahtarı sözcüklerine ayırmak için headWords. Paket Latin dışı harfleri atar; yalnız Latin
   // dışı harfli başlık ("Имя") boş anahtar alıp başka sütunla karışmasın diye o durumda harfleri korunur.
   const normHeader = h => IA.baslikAnahtari(h) || String(h ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '');
@@ -723,7 +723,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     };
     const count = k => { counts[k] = (counts[k] || 0) + 1; };
     function get(cat, value, k, extra) {
-      let e = find(k) || twin(k, value);
+      let e = find(k) || (k.includes('\u0001') ? null : twin(k, value));
       if (!e) { const name = lang === 'en' && !/^[VS]\|/.test(k) && EN_TOKEN[cat] || cat, num = alloc(name); e = Object.assign({ key: k, cat, value: normValue(value), num, token: name + '_' + num }, extra || {}); fresh[k] = e; tokens.set(e.token, e); if (k.startsWith('V|')) index(e); }
       count(e.key); return e;
     }
@@ -776,7 +776,9 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   const HAS_CUR = new RegExp(`(?:${CUR})(?!\\p{L})`, 'iu');
   /** Bulunan parçanın etiketi: aynı yazılış anahtarda varsa o, yoksa ait olduğu değerin etiketi. */
   function entryFor(led, m) {
-    const own = led.find('V|' + clean(m.text));
+    const k0 = 'V|' + clean(m.text), own0 = led.find(k0), twinRaw = typeof m.raw === 'number' && own0 && own0.n != null && own0.n !== m.raw ? k0 + '\u0001' + m.raw : null;
+    if (twinRaw) return led.get(own0.cat, m.text, twinRaw, rawProps(m.raw)); // ekranda aynı görünen başka sayı: kendi etiketi
+    const own = own0;
     if (own) return led.get(own.cat, own.value, own.key);
     if (m.own) return led.get(m.item.label, m.text, 'V|' + clean(m.text), rawProps(m.raw)); // bağlantı, e-posta ve 20260302 geri açınca bozulmasın: yazılış kendi etiketini alır
     // "12.500 TL" gizlendi, metinde yalnız "12.500" var: aynı etiket kullanılırsa geri açınca "12.500 TL TL" olur; yazılışı kendi etiketini alır.
@@ -834,7 +836,8 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   const partsToText = parts => parts.map(partToText).join('');
 
   /* ---------------- 5. Sayı ve tarih ---------------- */
-  function decimalsOf(n) { const s = String(n); if (/e/i.test(s)) return 0; const i = s.indexOf('.'); return i < 0 ? 0 : s.length - i - 1; }
+  /** 1.1615e-9 → 13 (bilimsel yazım): 0 dönünce ölçeklenen küçük sayı 0'a yuvarlanıyor, geri açınca da kayboluyordu. */
+  function decimalsOf(n) { const [s, e = 0] = String(n).toLowerCase().split('e'), i = s.indexOf('.'); return Math.min(98, Math.max(0, (i < 0 ? 0 : s.length - i - 1) - e)); }
   /**
    * "412.000" "412000" "1.234,50" "1,234.50" "₺ 4.250,00" "12,5 kg" → { n, style }.
    * Tek nokta ve ardından tam 3 hane ("412.000") Türkçe binlik ayırıcı sayılır.
@@ -1305,7 +1308,10 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       return (x.labels[c] = sl && !slugLeaks(sl) && !pool.has(clean(h)) && !checkFinder.find(h).some(m => m.sure) ? sl : LB.col + colName(c));
     };
     for (const p of pool.values()) if (p.at) p.label = labelFor(...p.at);
-    const tagCell = (label, t, raw, time) => { const e = led.get(label, t, 'V|' + clean(t), time ? { n: time.n } : rawProps(raw)); if (excluded.has(e.key)) return null; stats.hidden++; return { p: [{ t: e.token, v: t }] }; };
+    // Ekranda aynı görünen iki ayrı sayı (0,4 ve 0,396; ikisi de "0") aynı etiketi alırsa geri açınca biri ötekinin değerine dönerdi.
+    const rawKey = (t, raw) => { const k = 'V|' + clean(t), e = typeof raw === 'number' ? led.find(k) : null; return e && e.n != null && e.n !== raw ? k + '\u0001' + raw : k; };
+    const outer = (t, v) => { const s = typeof v === 'string' ? v.match(/^([ \u00a0]*)[\s\S]*?([ \u00a0]*)$/) : null; return s && s[0].trim() === t ? [s[1], s[2]] : ['', '']; }; // satır başı girintisi ("   Tarım") kalem düzeyini anlatır, korunur
+    const tagCell = (label, t, raw, time, v) => { const e = led.get(label, t, time ? 'V|' + clean(t) : rawKey(t, raw), time ? { n: time.n } : rawProps(raw)); if (excluded.has(e.key) || excluded.has('V|' + clean(t))) return null; stats.hidden++; const [a, z] = outer(t, v); return { p: [a, { t: e.token, v: t }, z].filter(p => p !== '') }; };
 
     // 1. tur: seçili sütun ve hücreler
     for (const x of sheetsIn) {
@@ -1351,8 +1357,8 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
               const g = rule.groups && rule.groups[clean(t)];
               if (g) { o = { p: [{ x: g, v: t, k: 'g' }] }; stats.grouped++; }
             }
-            if (!o) o = tagCell(label, t, raw, (sh.times || {})[k]); // tag, ya da dönüştürülemeyen değer
-          } else if (cells.has(k)) o = tagCell(labelFor(x, c), t, raw, (sh.times || {})[k]);
+            if (!o) o = tagCell(label, t, raw, (sh.times || {})[k], v); // tag, ya da dönüştürülemeyen değer
+          } else if (cells.has(k)) o = tagCell(labelFor(x, c), t, raw, (sh.times || {})[k], v);
           if (o) { orow[c] = o; changed++; }
         });
         out.push(orow);
@@ -1997,7 +2003,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
    * Bu pencerenin içindeki en yuvarlak değeri seçeriz: 411999,996 → 412000.
    */
   function roundest(real, d, factor) {
-    const tol = 0.5 * 10 ** -d / factor + 1e-9;
+    const tol = 0.5 * 10 ** -d / factor + Math.min(1e-9, Math.abs(real) * 1e-9);
     for (let k = 0; k <= d + 2; k++) { const r = Math.round(real * 10 ** k) / 10 ** k; if (Math.abs(r - real) <= tol) return { n: r, k }; }
     return { n: real, k: d };
   }
@@ -2165,7 +2171,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     // Aynı numaranın +90'lı ve 0'lı yazılışı tek girdidir (1.3.0); eski anahtarın girdileri yeni adlarıyla bulunur.
     for (const [old, e] of Object.entries(k.entries || {})) if (/^TEL\|\d+$/.test(old)) { const nk = 'TEL|' + telKey(old.slice(4)); if (nk !== old && !k.entries[nk]) { delete k.entries[old]; k.entries[nk] = Object.assign({}, e, { key: nk }); } }
     if (k.rec) k.rec = Object.assign(newRec(), k.rec);
-    // 1.3.5'ten önceki anahtar başlıkları eski biçimde ("birim fiyat", "maaş") saklıyordu; ortak başlık anahtarına çevrilir
+    // 1.3.6'ten önceki anahtar başlıkları eski biçimde ("birim fiyat", "maaş") saklıyordu; ortak başlık anahtarına çevrilir
     // ("birim_fiyat", "maas"). Çeviri aynı anahtarı değiştirmez, iki kez çalışması zararsızdır.
     const heads = x => Object.assign({ headers: [] }, x, { headers: [...new Set(((x && x.headers) || []).map(normHeader).filter(Boolean))] });
     if (k.rec && k.rec.cols) {
