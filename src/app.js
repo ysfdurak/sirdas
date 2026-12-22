@@ -1144,6 +1144,8 @@
     sc.cells.add('2,6');
     state.sheetCfg = [sc];
     await refresh();
+    // Örnek hesaplanırken kullanıcı kendi dosyasını açtıysa örnek cevap onun üstüne yazılmaz (hata da vermez)
+    if (!state.sample || !state.tres) return;
     $('reply').value = sampleReply(); $('replyTag').hidden = false; state.lastReply = '';
     renderRestore();
   }
