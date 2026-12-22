@@ -222,6 +222,22 @@ pdf.js sayfaların metnini çıkarır ve metin Metin görünümünde maskelenir.
 - **Test:** `mcp/sunucu.test.mjs` hem görünen günü hem Excel'in sakladığı seri sayıyı karşılaştırır; CI aynı testi İstanbul, New York ve Tokyo saat dilimlerinde de çalıştırır.
 - **Sorulursa:** "Neden tarih yerine metin yazmıyorsun?" — Excel'de tarih sütunu tarih olarak kalmalı; sıralama, filtre ve formül ona bağlı. Sorun tarihin kendisinde değil, iki kitaplığın saat dilimi varsayımının farklı olmasındaydı.
 
+## 1.3.6 · 22 Aralık 2026 (gerçek dosyalarla sınama)
+
+İnternetten indirilen 600'ü aşkın gerçek Excel dosyasının bütün sütunları maskelendi, maskeli dosyanın içindeki bütün metin tarandı, sonra dosya geri açılıp kaynakla hücre hücre karşılaştırıldı. Testler yeşilken şu hatalar çıktı:
+
+- **Sızıntı: tarih biçimli hücredeki yazı.** Bir sütun tarih biçimindeyken içine firma adı yazılmışsa SheetJS bu hücreyi "geçersiz tarih" olarak veriyor. Kod onu sayı sandı, önizlemede etiketi gösterdi ama dosyada gerçek yazıyı bıraktı; sızıntı denetimi de "temiz" dedi. Artık okuma sırasında yazıya çevriliyor ve hücre yalnız gerçekten sayıysa atlanıyor.
+- **Çok küçük sayılar 0 oluyordu.** `1.16e-9` gibi bilimsel yazımda ondalık sayısı 0 bulunuyordu; ölçeklenen değer 0'a yuvarlanıyor ve geri açınca kayboluyordu.
+- **Aynı görünen iki sayı karışıyordu.** 117,367 ve 117,443 ekranda "117" göründüğü için aynı etiketi alıyor, geri açınca ikisi de birincisine dönüyordu. Artık ham değer farklıysa etiket de farklı.
+- **Satır girintisi kayboluyordu.** Raporlarda "   Tarım" gibi baştaki boşluk alt kalemi anlatır; etiketle birlikte korunuyor.
+- **Dosya sessizce maskeli kalıyordu.** İlk satırı birleşik bir rapor başlığı olan dosyalarda (kurum raporlarının çoğu böyledir) başlıksız sütunlar sıra numarasıyla tanınır. A sütunu boşsa numaralar bir kayıyor, birleşik başlığın öteki hücreleri de dolu görünüyordu; bütün sayılar ölçekli kalıyordu. İlk başlığın yeri artık anahtara yazılıyor (`#ilk`).
+- **"4SRB", "2a", "0700" ölçekleniyordu** ama geri açarken sayı olarak tanınmıyordu. Geri tanınmayacak yazı artık etiketleniyor.
+- **Süreler bir gün kayıyordu** (1900 artık yıl farkı: SheetJS ile ExcelJS 1 Mart 1900 öncesini ayrı sayar) ve açık gönderilmiş başlıktaki tarih, gövdedeki kaydırılmış bir tarihle çakışınca değişiyordu.
+
+**Bilerek kalan:** Aynı adın büyük/küçük harf farkı ("soil wet" / "Soil wet") tek etiket alır ve ilk yazılışa döner; ayrı etiket vermek yapay zekânın aynı müşteriyi iki ayrı müşteri sanmasına yol açardı. "Toplam" satırları etiketlenmez.
+
+**Ders:** Önizleme ile dosya iki ayrı yoldan üretiliyorsa sızıntı denetimi önizlemeye değil dosyanın kendisine bakmalı. **Mülakat sorusu:** "Aracının sızdırmadığını nasıl bilirsin?" Çıktı dosyasını açıp içindeki bütün metni kaynak değerlerle ararım; bunu kendi örneğimle değil, benim üretmediğim dosyalarla yaparım.
+
 ## Yayın bağlantısı (23 Kasım 2026)
 
 Cloudflare Workers Builds'in GitHub uygulaması `sirdas` deposuna erişimini kaybetmişti; site 1.1.0'da kalmıştı. Belirti: Cloudflare ayarlarında "This project is disconnected from your Git account" uyarısı. Çözüm: GitHub → Settings → Applications → Cloudflare Workers and Pages → Configure → Repository access'e `sirdas`'ı eklemek. Komutlar: derleme `npm run build`, yayın `npx wrangler deploy`, dal `main`.
