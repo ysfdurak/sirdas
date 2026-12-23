@@ -21,7 +21,7 @@
   else root.Sirdas = api;
 })(typeof self !== 'undefined' ? self : this, function (IA) {
   'use strict';
-  const VERSION = '1.3.8';
+  const VERSION = '1.3.9';
 
   /* ---------------- 1. Metin yardımcıları ---------------- */
   const tl = s => String(s).toLocaleLowerCase('tr');
@@ -885,6 +885,11 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     if (more || Math.abs(y) < 10000) { const want = more || Math.abs(y) < 10 ? p.decimals + 2 : Math.max(p.decimals, 2); while (d < want && Math.abs(Math.round(y * 10 ** d) / 10 ** d - y) > 1e-9) d++; }
     const n = Math.round(y * 10 ** d) / 10 ** d; return { text: formatNumber(n, d, p.style), n };
   }
+  /**
+   * Hücredeki gerçek sayı yuvarlanmadan çarpılır (katsayı en çok 4 haneli). Eskiden iki hane fazlasına yuvarlanıyordu:
+   * tek hücrede görünmeyen fark 84.711 satırın toplamında birikiyor, miktar toplamı 642.281 yerine 642.298,6 geri açılıyordu.
+   */
+  const scaleNumber = (p, factor) => trimNum(formatNumber(p.n * factor, Math.min(15, p.decimals + 4)));
   function niceStep(x) {
     if (!(x > 0)) return 1;
     const p = 10 ** Math.floor(Math.log10(x)), m = x / p;
@@ -954,12 +959,14 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
    *   ranges { "0-200bin": 1 }       üretilen aralık etiketleri
    *   cols  { "sayfa\u0001başlık": s|d|o|… }   gönderilen dosyada hangi sütun ölçeklendi (s), kaydırıldı (d), açık gitti (o)
    *   forms { "etiket\u0001önü\u0001arkası": "+90 532 …" }   etiketin o yerde durduğu değerin asıl yazılışı (etiket tektir, yazılış yerinden bulunur)
+   *   at    { "sayfa\u0001B52": [etiket, asıl] }   aynı etiketi alan ama başka yazılmış hücreler (85049g/85049G, sayı 16014/metin '16014'): yerinde aynen döner
+   *   heads { "etiket\u0001başlık": asıl }            o etiketin bu başlık altında en çok görülen hali: satırlar yer değiştirdiyse bu kullanılır
    *   order 'mdy' | 'dmy'            03/04/2026 biçimindeki sütunların gün-ay sırası
    *   partial                        kayıt tutmayan eski sürümün anahtarıyla başladı
    * }
    */
-  const REC_MAPS = ['nums', 'amb', 'sums', 'open', 'days', 'openDays', 'ranges', 'cols', 'forms'];
-  const REC_MAX = 40000;
+  const REC_MAPS = ['nums', 'amb', 'sums', 'open', 'days', 'openDays', 'ranges', 'cols', 'forms', 'at', 'heads'];
+  const REC_MAX = 40000, AT_MAX = 200000;
   const newRec = () => Object.assign(Object.fromEntries(REC_MAPS.map(k => [k, {}])), { v: 1 });
   const numOf = s => Number(String(s).replace('g', '')); // "1497.00g": gerçek değer binlik ayırıcıyla yazılmıştı
   const trimNum = n => Number(Number(n).toPrecision(15));
@@ -1010,6 +1017,9 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     for (const k in add.nums) if (r.nums[k] !== undefined && numOf(r.nums[k]) !== numOf(add.nums[k])) r.amb[k] = 1;
     for (const k in add.cols) if (r.cols[k] && r.cols[k] !== add.cols[k]) r.cols[k] = '?'; else r.cols[k] = add.cols[k];
     for (const k in add.forms || {}) if (r.forms[k] !== undefined && r.forms[k] !== add.forms[k]) r.forms[k] = add.forms[k] = 0;
+    // Aynı sayfa yeniden maskelendiyse eski hücre kaydı geçersizdir.
+    const again = new Set(Object.keys(add.at || {}).map(k => k.slice(0, k.indexOf('\u0001'))).concat(add.atSheets || []));
+    if (again.size) for (const k in r.at) if (again.has(k.slice(0, k.indexOf('\u0001')))) delete r.at[k];
     for (const m of REC_MAPS) if (m !== 'cols') for (const k in add[m]) if (r[m][k] === undefined) r[m][k] = add[m][k];
     if (add.order) r.order = r.order && r.order !== add.order ? 'mix' : add.order;
     for (const f of ['more', 'partial']) if (add[f]) r[f] = true;
@@ -1349,7 +1359,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
               const y = p && p.style ? scaleText(p, key.factor, more[c]) : null;
               // "4SRB", "2a" (dipnot): geri açarken sayı olarak tanınmayacak yazı ölçeklenmez, etiketlenir. Yoksa yanıtta sessizce yanlış değer kalıyordu.
               if (p && (!y || isPct(t) || amountsIn(y.text, [], lang).list.length)) {
-                const mu = multOf(p.style), n = y ? y.n : formatNumber(p.n * key.factor, p.decimals + 2);
+                const mu = multOf(p.style), n = y ? y.n : scaleNumber(p, key.factor);
                 o = { p: [{ x: y ? y.text : n, v: t, k: 's' }], n: [n * mu, p.n * mu] }; stats.scaled++; log.num(p.n * mu, n * mu, mu === 1 ? p.decimals : 0, !!(p.style && p.style.grp));
               }
             } else if (rule.action === 'bucket') {
@@ -1458,9 +1468,10 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     // Seçilmemiş sütunun bir kısmı etiketlendi, bir kısmı açık (ilçe adı mahalle olarak da gizlenmiş): açık olanlar gizlileri elemeyle ele verir,
     // yapay zekâ da ilçeyi mahalle sanır. Kararı kullanıcı verir: sütunun tamamı gizlensin ya da tamamı açık kalsın.
     for (const os of outSheets) if (os.sc.include !== false) for (const k in os.half || {}) {
-      const c = +k; let open = 0;
-      os.out.forEach((row, r) => { const v = row[c]; if ((os.sc.hdr && r === 0) || v == null || v === '' || v.p || os.x.holes.has(`${r},${c}`) || isTotal(cellText(v)) || !nameLike(cellText(v))) return; open++; });
-      if (open) { near.total++; near.half.push({ si: os.si, c, header: cellText(os.x.head[c]) && os.sc.hdr ? cellText(os.x.head[c]) : colName(c), sheet: os.name, hidden: os.half[k], open }); }
+      const c = +k; let open = 0, other = 0;
+      os.out.forEach((row, r) => { const v = row[c]; if ((os.sc.hdr && r === 0) || v == null || v === '' || v.p || os.x.holes.has(`${r},${c}`) || isTotal(cellText(v))) return; if (nameLike(cellText(v))) open++; else other++; });
+      // 84.522 açıklamadan 4'ünün rastlantıyla etiketlenmesi ya da çoğu sayı olan sütun "yarı gizli" değildir (gerçek satış verisi).
+      if (open && os.half[k] * 100 >= open && other <= open + os.half[k]) { near.total++; near.half.push({ si: os.si, c, header: cellText(os.x.head[c]) && os.sc.hdr ? cellText(os.x.head[c]) : colName(c), sheet: os.name, hidden: os.half[k], open }); }
     }
 
     // 4. tur: sayfa adları, istatistik, sızıntı kontrolü
@@ -1469,7 +1480,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     for (const os of outSheets) {
       const include = os.sc.include !== false;
       if (include) n++;
-      const outName = cfg.hideSheetNames ? `${LB.sheet} ${n}` : os.name;
+      const outName = os.outName = cfg.hideSheetNames ? `${LB.sheet} ${n}` : os.name;
       if (cfg.hideSheetNames && include) keyUpdates.sheetNames[outName] = os.name;
       if (include && !os.changed && !os.dropped.length) stats.sheetsNoMask.push(os.name);
       if (include) { stats.rows += os.out.length; stats.cells += os.out.reduce((a, r) => a + r.length, 0) - os.dropped.length * os.out.length; }
@@ -1502,6 +1513,28 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
         else if (/\p{L}/u.test(shown)) judge(findAll(shown).filter(x => /\p{L}/u.test(x.text) && x.kind !== 'date' && x.kind !== 'number'), where);
       } else judge(inQty(os, r, c, v, findAll(v)), where);
     });
+    // Bütünü etiketlenen hücrelerde aynı etiket farklı yazılışların yerine geçmişse (harf büyüklüğü, sayı/metin) hangisinin nerede durduğu yazılır.
+    {
+      const each = fn => { for (const os of outSheets) if (os.sc.include !== false) { const drop = new Set(os.dropped); os.out.forEach((row, r) => row.forEach((v, c) => {
+        if (!v || !v.p || drop.has(c) || (os.sc.hdr && r === 0) || (os.x.sh.times || {})[`${r},${c}`]) return;
+        const ps = v.p.filter(p => typeof p !== 'string' || p.trim()); if (ps.length !== 1 || !ps[0].t) return;
+        const raw = os.x.rawAt(r, c), own = typeof raw === 'number' ? raw : raw === undefined || typeof raw === 'string' ? ps[0].v : null; if (own !== null) fn(os, r, c, ps[0].t, own);
+      })); } };
+      const first = new Map(), mixed = new Set();
+      each((os, r, c, t, own) => { if (!first.has(t)) first.set(t, own); else if (first.get(t) !== own) mixed.add(t); });
+      log.rec.atSheets = outSheets.filter(os => os.outName).map(os => os.outName);
+      if (mixed.size) {
+        const votes = new Map(); let n = 0;
+        each((os, r, c, t, own) => {
+          if (!mixed.has(t)) return;
+          const pos = os.x.sh.pos, col = (pos ? pos.c0 : 0) + c - os.dropped.filter(d => d < c).length;
+          if (n++ < AT_MAX) log.rec.at[os.outName + '\u0001' + colName(col) + ((pos ? pos.r[r] : r) + 1)] = [t, own]; else log.rec.more = true;
+          const h = os.sc.hdr ? normHeader(disp1(os.out[0][c])) : ''; if (!h) return;
+          const k = t + '\u0001' + h, m = votes.get(k) || votes.set(k, new Map()).get(k); m.set(own, (m.get(own) || 0) + 1);
+        });
+        for (const [k, m] of votes) log.rec.heads[k] = [...m].sort((a, b) => b[1] - a[1])[0][0];
+      }
+    }
     // Excel sayı biçimlerindeki yazı (0" Zümrüt Konak") hücre değeri değildir ama dosyayla gider.
     const formats = {};
     for (const z of book.formats || []) {
@@ -1734,18 +1767,21 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     const C = restoreCtx(key); heads = heads.map(h => (h == null ? '' : String(h)));
     const w = rows.reduce((m, r) => Math.max(m, r.length), heads.length); while (heads.length < w) heads.push('');
     const sh = sheet === undefined ? C.sheetLike(heads) : sheet, sts = heads.map((h, i) => C.col(sh, h, i, paths && paths[i]));
-    let d = {}; const ask = {};
+    let d = {}; const ask = {}, stray = {};
     if (C.hasNum) {
       const num = rows.map(r => heads.map((_, c) => cellNum(r[c], lang))), isOpen = x => { const k = canonNum(x); return C.rec.open[k] !== undefined && C.rec.nums[k] === undefined; };
       // Başlığı iki sayfada farklı gönderilmiş sütun: değerlerinin çoğu kayıttaki ölçekli sayılarsa hesapta ölçekli sayılır.
       const base = sts.map((s, c) => { if (s) return s; const v = num.map(r => r[c]).filter(x => x), hit = v.filter(x => { const k = canonNum(x); return (C.rec.nums[k] !== undefined || C.rec.sums[k] !== undefined) && C.rec.open[k] === undefined; }).length; return v.length > 1 && hit > 1 && hit >= v.length * 0.6 ? 's' : s; });
       // Dosyada açık duran sayı sütunu (Adet) yanıtta başka başlıkla da bölen olabilir.
       const known = base.map((s, c) => { if (s) return s; const v = num.map(r => r[c]).filter(x => x); return v.length > 1 && v.filter(isOpen).length >= v.length * 0.6 ? 'o' : s; });
+      // Yanıta eklenmiş, hepsi tam sayı olan ve çoğu kayıtta bulunmayan sütun (kayıt sayısı): içindeki 1148'in maskeli bir sayıya eşit olması
+      // rastlantıdır. Eskiden sessizce katsayıya bölünüyordu (84.711 satırlık denemede 3 hücre); artık dokunulmaz, listelenir.
+      heads.forEach((h, c) => { if (known[c] || MONEY_HEAD.test(normHeader(h))) return; const v = num.map(r => r[c]).filter(x => x); if (v.length > 2 && v.every(Number.isInteger)) stray[c] = v.filter(x => C.rec.nums[canonNum(x)] !== undefined).length < v.length * 0.6; });
       const big = num.reduce((m, r) => { for (let c = 0; c < r.length; c++) if (known[c] === 's' && Math.abs(r[c]) > m) m = Math.abs(r[c]); return m; }, 0);
       d = derivedColumns(num, known, heads, C.tops(), isOpen);
       heads.forEach((h, c) => { if (!sts[c] && d[c] !== 's' && d[c] !== 'o') ask[c] = d[c] === '?' || askColumn(num.map(r => r[c]), h, isOpen, big); });
     }
-    return heads.map((h, c) => { const kind = headKind(h); return { st: (d[c] !== '?' && d[c]) || sts[c], derived: d[c] === 's' || d[c] === 'o', kind, cue: !kind && C.cue.test(foldText(h)), ask: !!ask[c] }; });
+    return heads.map((h, c) => { const kind = headKind(h); return { st: (d[c] !== '?' && d[c]) || sts[c], derived: d[c] === 's' || d[c] === 'o', kind, cue: !kind && C.cue.test(foldText(h)), ask: !!ask[c], ...(stray[c] && d[c] !== 's' ? { stray: true } : {}) }; });
   }
   const quoteFree = s => s.replace(/"(?:[^"]|"")*"/g, 'x');
   /** Virgülle ayrılmış satır mı? "Ali 5,5 aldı" değil: her hücre tek bir etiket, sayı, tarih ya da rakamsız kısa metindir. */
@@ -2038,6 +2074,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   function numberCell(value, C, key, opts) {
     const col = opts.col, st = col.st, a = { text: String(Math.abs(value)), mult: 1, cur: !!opts.cur, rs: [{ n: Math.abs(value), k: decimalsOf(value), grp: '', dec: '.' }] };
     const j = judgeNumber(a, C, { st: st === 's' || st === 'o' ? st : null, derived: col.derived, ask: col.ask, lang: opts.lang, cue: !col.kind && (col.cue || !!opts.cue || (!!opts.label && C.cue.test(foldText(opts.label)))), unit: !!col.kind });
+    if (col.stray && !opts.cur && j.on) { j.on = false; j.unsure = true; }
     if (opts.pct && st !== 's' && j.real === undefined) return { skip: true };
     return { to: Math.sign(value) * realNumber(j, 1, key.factor).n, on: decide({ on: j.on, unsure: j.unsure }, 0, { unsure: opts.unsure }), unsure: j.unsure };
   }
@@ -2048,6 +2085,12 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
    * opts'a ek: sheet (dosyadaki sayfa adı), idx (sütun sırası), path (alan yolu), cue (satır etiketi tutar diyor), cur (para biçimli hücre), pct (yüzde biçimli)
    * Dönüş: { value, changed, unknown, unsure:[{from,to,on}] }
    */
+  /** Aynı etiketi alan farklı yazılışlardan bu hücreye ait olanı: önce hücrenin yeri, sonra başlığı. */
+  function writingAt(key, opts, token, header) {
+    const r = key.rec; if (!r || !r.at) return undefined;
+    const a = opts.at != null && opts.sheet != null ? r.at[opts.sheet + '\u0001' + opts.at] : null; if (a && a[0] === token) return a[1];
+    return header != null && r.heads ? r.heads[token + '\u0001' + normHeader(header)] : undefined;
+  }
   function restoreValue(value, key, opts, header) {
     const C = restoreCtx(key), none = { value, changed: 0, unsure: [] }, kind = headKind(header);
     const col = opts.col || { st: header != null || opts.path != null ? C.col(opts.sheet, header, opts.idx, opts.path) : null, kind, cue: !kind && header != null && C.cue.test(foldText(header)) }, st = col.st;
@@ -2067,8 +2110,11 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     if (typeof value !== 'string') return none;
     if (riskyLine(value)) return { value: neutralize(value), changed: 1, blocked: 1, unsure: [] };
     // Hücrenin tamamı tek etiketse ve değer Excel'de sayı ya da tarihse hücre yine sayı ya da tarih olur.
-    const one = opts.typed && !(opts.off || []).length && value.match(/^\s*\\?\[([^[\]\n]{1,80})\]\s*$/), e1 = one ? (opts.T || tokenIndex(key)).map.get(tokenForm(one[1].replace(/\\$/, ''))) : null;
-    const form = e1 && formOf(key, e1, '', ''); if (form && form[0] !== TYPED) return { value: form, changed: 1, entry: e1, unsure: [] };
+    const one = (opts.typed || opts.at != null) && !(opts.off || []).length && value.match(/^\s*\\?\[([^[\]\n]{1,80})\]\s*$/), e1 = one ? (opts.T || tokenIndex(key)).map.get(tokenForm(one[1].replace(/\\$/, ''))) : null;
+    const w = e1 ? writingAt(key, opts, e1.token, header) : undefined, [, lead, tail] = one ? value.match(/^(\s*)[\s\S]*?(\s*)$/) : [];
+    if (w !== undefined) return { value: typeof w === 'string' ? lead + w.trim() + tail : w, changed: 1, entry: e1, unsure: [] };
+    const form = opts.typed && e1 && formOf(key, e1, '', ''); if (form && form[0] !== TYPED) return { value: lead + form + tail, changed: 1, entry: e1, unsure: [] };
+    if (!opts.typed) { /* CSV: hücre metindir, aşağıda yazılışıyla açılır */ } else
     if (e1 && e1.b != null) return { value: e1.b, changed: 1, entry: e1, unsure: [] };
     if (e1 && e1.n != null) return { value: e1.n, changed: 1, entry: e1, unsure: [] };
     if (e1 && e1.lit && opts.typed === 'json') return { value: LIT + e1.value, changed: 1, entry: e1, unsure: [] };
@@ -2480,7 +2526,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       const v = litNum(v0), lit = isLit(v0) && typeof v === 'string', r = rules[path]; if (!r || v == null || v === '' || typeof v === 'boolean') return null;
       const t = String(v).trim(), label = labelOf(path); if (!t) return null;
       const tag = () => { const e = led.get(label, t, 'V|' + clean(t), lit ? { lit: 1 } : rawProps(v)); if (excluded.has(e.key)) return null; stats.hidden++; log.forms([{ t: e.token, v: t, typed: typeof v === 'number' ? 1 : 0 }]); return `[${e.token}]`; };
-      if (r.action === 'scale') { const p = parseNumber(typeof v === 'number' ? v : t, lang); if (p) { stats.scaled++; const y = typeof v === 'number' ? null : scaleText(p, key.factor, more[path]), x = y ? y.n : formatNumber(p.n * key.factor, p.decimals + 2), mu = multOf(p.style); log.num(p.n * mu, x * mu, mu === 1 ? p.decimals : 0, !!(p.style && p.style.grp)); (sums[path] = sums[path] || []).push([x * mu, p.n * mu]); return y ? y.text : x; } }
+      if (r.action === 'scale') { const p = parseNumber(typeof v === 'number' ? v : t, lang); if (p) { stats.scaled++; const y = typeof v === 'number' ? null : scaleText(p, key.factor, more[path]), x = y ? y.n : scaleNumber(p, key.factor), mu = multOf(p.style); log.num(p.n * mu, x * mu, mu === 1 ? p.decimals : 0, !!(p.style && p.style.grp)); (sums[path] = sums[path] || []).push([x * mu, p.n * mu]); return y ? y.text : x; } }
       else if (r.action === 'bucket') { const p = parseNumber(typeof v === 'number' ? v : t, lang); if (p) { stats.bucketed++; const lab = bucketLabel(p.n, steps[path], lang); log.range(lab); return lab; } }
       else if (r.action === 'date') { const p = parseDate(t, order[path]); if (p) { stats.dated++; const d2 = addDays(p.d, key.dayShift); log.day(dayKey(...ymdOf(d2)), dayKey(...ymdOf(p.d))); return formatDate(d2, p.fmt) + (p.rest || ''); } }
       else if (r.action === 'group') { const g = r.groups && r.groups[clean(t)]; if (g) { stats.grouped++; return g; } }
@@ -2641,6 +2687,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     inflated: 250 * MB, // Office/Excel dosyası açıldığında toplam içerik
     entries: 10000, // zip içindeki parça sayısı
     pdfPages: 500,
+    cells: 2000000, // tablodaki dolu hücre: 2,3 milyonda tarayıcının 4 GB sınırına dayanıyor, 4,5 milyonda sekme çöküyor (23 Aralık 2026 ölçümü)
   };
   const limitError = (code, extra) => Object.assign(new Error(code), { code }, extra || {});
   /**
