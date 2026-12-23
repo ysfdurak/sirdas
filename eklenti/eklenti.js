@@ -34,7 +34,7 @@
       needSel: 'Önce Excel’de bir hücre ya da aralık seç.', added: 'Eklendi: {w}.',
       ck_ready: '{n} kural hazır. Maskeli kopya yeni bir çalışma kitabı olarak açılır; bu kitaba dokunulmaz.', ck_none: 'Önce en az bir sütun ya da hücre seç.',
       working: 'Hazırlanıyor…', reading: 'Dosya okunuyor…', done: 'Maskeli kopya açıldı: {h} değer gizlendi, {s} sayı ölçeklendi, {d} tarih kaydırıldı. {r}',
-      leaks: 'Gizlediğin değerlerden {n} tanesi kopyada açık kalacak: {l}', fixProp: 'Başka hücrelerde de gizle', near: 'Gizlediğin değerlerle eşleşebilecek {n} yer açık kalacak: {l}. Emin olamadığım için dokunmadım.', nearCol: 'aynı adlı sütun {h}', half: '{h} sütunu yarı gizli: başka sütunda gizlediğin değerler burada da geçtiği için {n} hücre etiketlenecek, {a} hücre açık kalacak.', halfHide: '{h}: tamamını gizle', halfOpen: '{h}: tamamını açık bırak', fixNear: 'Bunları da gizle', hiddenSheets: 'Gizli sayfalar kopyaya alınmadı: {s}.',
+      leaks: 'Gizlediğin değerlerden {n} tanesi kopyada açık kalacak: {l}', fixProp: 'Başka hücrelerde de gizle', near: 'Gizlediğin değerlerle eşleşebilecek {n} yer açık kalacak: {l}. Emin olamadığım için dokunmadım.', nearCol: 'aynı adlı sütun {h}', half: '{h} sütunu yarı gizli: başka sütunda gizlediğin değerler burada da geçtiği için {n} hücre etiketlenecek, {a} hücre açık kalacak.', halfHide: '{h}: tamamını gizle', halfOpen: '{h}: tamamını açık bırak', tooBig: 'Bu kitap eklenti için çok büyük (sınır {m} dolu hücre). Satırları parçalara bölüp ayrı kitaplarda, aynı Sırdaş oturumunda maskele.', openLeft: '{h}: bütünüyle açık gidecek; başka sütunda gizlediğin değerler burada görünür.', openUndo: 'Geri al', fixNear: 'Bunları da gizle', hiddenSheets: 'Gizli sayfalar kopyaya alınmadı: {s}.',
       popup: 'Tarayıcı maskeli kopyanın açılacağı yeni pencereyi engelledi. Bu site için açılır pencerelere izin verip tekrar dene.', popupCopied: 'Bu sırada maskeli sayfa panoya kopyalandı; yeni bir kitaba yapıştırabilirsin.',
       noCreate: 'Bu Excel sürümü yeni kitap açamıyor. Maskeli sayfa panoya kopyalandı; yeni bir kitaba yapıştırabilirsin.', fail: 'Olmadı: {e}',
       restored: '{n} hücre geri açıldı.', restoredNone: 'Bu kitapta anahtarla eşleşen etiket, sayı ya da tarih bulunamadı.', noKey: 'Bu bölmede anahtar yok. Maskelediğin kitabı ve Sırdaş bölmesini açıp yeniden dene ya da aşağıdaki Anahtar bölümünden sakladığın anahtarı yükle.', keyShared: 'Anahtar, açık olan öteki Sırdaş bölmesinden alındı.', unknown: ' Anahtarda olmayan etiketler: {u}.',
@@ -64,7 +64,7 @@
       needSel: 'Select a cell or range in Excel first.', added: 'Added: {w}.',
       ck_ready: '{n} rules ready. The masked copy opens as a new workbook; this one is not changed.', ck_none: 'Pick at least one column or cell first.',
       working: 'Working…', reading: 'Reading the file…', done: 'Masked copy opened: {h} values hidden, {s} numbers scaled, {d} dates shifted. {r}',
-      leaks: '{n} of the values you hid would stay visible in the copy: {l}', fixProp: 'Hide in other cells too', near: '{n} places that may match a value you hid would stay visible: {l}. I was not sure, so I left them.', nearCol: 'same-named column {h}', half: 'Column {h} is half hidden: values you hid in another column also appear here, so {n} cells will be tagged and {a} will stay visible.', halfHide: '{h}: hide all', halfOpen: '{h}: leave all visible', fixNear: 'Hide these too', hiddenSheets: 'Hidden sheets were left out of the copy: {s}.',
+      leaks: '{n} of the values you hid would stay visible in the copy: {l}', fixProp: 'Hide in other cells too', near: '{n} places that may match a value you hid would stay visible: {l}. I was not sure, so I left them.', nearCol: 'same-named column {h}', half: 'Column {h} is half hidden: values you hid in another column also appear here, so {n} cells will be tagged and {a} will stay visible.', halfHide: '{h}: hide all', halfOpen: '{h}: leave all visible', tooBig: 'This workbook is too big for the add-in (limit: {m} filled cells). Split the rows into separate workbooks and mask them in the same Sırdaş session.', openLeft: '{h}: will go out fully visible; values you hid in another column show here.', openUndo: 'Undo', fixNear: 'Hide these too', hiddenSheets: 'Hidden sheets were left out of the copy: {s}.',
       popup: 'The browser blocked the new window the masked copy opens in. Allow pop-ups for this site and try again.', popupCopied: 'Meanwhile the masked sheet was copied to the clipboard; you can paste it into a new workbook.',
       noCreate: 'This version of Excel cannot open a new workbook. The masked sheet was copied to the clipboard; paste it into a new workbook.', fail: 'That did not work: {e}',
       restored: '{n} cells unmasked.', restoredNone: 'No label, number or date in this workbook matched the key.', noKey: 'This pane has no key. Open the workbook you masked with its Sırdaş pane and try again, or load your saved key from the Key section below.', keyShared: 'The key came from the other open Sırdaş pane.', unknown: ' Labels not in the key: {u}.',
@@ -79,7 +79,7 @@
   const ACTS = ['tag', 'drop', 'scale', 'bucket', 'date'];
 
   /* ---------- durum ---------- */
-  const st = { key: S.newKey(), rules: [], heads: null, armed: false, hideNear: false, open: new Set() }; // open: bütünüyle açık bırakılan sütunlar (sayfa|sütun)
+  const st = { key: S.newKey(), rules: [], heads: null, armed: false, hideNear: false, open: new Map() }; // open: bütünüyle açık bırakılan sütunlar (sayfa|sütun → başlık)
   // kural: { kind:'col', sheet, col (Excel'de 0'dan sütun), header, action, label } | { kind:'cells', sheet, r0, c0, r1, c1, address, action:'tag' }
 
   /* ---------- anahtarın bölmeler arasında paylaşılması ---------- */
@@ -202,7 +202,7 @@
   /* ---------- kitap + ayar ---------- */
   /** Dosyayı okur, kuralları Sırdaş ayarına çevirir. */
   function buildCfg(book) {
-    const sheets = book.sheets.map(sh => ({ hdr: true, include: !sh.hidden, cols: {}, cells: [], holes: [], open: [...st.open].filter(x => x.startsWith(sh.name + '|')).map(x => +x.slice(sh.name.length + 1) - (sh.pos ? sh.pos.c0 : 0)) }));
+    const sheets = book.sheets.map(sh => ({ hdr: true, include: !sh.hidden, cols: {}, cells: [], holes: [], open: [...st.open.keys()].filter(x => x.startsWith(sh.name + '|')).map(x => +x.slice(sh.name.length + 1) - (sh.pos ? sh.pos.c0 : 0)) }));
     for (const r of st.rules) {
       const si = book.sheets.findIndex(sh => sh.name === r.sheet); if (si < 0) continue;
       const sh = book.sheets[si], sc = sheets[si], c0 = sh.pos ? sh.pos.c0 : 0;
@@ -216,7 +216,7 @@
     if (!st.rules.length) { sEl.textContent = t('ck_none'); return; }
     try {
       sEl.textContent = t('reading');
-      const bytes = await fileBytes();
+      const bytes = await fileBytes(); S.checkZip(bytes);
       sEl.textContent = t('working');
       const wb = XLSX.read(bytes, { type: 'array', cellDates: true, cellStyles: true });
       const book = O.bookFromSheetJS(XLSX, wb, LANG);
@@ -235,7 +235,7 @@
         const abs = h => { const sh = book.sheets[h.si]; return h.c + (sh.pos ? sh.pos.c0 : 0); };
         for (const h of half) row.append(
           btn(t('halfHide', { h: h.header }), () => { st.rules.push({ kind: 'col', sheet: h.sheet, col: abs(h), header: h.header, action: 'tag', label: '' }); st.armed = false; render(); doMask(); }),
-          btn(t('halfOpen', { h: h.header }), () => { st.open.add(h.sheet + '|' + abs(h)); doMask(); }));
+          btn(t('halfOpen', { h: h.header }), () => { st.open.set(h.sheet + '|' + abs(h), h.header); render(); doMask(); }));
         if (cfg.propagate && res.near.list.length && !st.hideNear) row.append(btn(t('fixNear'), () => { st.hideNear = true; doMask(); }));
         if (!cfg.propagate) row.append(btn(t('fixProp'), () => { $('optProp').checked = true; st.armed = false; doMask(); }));
         row.append(btn(t('maskAnyway'), () => { st.armed = true; doMask(); }));
@@ -264,17 +264,23 @@
         const so = res.sheets.find(x => x.include); await navigator.clipboard.writeText(S.toTSV(so, LANG, book.sheets[so.index].rows)); sEl.textContent = t('noCreate');
       }
       st.armed = st.hideNear = false; renderKey();
-    } catch (e) { sEl.textContent = t('fail', { e: (e && (e.message || e.code)) || e }); }
+    } catch (e) { sEl.textContent = e && ['too_many_cells', 'too_big_inflated'].includes(e.code) ? t('tooBig', { n: nf(e.cells || 0), m: nf(S.LIMITS.cells) }) : t('fail', { e: (e && (e.message || e.code)) || e }); }
   }
 
   /* ---------- geri açma ---------- */
   const isDateFmt = f => /(^|[^\\"])(d|y)/i.test(String(f || '')) && !/^(General|Genel|0|#)/i.test(String(f || ''));
   /** Hücrenin geri açılmış hali: { value, changed, unknown, unsure }. x: { v, f, h (başlık), fmt, sheet, idx, label } */
   function openCell(x, key, unsure, ren, T) {
-    const o = { T, numbers: true, dates: true, lang: LANG, unsure, sheet: x.sheet, idx: x.idx, label: x.label, col: x.col, typed: 'n', cur: /[₺$€£]|TL|USD|EUR|GBP/.test(x.fmt), pct: /%/.test(x.fmt) };
+    const o = { T, numbers: true, dates: true, lang: LANG, unsure, sheet: x.sheet, idx: x.idx, label: x.label, col: x.col, at: x.at, typed: 'n', cur: /[₺$€£]|TL|USD|EUR|GBP/.test(x.fmt), pct: /%/.test(x.fmt) };
     if (typeof x.f === 'string' && x.f.startsWith('=')) { const r = S.restoreFormula(x.f, key, o, ren); return { ...r, changed: r.blocked ? 1 : r.changed, value: r.blocked ? "'" + x.f : r.formula }; } // sayfa adını Excel kendisi değiştirir
     return typeof x.v === 'number' && isDateFmt(x.fmt) ? S.restoreSerial(x.v, key, o, x.h) : S.restoreValue(x.v, key, o, x.h);
   }
+  /**
+   * Excel'e metin yazmak hücreye elle yazmak gibidir: "0012" 12'ye, "573744" sayıya, "1-2" tarihe, "TRUE" mantıksala döner.
+   * Metin olan hücrenin başına kesme konur (görünmez), değer metin kalır. "@" biçimli hücrede Excel çevirmez.
+   */
+  const yaz = (v, fmt) => (typeof v === 'string' && fmt !== '@' && /\d|^[=+\-@'#]|^(?:true|false|doğru|yanlış)$/i.test(v) ? "'" + v : v);
+  const formulMu = (f, v) => typeof f === 'string' && f[0] === '=' && f !== v;
   async function restoreWorkbook() {
     const sEl = $('restoreStatus'); $('restoreMaybe').textContent = '';
     await anahtarIste();
@@ -292,12 +298,18 @@
           let changed = false; const cols = S.answerColumns(key, name, V[0], V.slice(1), LANG);
           for (let r = 0; r < V.length; r++) for (let c = 0; c < V[r].length; c++) {
             if (V[r][c] === '' && !F[r][c]) continue;
-            const x = { v: V[r][c], f: F[r][c], h: r > 0 ? String(V[0][c]) : null, fmt: String(N[r][c] || ''), sheet: name, idx: c, col: r > 0 ? cols[c] : undefined, label: String(V[r].find(q => typeof q === 'string' && q) || '') }, y = openCell(x, key, undefined, {}, T);
+            const x = { v: V[r][c], f: F[r][c], h: r > 0 ? String(V[0][c]) : null, fmt: String(N[r][c] || ''), sheet: name, idx: c, at: colLetter(u.columnIndex + c) + (u.rowIndex + r + 1), col: r > 0 ? cols[c] : undefined, label: String(V[r].find(q => typeof q === 'string' && q) || '') }, y = openCell(x, key, undefined, {}, T);
             (y.unknown || []).forEach(q => unknown.add(q));
             if (y.unsure.length) maybe.push({ ...x, to, r: u.rowIndex + r, c: u.columnIndex + c, list: y.unsure });
+            const formul = formulMu(F[r][c], V[r][c]);
             if (y.changed) { F[r][c] = y.value; done++; changed = true; }
+            if (!formul) F[r][c] = yaz(F[r][c], N[r][c]);
           }
-          if (changed) u.formulas = F;
+          if (changed) {
+            // Parça parça yazılır: Excel web tek istekte 5 MB'ı geçince reddeder.
+            const adim = Math.max(1, Math.floor(40000 / F[0].length));
+            for (let r = 0; r < F.length; r += adim) { const p = F.slice(r, r + adim); ws.getRangeByIndexes(u.rowIndex + r, u.columnIndex, p.length, p[0].length).formulas = p; await ctx.sync(); }
+          }
           if (to !== name) ws.name = to;
         }
         await ctx.sync();
@@ -314,7 +326,7 @@
     const n = notice('', t('unsure', { n: nf(all.length), a: nf(all.filter(u => u.on).length), l: S.spreadList(all).slice(0, 8).map(u => `${u.at}: ${num(u.from)} ${u.on ? '→' : '≠'} ${num(u.to)}`).join(', ') }));
     const row = document.createElement('div'); row.className = 'row';
     const pick = mode => Excel.run(async ctx => {
-      for (const x of cells) { const y = openCell(x, key, mode, {}); ctx.workbook.worksheets.getItem(x.to).getRangeByIndexes(x.r, x.c, 1, 1).formulas = [[y.changed ? y.value : (typeof x.f === 'string' && x.f.startsWith('=') ? x.f : x.v)]]; x.list = y.unsure; }
+      for (const x of cells) { const y = openCell(x, key, mode, {}); ctx.workbook.worksheets.getItem(x.to).getRangeByIndexes(x.r, x.c, 1, 1).formulas = [[y.changed ? (formulMu(x.f, x.v) ? y.value : yaz(y.value, x.fmt)) : (typeof x.f === 'string' && x.f.startsWith('=') ? x.f : x.v)]]; x.list = y.unsure; }
       await ctx.sync();
     }).then(() => showMaybe(cells, key)).catch(e => { $('restoreStatus').textContent = t('fail', { e: e.message }); });
     row.append(btn(t('unsureAll'), () => pick('on')), btn(t('unsureNone'), () => pick('off'))); n.append(row); box.append(n);
@@ -410,6 +422,11 @@
       }
       box.append(row);
     });
+    // Açık bırakma kararı görünür kalır ve geri alınabilir; yoksa sonraki kopyada sütun sorulmadan açık giderdi.
+    for (const [k, h] of st.open) {
+      if (st.rules.some(r => r.kind === 'col' && r.sheet + '|' + r.col === k)) continue;
+      const row = notice('info', t('openLeft', { h })); row.append(btn(t('openUndo'), () => { st.open.delete(k); st.armed = false; render(); })); box.append(row);
+    }
     const c = $('check'); c.textContent = '';
     c.append(notice(st.rules.length ? 'info' : '', st.rules.length ? t('ck_ready', { n: st.rules.length }) : t('ck_none')));
   }

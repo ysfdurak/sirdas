@@ -217,7 +217,7 @@
         let label = ''; row.eachCell({ includeEmpty: false }, c => { const v = textOf(c.value); if (!label && typeof v === 'string' && !(c.type === FORMULA)) label = v; });
         row.eachCell({ includeEmpty: false }, (cell, ci) => {
           if (cell.isMerged && cell.master !== cell) return;
-          const o = Object.assign({ typed: true }, opts, { sheet: ws.name, idx: ci - first, label, ...fmtHint(cell.numFmt) }), head = n > headRow && heads[ci] != null ? String(heads[ci]) : n > headRow ? '' : null; if (n > headRow && cols[ci - first]) o.col = cols[ci - first];
+          const o = Object.assign({ typed: true }, opts, { sheet: ws.name, idx: ci - first, label, at: cell.address, ...fmtHint(cell.numFmt) }), head = n > headRow && heads[ci] != null ? String(heads[ci]) : n > headRow ? '' : null; if (n > headRow && cols[ci - first]) o.col = cols[ci - first];
           if (cell.type === FORMULA) { fs.push({ cell, f: cell.formula, v: cell.value, res: cell.result, o, head }); return; }
           let v = textOf(cell.value); if (v == null) return;
           if (v instanceof Date) v = fromExcelDate(v);
@@ -266,7 +266,7 @@
         if (cell.f) { const r = S.restoreFormula(cell.f, key, opts, ren); T.add({ ...r, changed: r.changed ? 1 : 0 }, where); cell.f = r.formula; }
         const val = ['d', 'n'].includes(cell.t) ? cell.v : cell.t === 's' ? String(cell.v) : null; if (val == null) continue;
         if (labels[pos.r] === undefined) { labels[pos.r] = ''; for (let c = rg.s.c; c <= rg.e.c; c++) { const x = at(pos.r, c); if (x && x.t === 's') { labels[pos.r] = String(x.v); break; } } }
-        const h = at(rg.s.r, pos.c), sent = pos.r === rg.s.r && S.sentHead(key, n, val), r = S.restoreValue(val, key, Object.assign({ typed: true }, opts, sent ? { numbers: false, dates: false } : {}, { sheet: n, idx: pos.c - rg.s.c + ek, label: labels[pos.r], ...fmtHint(cell.z), ...(pos.r > rg.s.r ? { col: cols[pos.c - rg.s.c + ek] } : {}) }), pos.r > rg.s.r ? (h ? String(h.v) : '') : null);
+        const h = at(rg.s.r, pos.c), sent = pos.r === rg.s.r && S.sentHead(key, n, val), r = S.restoreValue(val, key, Object.assign({ typed: true }, opts, sent ? { numbers: false, dates: false } : {}, { sheet: n, idx: pos.c - rg.s.c + ek, label: labels[pos.r], at: addr, ...fmtHint(cell.z), ...(pos.r > rg.s.r ? { col: cols[pos.c - rg.s.c + ek] } : {}) }), pos.r > rg.s.r ? (h ? String(h.v) : '') : null);
         if (!cell.f) T.add(r, where);
         if (cell.z) cell.z = openFormat(key)(cell.z);
         if (r.changed) { cell.v = r.value; cell.t = r.value instanceof Date ? 'd' : typeof r.value === 'number' ? 'n' : typeof r.value === 'boolean' ? 'b' : 's'; delete cell.w; delete cell.h; delete cell.r; }
@@ -730,8 +730,12 @@
    * SheetJS çalışma kitabını Sırdaş kitabına çevirir. Her satırın Excel'deki gerçek satır numarası tutulur
    * (boş satırlar atlanır ama biçimli çıktı hücreyi asıl yerine yazabilir). Gizli sayfalar işaretlenir.
    */
+  /** SheetJS 09:14:00'ı 09:13:59,999 diye verebiliyor (kesirli gün yuvarlaması): maskeli dosyada saat bir dakika geri görünüyordu. */
+  const tamSaniye = d => { const t = d.getTime(), s = Math.round(t / 1000) * 1000; return t !== s && Math.abs(t - s) <= 2 ? new Date(s) : d; };
   function bookFromSheetJS(XLSX, wb, lang) {
     const dnf = lang === 'en' ? 'yyyy-mm-dd' : 'dd\\.mm\\.yyyy';
+    const cells = wb.SheetNames.reduce((a, n) => { const ws = wb.Sheets[n]; let k = 0; for (const x in ws) if (x[0] !== '!') k++; return a + k; }, 0);
+    if (cells > S.LIMITS.cells) throw S.limitError('too_many_cells', { cells, max: S.LIMITS.cells });
     const sheets = [];
     wb.SheetNames.forEach((n, i) => {
       const ws = wb.Sheets[n]; if (!ws || !ws['!ref']) return;
@@ -751,6 +755,7 @@
           if (cell.t === 's' && typeof raw[r][c] !== 'string') raw[r][c] = String(cell.v);
           if (cell.t === 'n' && rows[r][c]) rows[r][c] = localNum(String(rows[r][c]), cell.v, lang);
           if (!(raw[r][c] instanceof Date) || !(cell.v instanceof Date)) continue;
+          raw[r][c] = tamSaniye(raw[r][c]);
           const time = timeOnly(cell);
           if (time) { times[`${r},${c}`] = time; rows[r][c] = raw[r][c] = time.w; } else rows[r][c] = S.fmtLocal(raw[r][c], lang);
         }

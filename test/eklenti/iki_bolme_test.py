@@ -72,6 +72,21 @@ with sync_playwright() as p:
         pg.locator('#check button', has_text=dugme).click(); pg.wait_for_function("window.__created", timeout=30000)
         v = [x[0] for x in pg.evaluate(MODEL, pg.evaluate("window.__created"))[0]['values'][1:]]
         ok('İlçe: ' + dugme, beklenen(v), str(v))
+        if 'açık' in dugme:
+            ok('açık bırakma kararı bölmede görünür', 'bütünüyle açık' in pg.inner_text('#rules'))
+            pg.evaluate("window.__created = null"); pg.locator('#rules button', has_text='Geri al').click(); pg.click('#mask'); pg.wait_for_selector('#check .notice button', timeout=30000)
+            ok('geri alınca yeniden sorulur', 'yarı gizli' in pg.inner_text('#check') and not pg.evaluate("!!window.__created"))
+    # Excel'e yazılan metin elle girilmiş sayılır: "0012" 12'ye dönmemeli (taklit gerçek Excel gibi çevirir). Dokunulmayan metin sütunu da.
+    KOD = [['Fatura', 'Kod', 'Not'], ['573744', '0012', '1-2'], ['573745', '85049g', 'TRUE'], ['573746', '85049G', '007'], ['573747', 'AB ', '=metin']]
+    pg = ctx.new_page(); pg.goto(URL); pg.wait_for_function("typeof XLSX === 'object'")
+    k = pg.evaluate("rows => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'F'); return XLSX.write(wb, { type: 'base64', bookType: 'xlsx' }); }", KOD)
+    m, d = pg.evaluate(MODEL, k), pg.evaluate("b => JSON.stringify([...atob(b)].map(c => c.charCodeAt(0)))", k); pg.close(); pg = bolme(m, d)
+    for i in (0, 1):
+        pg.select_option('#newAct', 'tag'); pg.evaluate("c => { window.__sel = { sheet: 'F', r0: 0, c0: c, rows: 1048576, cols: 1 } }", i); pg.click('#addSel'); pg.wait_for_function("n => window.__sirdasEklenti.st.rules.length === n", arg=i + 1)
+    pg.click('#mask'); pg.wait_for_function("window.__created || document.querySelector('#check .notice button')", timeout=30000)
+    if not pg.evaluate("!!window.__created"): pg.locator('#check .notice button').last.click(); pg.wait_for_function("window.__created", timeout=30000)
+    pg.evaluate("s => { window.__MOCK.sheets = s; }", pg.evaluate(MODEL, pg.evaluate("window.__created"))); pg.click('#restoreWb'); pg.wait_for_function("document.getElementById('restoreStatus').textContent", timeout=15000)
+    v = pg.evaluate("window.__MOCK.sheets[0].values"); ok('metin kodlar metin kalır (baştaki sıfır, tarih gibi görünen, TRUE)', v == KOD, str(v))
     ok('sayfa hatası yok', not hatalar, str(hatalar[:2]))
     b.close()
 sys.exit(0 if all(sonuc) else 1)

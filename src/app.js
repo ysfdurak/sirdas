@@ -875,6 +875,7 @@
   function limitText(e, name) {
     if (e?.code === 'too_big_inflated')
       return t('tooBigInflated', { f: name, s: isFinite(e.total) ? mbText(e.total) : '4 GB+', m: mbText(S.LIMITS.inflated), n: nf(e.entries || 0), k: nf(S.LIMITS.entries) });
+    if (e?.code === 'too_many_cells') return t('tooManyCells', { f: name, n: nf(e.cells), m: nf(e.max) });
     if (e?.code === 'too_many_pages') return t('tooManyPages', { f: name, n: nf(e.pages), m: nf(e.max) });
     return null;
   }

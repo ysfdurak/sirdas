@@ -36,3 +36,7 @@ test('rastlantı olarak aynı çıkan tutar ve tarih yarı gizli sayılmaz', () 
   const { r } = run({ cols: { 0: { action: 'tag' } } }, [['Tutar', 'KDV dahil'], ['412345', '412345'], ['268500', '300000']]);
   assert.equal(r.near.half.length, 0);
 });
+test('büyük sütunda birkaç rastlantı yarı gizli sayılmaz', () => {
+  const rows = [['Açıklama', 'Kod'], ...Array.from({ length: 600 }, (_, i) => [i === 5 ? 'KOD7' : 'ürün ' + 'abcdefgh'[i % 8] + i, 'KOD' + (i % 9)])];
+  assert.equal(run({ cols: M }, rows).r.near.half.length, 0);
+});

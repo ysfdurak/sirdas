@@ -110,7 +110,7 @@ export async function kitapOku(file) {
   if (EXCEL.test(file)) {
     const b = await zipOk(oku(file), file), wb = XLSX.read(b, { cellDates: true, cellStyles: true });
     if (/\.ods$/i.test(file)) await O.markHiddenSheets(await O.checkInflate(new Uint8Array(b)), wb);
-    return O.bookFromSheetJS(XLSX, wb, 'tr');
+    try { return O.bookFromSheetJS(XLSX, wb, 'tr'); } catch (e) { if (e.code !== 'too_many_cells') throw e; throw new Error(`${path.basename(file)} okunmadı: ${e.cells} dolu hücre var, sınır ${e.max}. Satırları parçalara bölüp sırayla ver.`); }
   }
   if (TABLE.test(file)) return { sheets: [S.makeSheet(path.basename(file), S.parseTable(okuMetin(file)) || [])] };
   throw new Error('Tablo olarak okunamıyor. Desteklenen: .xlsx .xlsm .xls .ods .csv .tsv');
@@ -292,7 +292,7 @@ export async function geriAcDosya(cfg, a) {
   const text = okuMetin(file);
   if (!TABLE.test(file)) { const r = S.restoreText(text, key, opts); writeFileSync(out, S.restoredToText(r.parts)); return bitti({ ...r, done: r.done + r.dates + r.nums }); }
   const rows = S.parseTable(text) || [], d = text.trim() ? S.iceAktarma.ayracBul(text) : ';', sheet = S.sheetFor(key, rows[0] || []), cols = S.answerColumns(key, sheet, rows[0] || [], rows.slice(1), d === ',' ? 'en' : cfg.lang), t = { done: 0, unknown: new Set(), unsure: [] };
-  const outRows = rows.map((row, r) => row.map((v, c) => { const x = S.restoreValue(v, key, { ...opts, sheet, idx: c, label: row[0], ...(r > 0 ? { col: cols[c] } : {}) }, r > 0 ? rows[0][c] : null); (x.unknown || []).forEach(u => t.unknown.add(u)); x.unsure.forEach(u => t.unsure.push({ ...u, where: S.colName(c) + (r + 1) })); t.done += x.changed; t.blocked = (t.blocked || 0) + (x.blocked || 0); return String(x.value); }));
+  const outRows = rows.map((row, r) => row.map((v, c) => { const x = S.restoreValue(v, key, { ...opts, sheet, idx: c, at: S.colName(c) + (r + 1), label: row[0], ...(r > 0 ? { col: cols[c] } : {}) }, r > 0 ? rows[0][c] : null); (x.unknown || []).forEach(u => t.unknown.add(u)); x.unsure.forEach(u => t.unsure.push({ ...u, where: S.colName(c) + (r + 1) })); t.done += x.changed; t.blocked = (t.blocked || 0) + (x.blocked || 0); return String(x.value); }));
   writeFileSync(out, outRows.map(r => r.map(v => (v.includes(d) || /["\r\n]/.test(v)) ? `"${v.replace(/"/g, '""')}"` : v).join(d)).join('\n'));
   return bitti(t);
 }

@@ -256,3 +256,21 @@ Aynı askıda fatura verisinde yalnız Mahalle gizlendi; adı mahalle olarak da 
 - **Düzeltme:** Seçilmemiş sütunda hem bütünüyle etiketlenen hem açık kalan hücre varsa `near.half` listesine girer; yeşil yazı çıkmaz, eklenti kopyadan önce durur. İki seçenek: sütunun tamamını gizle ya da açık bırak (`sheets[].open`; o sütunda yayma yapılmaz, sızıntı sayılmaz).
 - **Değişmeyen:** Aynı değer her yerde tek etiket alır. Etiketi sütuna göre ayırmak, aynı değerin iki ayrı değer sanılmasına yol açardı. İki sütun da gizlenirse ortak ad, soldaki sütunun etiketini taşır.
 - **Test:** `test/yari-gizli.test.js`, `test/eklenti/iki_bolme_test.py`, `test/tarayici/duman_test.py`.
+
+## 1.3.9 · 23 Aralık 2026 (büyük tabloda sapma)
+
+Kullanıcı "küçük veriyle, tek sütunla deniyorsun" dedi. 84.711 satırlık gerçek satış verisinde dokuz sütunun hepsi maskelenip geri açıldı, maskeli dosyadan özet tablolar yapılıp bağımsız hesapla karşılaştırıldı. 22.479 satırlık dosyada görünmeyen altı sapma çıktı:
+
+| Belirti | Neden | Düzeltme |
+|---|---|---|
+| Toplam kayıyor (miktar 642.281 → 642.298,6) | Her ölçeklenen sayı iki hane fazlasına yuvarlanıyordu, fark toplamda birikiyordu | Gerçek sayı yuvarlanmadan çarpılır (`scaleNumber`, katsayı 4 haneli) |
+| Eklenti metin kodu sayıya çeviriyor (`573744`, `0012`) | Excel'e yazılan metin elle girilmiş sayılır | `yaz()`: metnin başına görünmeyen kesme. Taklit Excel de artık böyle çevirir |
+| Saat bir dakika geri (09:14 → 09:13:59,999) | SheetJS'in kesirli gün yuvarlaması (günün 1.440 dakikasının 256'sı) | `tamSaniye` |
+| Müşteri no metne dönüyor; `85049g` `85049G` oluyor; sondaki boşluk siliniyor | Aynı etiket farklı yazılışların yerine geçiyor | `rec.at` (hücrenin yeri) ve `rec.heads` (başlığa göre en sık hali) |
+| Eklenen "Kayıt" sütunundaki 1148, 540 oluyor | Sayı rastlantıyla maskeli bir sayıya eşit | Çoğu eşleşmeyen tam sayı sütununa dokunulmaz, listelenir |
+| "Yarı gizli" uyarısı 84.522 hücrede 4 rastlantı için çıkıyor | Eşik yoktu | En az %1 ve sütunun çoğu yazı olmalı |
+
+- **Kapasite:** 2,3 milyon hücre tarayıcının 4 GB sınırına dayanıyor, 4,5 milyonda bellek yetmiyor. Sınır 2 milyon dolu hücre (`LIMITS.cells`), aşınca sayısıyla söylenir.
+- **Eklenti:** Açık bırakılan sütun bölmede yazar ve "Geri al" ile geri alınır. Geri açma 40.000 hücrelik parçalarla yazılır.
+- **Bilinen sınır:** Yanıtta satırlar sıralanmışsa, yalnız harf büyüklüğüyle ayrılan kodlarda o başlıkta en sık görülen yazılış kullanılır (84.711 satırda yaklaşık 200 hücre).
+- **Test:** `mcp/buyuk-veri.test.mjs` (12.000 satır, her PR'da; altısı da 1.3.8'de kırmızı), `test/eklenti/iki_bolme_test.py`.
