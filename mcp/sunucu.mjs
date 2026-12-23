@@ -13,6 +13,10 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import * as I from './islemler.mjs';
 
+// Katı girdi: tanınmayan alan sessizce atılmaz, geçerli alanlarla birlikte söylenir. Yanlış yazılan ayar yok sayılınca
+// araç başka bir işi yapıp başarılı görünüyordu (MCP turu, 24 Aralık 2026; ilk kez Teşvik'te görüldü, TSV-01).
+const kati = (sekil) => z.strictObject(sekil, { error: (i) => (i.code === 'unrecognized_keys' ? `Tanınmayan alan / unknown field: ${i.keys.join(', ')}. Geçerli alanlar / valid fields: ${Object.keys(sekil).join(', ') || '-'}` : undefined) });
+
 const cfg = I.ayarlar(process.env, process.argv.slice(2));
 const server = new McpServer({ name: 'sirdas', version: I.S.VERSION }, {
   instructions: 'Sırdaş, kullanıcının dosyalarını yapay zekâya göndermeden önce maskeler. Gerçek değerleri sen hiç görmezsin; [OPERASYON_1] gibi etiketler, ölçeklenmiş sayılar ve kaydırılmış tarihler görürsün. ' +
@@ -31,18 +35,18 @@ const BELIRSIZ = z.enum(['cevir', 'birak']).optional().describe('Convert or keep
 server.registerTool('basliklari_goster', {
   title: 'Show column headers',
   description: 'For an Excel/CSV file returns the sheet order, row count, column headers, column type (text/number/date) and the suggested action (a code column is tagged, not scaled); for a JSON/XML file the field paths, counts and types. Returns no cell values, sample values or sheet names. Use it to suggest what to hide. Read only. Call it first, then maskele_dosya with the chosen column actions.',
-  inputSchema: z.object({ dosya: z.string().describe('Full path of the file (inside the allowed folders)') }),
+  inputSchema: kati({ dosya: z.string().describe('Full path of the file (inside the allowed folders)') }),
   annotations: { readOnlyHint: true }
 }, run(a => I.basliklar(cfg, a.dosya)));
 
 server.registerTool('maskele_dosya', {
   title: 'Mask a file',
   description: 'Masks the file, writes the masked copy to disk and returns only the masked preview to you. Excel (keeps the .xlsx format; formulas, notes, charts and hidden sheets are removed), CSV, Word and PowerPoint (keeps the format; terms and personal data are hidden everywhere in the document), JSON/XML (by field path), PDF (text only, .txt output) and plain text. The key stays on the user’s computer; the same value gets the same label in every file. Call basliklari_goster first to choose the column actions; after the assistant answers, use yaniti_kaydet or geri_ac_dosya to get the real values back.',
-  inputSchema: z.object({
+  inputSchema: kati({
     dosya: z.string().describe('Full path of the file to mask'),
     sablon: z.string().optional().describe('Name of a saved template or path of a .json template file (sablonlari_listele)'),
-    sutunlar: z.array(z.object({ baslik: z.string(), islem: ISLEM.default('tag'), etiket: z.string().optional() })).optional().describe('Extra column rules on top of the template, by header name'),
-    alanlar: z.array(z.object({ yol: z.string().describe('Field path as given by basliklari_goster, e.g. kayitlar[].musteri.ad or Liste/Musteri/@vkn'), islem: ISLEM.default('tag'), etiket: z.string().optional() })).optional().describe('Fields to hide in JSON/XML'),
+    sutunlar: z.array(kati({ baslik: z.string(), islem: ISLEM.default('tag'), etiket: z.string().optional() })).optional().describe('Extra column rules on top of the template, by header name'),
+    alanlar: z.array(kati({ yol: z.string().describe('Field path as given by basliklari_goster, e.g. kayitlar[].musteri.ad or Liste/Musteri/@vkn'), islem: ISLEM.default('tag'), etiket: z.string().optional() })).optional().describe('Fields to hide in JSON/XML'),
     terimler: z.array(z.string()).optional().describe('Additional terms to hide in Word, PowerPoint, PDF and text (operation name, customer name…)'),
     bicimi_koru: z.boolean().optional().describe('Keep formatting in the Excel .xlsx output (on by default)'),
     deger_yay: z.boolean().optional().describe('If hidden values appear in other cells, hide them too (on by default)'),
@@ -60,7 +64,7 @@ server.registerTool('maskele_dosya', {
 server.registerTool('geri_ac_dosya', {
   title: 'Restore a file',
   description: 'Writes a tagged file (Excel, Word, PowerPoint, JSON, XML, CSV, Markdown or text) to a new file with the real values, keeping its format (<name>.acilmis). Scaled numbers and shifted dates are converted back by comparing with the file that was sent; values sent in clear are not touched. Uncertain ones come back in “emin_olunamayan” with count and location: tell the user. Does NOT return the content to you. Use it for a tagged file; for an answer written in the chat use yaniti_kaydet.',
-  inputSchema: z.object({
+  inputSchema: kati({
     dosya: z.string().describe('Full path of the tagged file (inside the allowed folders), e.g. the .maskeli file or the answer file written by the assistant'),
     cikti: z.string().optional().describe('Path of the file with real values (default: next to the source with .acilmis). If another existing file, uzerine_yaz is required.'),
     sayilar: z.boolean().optional().describe('Convert scaled numbers back (on by default)'),
@@ -74,7 +78,7 @@ server.registerTool('geri_ac_dosya', {
 server.registerTool('yaniti_kaydet', {
   title: 'Save the answer with real values',
   description: 'Takes the answer you wrote with labels and writes it with real values to the file the user names. Scaled numbers and the calculations you made from them are converted back; percentages, counts, years and numbers sent in clear are not touched. Write amounts with their currency (e.g. 1.250 TL) so they are recognised. Uncertain ones come back with a count. Does not return the content to you. Use it for text you wrote; for a tagged file use geri_ac_dosya.',
-  inputSchema: z.object({
+  inputSchema: kati({
     metin: z.string().describe('Your answer text written with labels (such as [PERSONEL_1]) and masked numbers'),
     cikti: z.string().describe('File to write, e.g. .../report.md (inside the allowed folders)'),
     sayilar: z.boolean().optional().describe('Convert scaled numbers and calculations made from them back (on by default)'),
@@ -88,13 +92,13 @@ server.registerTool('yaniti_kaydet', {
 server.registerTool('sablonlari_listele', {
   title: 'List templates',
   description: 'Lists saved masking templates (name, column headers and actions). Templates are downloaded with “Save to file” in the web version and placed in the template folder. Read only. Use it before maskele_dosya when the user mentions a saved template.',
-  inputSchema: z.object({}), annotations: { readOnlyHint: true }
+  inputSchema: kati({}), annotations: { readOnlyHint: true }
 }, run(() => ({ klasor: cfg.tplDir, sablonlar: I.sablonlar(cfg).map(x => ({ ad: x.profile.name, sutunlar: x.profile.columns.map(c => ({ baslik: c.header, islem: c.action })) })) })));
 
 server.registerTool('anahtar_ozeti', {
   title: 'Key summary',
   description: 'Returns how many labels the key holds, by type. Returns no real values. Read only. Use it to tell the user what the key covers without revealing values.',
-  inputSchema: z.object({}), annotations: { readOnlyHint: true }
+  inputSchema: kati({}), annotations: { readOnlyHint: true }
 }, run(() => I.anahtarOzeti(cfg)));
 
 await server.connect(new StdioServerTransport());
