@@ -241,3 +241,10 @@ pdf.js sayfaların metnini çıkarır ve metin Metin görünümünde maskelenir.
 ## Yayın bağlantısı (23 Kasım 2026)
 
 Cloudflare Workers Builds'in GitHub uygulaması `sirdas` deposuna erişimini kaybetmişti; site 1.1.0'da kalmıştı. Belirti: Cloudflare ayarlarında "This project is disconnected from your Git account" uyarısı. Çözüm: GitHub → Settings → Applications → Cloudflare Workers and Pages → Configure → Repository access'e `sirdas`'ı eklemek. Komutlar: derleme `npm run build`, yayın `npx wrangler deploy`, dal `main`.
+
+## 1.3.7 · 23 Aralık 2026 (eklenti gerçek Excel'de)
+
+Eklenti ilk kez gerçek Excel'de (Office LTSC, 22.479 satırlık İzmir askıda fatura verisi) denendi. Maskeli kopya doğru açıldı ama **yanıt kitabı geri açılamıyordu**: Excel her çalışma kitabına ayrı bir bölme açar, anahtar yalnız maskeleyen bölmenin belleğindeydi. Test iki kitabı aynı bölmede açtığı için bunu göstermiyordu.
+
+- **Düzeltme:** Açık bölmeler anahtarı `BroadcastChannel` ile aralarında paylaşır. Anahtar diske yazılmaz, bilgisayardan çıkmaz. Başka oturumun anahtarı var olanın üstüne yazılmaz; "Yeni oturum"dan sonra eski anahtar kendiliğinden gelmez. Bölmede anahtar yoksa ne yapılacağı yazılır.
+- **Test:** `test/eklenti/iki_bolme_test.py` (iki ayrı bölme, her PR'da).

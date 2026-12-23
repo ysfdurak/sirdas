@@ -5,7 +5,7 @@ Excel'in içinde çalışan Sırdaş. Gizlenecek sütun ya da hücreleri Excel'd
 Eklenti, sitedeki ve MCP'deki aynı çekirdeği (`src/core.js`, `src/ofis.js`) kullanır. Şablonlar ve anahtar metni (`SIRDAS1.`) üç sürüm arasında taşınabilir.
 
 ## Gereksinimler
-- **Excel sürümü:** Microsoft 365 Excel (Windows, Mac ya da web). Eklentinin istediği en düşük sürüm ExcelApi 1.8.
+- **Excel sürümü:** Microsoft 365 Excel (Windows, Mac ya da web) ya da Office LTSC 2024 (gerçek Excel'de denendi, 23 Aralık 2026). Eklentinin istediği en düşük sürüm ExcelApi 1.8.
 - **Sunucu:** Eklenti dosyaları HTTPS üzerinden yayınlanmalı. Varsayılan adres `https://sirdas.ysfdurak.com/eklenti/`; site yayına girince hazır olur.
 - **Bağlantı:** Bölme yalnızca kendi adresinden dosya yükler. Microsoft'un zorunlu tuttuğu `office.js` dosyası dışında hiçbir yere bağlanmaz; kitabın içeriği bilgisayardan çıkmaz.
 
@@ -35,7 +35,7 @@ Windows masaüstünde karşıya yükleme seçeneği yoksa iki yol var:
 4. **Geri aç:** Yapay zekânın döndürdüğü kitabı aç ve **Bu çalışma kitabını geri aç**'a bas. Emin olunamayan sayı ve tarihler hücre adresiyle listelenir; hepsini çevirebilir ya da yanıttaki haline döndürebilirsin. Metin yanıtları için bölmedeki kutuya yapıştırman yeterli.
 
 ## Anahtar
-- **Ömrü:** Anahtar bölme açık kaldıkça bellekte durur.
+- **Ömrü:** Anahtar bellekte durur. Excel her kitaba ayrı bölme açar; açık bölmeler anahtarı aralarında kendiliğinden paylaşır. Maskelediğin kitabı kapatmadan yanıt kitabını açarsan geri açma doğrudan çalışır. Bütün bölmeler kapanınca anahtar silinir.
 - **Bu bilgisayarda sakla:** Anahtarı parolayla şifreleyip tarayıcı deposuna yazar.
 - **Metin olarak kopyala:** Sitedeki Sırdaş'ın da okuyabildiği `SIRDAS1.` metnini verir. Sitede maskeleyip eklentide geri açabilirsin; tersi de olur.
 

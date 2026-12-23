@@ -45,6 +45,8 @@ jobs:
         run: pip install playwright==1.*
       - name: Tarayıcı duman testi (Chrome)
         run: python3 test/tarayici/duman_test.py "$(which google-chrome)"
+      - name: Excel eklentisi, iki bölme (maskelenen kitap öteki bölmede geri açılır)
+        run: python3 test/eklenti/iki_bolme_test.py "$(which google-chrome)"
       - name: Ortak ekran testi (telefon ve bilgisayar düzeni, TR/EN)
         run: |
           python3 -m playwright install --with-deps chromium

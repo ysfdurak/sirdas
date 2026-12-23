@@ -27,7 +27,7 @@
       factor_nan: 'Bir sayı yaz (ör. 2,4731).', factor_range: 'Katsayı 0,05 ile 50 arasında olmalı.',
       factor_near1: '1’e çok yakın katsayı (0,9–1,1) gerçek değerleri ele verir; başka bir değer seç.',
       factor_in_use: 'Bu oturumda sayılar zaten bu katsayıyla maskelendi; eski dosyalar ancak bununla geri açılır. Değiştirmek için önce “Yeni oturum”a bas.',
-      key: 'Anahtar', keyhint: 'Bölme kapanınca anahtar silinir. Parolayla bu bilgisayarda sakla ya da metin olarak al; sitedeki Sırdaş ile aynı biçimdir.',
+      key: 'Anahtar', keyhint: 'Anahtar açık Sırdaş bölmeleri arasında kendiliğinden paylaşılır; hepsi kapanınca silinir. Parolayla bu bilgisayarda sakla ya da metin olarak al; sitedeki Sırdaş ile aynı biçimdir.',
       pass: 'Parola (en az 8 karakter)', keyStore: 'Bu bilgisayarda sakla', keyLoadLocal: 'Saklananı yükle', keyCopy: 'Metin olarak kopyala', keyLoadText: 'Metinden yükle', keyReset: 'Yeni oturum', foot: 'Apache-2.0 · sirdas.ysfdurak.com',
       act_tag: 'Etiketle', act_drop: 'Çıkar (gönderme)', act_scale: 'Katsayıyla ölçekle', act_bucket: 'Aralığa çevir', act_date: 'Tarihi kaydır', action: 'İşlem',
       noRules: 'Henüz kural yok. Excel’de bir sütun seçip “Seçili aralığı ekle”ye bas.', colRule: '{c} sütunu', cellRule: '{a} aralığı', remove: 'Kaldır', label: 'Etiket',
@@ -37,7 +37,7 @@
       leaks: 'Gizlediğin değerlerden {n} tanesi kopyada açık kalacak: {l}', fixProp: 'Başka hücrelerde de gizle', near: 'Gizlediğin değerlerle eşleşebilecek {n} yer açık kalacak: {l}. Emin olamadığım için dokunmadım.', nearCol: 'aynı adlı sütun {h}', fixNear: 'Bunları da gizle', hiddenSheets: 'Gizli sayfalar kopyaya alınmadı: {s}.',
       popup: 'Tarayıcı maskeli kopyanın açılacağı yeni pencereyi engelledi. Bu site için açılır pencerelere izin verip tekrar dene.', popupCopied: 'Bu sırada maskeli sayfa panoya kopyalandı; yeni bir kitaba yapıştırabilirsin.',
       noCreate: 'Bu Excel sürümü yeni kitap açamıyor. Maskeli sayfa panoya kopyalandı; yeni bir kitaba yapıştırabilirsin.', fail: 'Olmadı: {e}',
-      restored: '{n} hücre geri açıldı.', restoredNone: 'Bu kitapta anahtarla eşleşen etiket, sayı ya da tarih bulunamadı.', unknown: ' Anahtarda olmayan etiketler: {u}.',
+      restored: '{n} hücre geri açıldı.', restoredNone: 'Bu kitapta anahtarla eşleşen etiket, sayı ya da tarih bulunamadı.', noKey: 'Bu bölmede anahtar yok. Maskelediğin kitabı ve Sırdaş bölmesini açıp yeniden dene ya da aşağıdaki Anahtar bölümünden sakladığın anahtarı yükle.', keyShared: 'Anahtar, açık olan öteki Sırdaş bölmesinden alındı.', unknown: ' Anahtarda olmayan etiketler: {u}.',
       unsure: '{n} sayı ya da tarihten emin olamadım, {a} tanesini çevirdim (→ çevrildi, ≠ bırakıldı): {l}', unsureAll: 'Hepsini çevir', unsureNone: 'Hiçbirini çevirme', codeScale: ' Bu sütun kod ya da numaraya benziyor: ölçeklenen kod başka bir gerçek koda dönüşebilir; Etiketle daha güvenli.', hiddenCols: 'Excel’de gizli olan satır ve sütunlar da kopyaya alındı: {s}.', keyClash: ' Şu etiketler bu oturumda başka değere verilmişti, bu oturumdaki değer kaldı: {l}.',
       passShort: 'Parola en az 8 karakter olmalı.', keyStored: 'Saklandı. Aynı parolayla yükleyebilirsin.', keyLoaded: '{n} anahtar yüklendi.', keyBad: 'Açılamadı. Parolayı ve metni kontrol et.', keyNone: 'Bu bilgisayarda saklanan anahtar yok.', keyCopied: 'Kopyalandı. Parolayı ayrı bir yerde tut.', keyResetDone: 'Yeni oturum başladı.',
       tplApplied: '“{n}” uygulandı: {m} sütun eşleşti.', tplSaved: '“{n}” kaydedildi.', tplNeedName: 'Şablona bir ad ver.', tplNeedCols: 'Şablon yalnızca sütun kurallarını saklar; önce bir sütun ekle.',
@@ -57,7 +57,7 @@
       factor_nan: 'Type a number (e.g. 2.4731).', factor_range: 'The factor must be between 0.05 and 50.',
       factor_near1: 'A factor close to 1 (0.9–1.1) gives the real values away; pick another value.',
       factor_in_use: 'Numbers in this session were already masked with this factor, and old files can only be unmasked with it. Press “New session” first to change it.',
-      key: 'Key', keyhint: 'The key is cleared when the pane closes. Keep it on this computer with a password, or take it as text; it uses the same format as Sırdaş on the web.',
+      key: 'Key', keyhint: 'Open Sırdaş panes share the key by themselves; it is cleared when they are all closed. Keep it on this computer with a password, or take it as text; it uses the same format as Sırdaş on the web.',
       pass: 'Password (at least 8 characters)', keyStore: 'Keep on this computer', keyLoadLocal: 'Load saved key', keyCopy: 'Copy as text', keyLoadText: 'Load from text', keyReset: 'New session', foot: 'Apache-2.0 · sirdas.ysfdurak.com',
       act_tag: 'Tag', act_drop: 'Remove (don’t send)', act_scale: 'Scale by factor', act_bucket: 'Convert to range', act_date: 'Shift dates', action: 'Action',
       noRules: 'No rules yet. Select a column in Excel and press “Add selected range”.', colRule: 'Column {c}', cellRule: 'Range {a}', remove: 'Remove', label: 'Label',
@@ -67,7 +67,7 @@
       leaks: '{n} of the values you hid would stay visible in the copy: {l}', fixProp: 'Hide in other cells too', near: '{n} places that may match a value you hid would stay visible: {l}. I was not sure, so I left them.', nearCol: 'same-named column {h}', fixNear: 'Hide these too', hiddenSheets: 'Hidden sheets were left out of the copy: {s}.',
       popup: 'The browser blocked the new window the masked copy opens in. Allow pop-ups for this site and try again.', popupCopied: 'Meanwhile the masked sheet was copied to the clipboard; you can paste it into a new workbook.',
       noCreate: 'This version of Excel cannot open a new workbook. The masked sheet was copied to the clipboard; paste it into a new workbook.', fail: 'That did not work: {e}',
-      restored: '{n} cells unmasked.', restoredNone: 'No label, number or date in this workbook matched the key.', unknown: ' Labels not in the key: {u}.',
+      restored: '{n} cells unmasked.', restoredNone: 'No label, number or date in this workbook matched the key.', noKey: 'This pane has no key. Open the workbook you masked with its Sırdaş pane and try again, or load your saved key from the Key section below.', keyShared: 'The key came from the other open Sırdaş pane.', unknown: ' Labels not in the key: {u}.',
       unsure: 'I was not sure about {n} numbers or dates and converted {a} of them (→ converted, ≠ left): {l}', unsureAll: 'Convert all', unsureNone: 'Convert none', codeScale: ' This column looks like codes or numbers: a scaled code can turn into another real code; Tag is safer.', hiddenCols: 'Rows and columns hidden in Excel were copied too: {s}.', keyClash: ' These labels already stood for another value in this session, and that value was kept: {l}.',
       passShort: 'The password must be at least 8 characters.', keyStored: 'Saved. Load it with the same password.', keyLoaded: '{n} keys loaded.', keyBad: 'Could not open it. Check the password and the text.', keyNone: 'No key is saved on this computer.', keyCopied: 'Copied. Keep the password somewhere else.', keyResetDone: 'New session started.',
       tplApplied: '“{n}” applied: {m} columns matched.', tplSaved: '“{n}” saved.', tplNeedName: 'Give the template a name.', tplNeedCols: 'Templates keep column rules only; add a column first.',
@@ -81,6 +81,29 @@
   /* ---------- durum ---------- */
   const st = { key: S.newKey(), rules: [], heads: null, armed: false, hideNear: false };
   // kural: { kind:'col', sheet, col (Excel'de 0'dan sütun), header, action, label } | { kind:'cells', sheet, r0, c0, r1, c1, address, action:'tag' }
+
+  /* ---------- anahtarın bölmeler arasında paylaşılması ---------- */
+  // Excel her çalışma kitabına ayrı bir bölme açar: maskeleyen bölmenin anahtarı, yanıt kitabının bölmesinde yoktu ve
+  // "Bu çalışma kitabını geri aç" hiçbir şey bulamıyordu (gerçek Excel denemesi, 23 Aralık 2026). Bölmeler aynı
+  // bilgisayarda, aynı adresten açılır; anahtar aralarında BroadcastChannel ile bellekten geçer, diske yazılmaz.
+  const kanal = typeof BroadcastChannel === 'function' ? new BroadcastChannel('sirdas-anahtar') : null;
+  const dolu = k => Object.keys(k.entries).length + k.scaled.headers.length + k.dated.headers.length > 0;
+  const yolla = () => { if (kanal && dolu(st.key)) kanal.postMessage({ tur: 'anahtar', key: st.key }); };
+  let yeniOturum = false;   // "Yeni oturum"a basan kullanıcıya eski anahtar kendiliğinden geri gelmez
+  if (kanal) kanal.onmessage = ({ data }) => {
+    if (!data) return;
+    if (data.tur === 'iste') return yolla();
+    if (data.tur !== 'anahtar' || !data.key || data.key.format !== st.key.format) return;
+    // Kendi anahtarı kullanılmış bölme başka oturumun anahtarını sessizce karıştırmaz; aynı oturumun yenisini alır.
+    if (dolu(st.key) && (st.key.created !== data.key.created || Object.keys(data.key.entries).length < Object.keys(st.key.entries).length)) return;
+    st.key = data.key; renderKey(); $('keyStatus').textContent = t('keyShared');
+  };
+  /** Bölmede anahtar yoksa öteki bölmelerden ister, kısa süre bekler. */
+  async function anahtarIste() {
+    if (!kanal || yeniOturum || dolu(st.key)) return;
+    kanal.postMessage({ tur: 'iste' });
+    for (let i = 0; i < 20 && !dolu(st.key); i++) await new Promise(r => setTimeout(r, 50));
+  }
 
   /* ---------- Excel yardımcıları ---------- */
   const colLetter = c => S.colName(c);
@@ -218,7 +241,7 @@
       if (hc.length) box.append(notice('', t('hiddenCols', { s: hc.slice(0, 12).join(', ') })));
       await needOfis();
       const out = await O.excelMaskPreserve(bytes, book, res, { hideSheetNames: cfg.hideSheetNames });
-      S.commit(st.key, res);
+      S.commit(st.key, res); yolla();
       const items = []; for (const k of ['formulas', 'notes', 'validations', 'conditional', 'tables', 'charts', 'shapes', 'pivots', 'images', 'sheetsRemoved']) if (out.report[k]) items.push(t('fmt_' + k, { n: nf(out.report[k]) }));
       const s = res.stats, msg = t('done', { h: nf(s.hidden + s.spread + s.auto), s: nf(s.scaled), d: nf(s.dated), r: items.length ? t('fmt_cleaned', { l: items.join(', ') }) : '' });
       if (window.Excel && Excel.createWorkbook) {
@@ -247,7 +270,10 @@
     return typeof x.v === 'number' && isDateFmt(x.fmt) ? S.restoreSerial(x.v, key, o, x.h) : S.restoreValue(x.v, key, o, x.h);
   }
   async function restoreWorkbook() {
-    const sEl = $('restoreStatus'), key = st.key; $('restoreMaybe').textContent = '';
+    const sEl = $('restoreStatus'); $('restoreMaybe').textContent = '';
+    await anahtarIste();
+    const key = st.key;
+    if (!dolu(key)) { sEl.textContent = t('noKey'); return; }
     try {
       const r = await Excel.run(async ctx => {
         const sheets = ctx.workbook.worksheets; sheets.load('items/name'); await ctx.sync();
@@ -335,7 +361,7 @@
   async function keyAction(kind) {
     const s = $('keyStatus'), pass = $('pass').value;
     try {
-      if (kind === 'reset') { st.key = S.newKey(); st.hideNear = false; s.textContent = t('keyResetDone'); renderKey(); return; }
+      if (kind === 'reset') { yeniOturum = true; st.key = S.newKey(); st.hideNear = false; s.textContent = t('keyResetDone'); renderKey(); return; }
       if (kind === 'loadText' || kind === 'loadLocal') {
         let raw = kind === 'loadLocal' ? store.get(KEY) : $('keyText').value.trim();
         if (!raw) { s.textContent = t('keyNone'); return; }
@@ -418,6 +444,7 @@
     $('factorIn').onkeydown = e => { if (e.key === 'Enter') factorAction($('factorIn').value); };
     $('factorNew').onclick = () => factorAction();
     for (const id of ['optProp', 'optSheets', 'optAuto']) $(id).onchange = () => { st.armed = false; };
+    anahtarIste();
   }
   window.__sirdasEklenti = { st };
   if (window.Office && Office.onReady) Office.onReady(() => start()); else start();
