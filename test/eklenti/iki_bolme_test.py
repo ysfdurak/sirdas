@@ -59,6 +59,19 @@ with sync_playwright() as p:
     yanit.click('#t_key'); yanit.click('#keyReset'); yanit.click('#restoreWb'); yanit.wait_for_timeout(1500)
     ok('yeni oturumda eski anahtar geri gelmez', yanit.evaluate("Object.keys(window.__sirdasEklenti.st.key.entries).length") == 0)
     ok('anahtarsız bölme ne yapılacağını söyler', 'anahtar yok' in yanit.inner_text('#restoreStatus'), yanit.inner_text('#restoreStatus')[:60])
+    # Yalnız Mahalle gizlenince İlçe yarı gizli kalır: kopyadan önce sorulur (23 Aralık 2026, gerçek askıda fatura verisi).
+    ILCE = [['İlçe', 'Mahalle'], ['KARABAĞLAR', 'YEŞİLLİK'], ['BUCA', 'ŞİRİNYER'], ['KONAK', 'KARABAĞLAR']]
+    for dugme, beklenen in (('tamamını açık bırak', lambda s: s == [x[0] for x in ILCE[1:]]), ('tamamını gizle', lambda s: all(str(x).startswith('[') for x in s))):
+        pg = ctx.new_page(); pg.goto(URL); pg.wait_for_function("typeof XLSX === 'object'")
+        k = pg.evaluate("rows => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'F'); return XLSX.write(wb, { type: 'base64', bookType: 'xlsx' }); }", ILCE)
+        m, d = pg.evaluate(MODEL, k), pg.evaluate("b => JSON.stringify([...atob(b)].map(c => c.charCodeAt(0)))", k); pg.close()
+        pg = bolme(m, d); pg.select_option('#newAct', 'tag')
+        pg.evaluate("window.__sel = { sheet: 'F', r0: 0, c0: 1, rows: 1048576, cols: 1 }"); pg.click('#addSel'); pg.wait_for_function("window.__sirdasEklenti.st.rules.length === 1")
+        pg.click('#mask'); pg.wait_for_selector('#check .notice button', timeout=30000)
+        ok('yarı gizli sütun kopyadan önce sorulur', 'yarı gizli' in pg.inner_text('#check') and not pg.evaluate("!!window.__created"))
+        pg.locator('#check button', has_text=dugme).click(); pg.wait_for_function("window.__created", timeout=30000)
+        v = [x[0] for x in pg.evaluate(MODEL, pg.evaluate("window.__created"))[0]['values'][1:]]
+        ok('İlçe: ' + dugme, beklenen(v), str(v))
     ok('sayfa hatası yok', not hatalar, str(hatalar[:2]))
     b.close()
 sys.exit(0 if all(sonuc) else 1)

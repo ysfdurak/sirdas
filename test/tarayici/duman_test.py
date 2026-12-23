@@ -55,6 +55,14 @@ with sync_playwright() as p:
     ok('gizle deyince gizlendi ve yeşil yazı çıktı', '[MUSTERI_1] geldi' in pg.inner_text('#gridWrap') and yesil() == 1)
     yapistir('Proje|Tutar|Not\nA|412345|bedel 412.345 TL', 1)
     ok('ölçeklenen tutar notta gizli', '412.345' not in pg.inner_text('#gridWrap') and yesil() == 1)
+    # 23 Aralık 2026: ilçe adı mahalle olarak da gizlenince İlçe sütunu yarı gizli kalıyor, söylenmiyordu.
+    ILCE = 'İlçe|Mahalle\nKARABAĞLAR|YEŞİLLİK\nBUCA|ŞİRİNYER\nKONAK|KARABAĞLAR'
+    yapistir(ILCE, 1)
+    ok('yarı gizli sütun bildirilir, yeşil yazı yok', '“İlçe” sütunu yarı gizli' in pg.inner_text('#checkBody') and yesil() == 0)
+    pg.click('#checkBody button:has-text("tamamını açık bırak")'); pg.wait_for_timeout(500)
+    ok('tamamı açık bırakılınca söylenir', 'bilerek açık bıraktın' in pg.inner_text('#checkBody') and pg.inner_text('#gridWrap').count('[MAHALLE_') == 3)
+    pg.click('#checkBody button:has-text("Geri al")'); pg.wait_for_timeout(500); pg.click('#checkBody button:has-text("tamamını gizle")'); pg.wait_for_timeout(600)
+    ok('tamamı gizlenince açık ilçe kalmaz', 'yarı gizli' not in pg.inner_text('#checkBody') and 'BUCA' not in pg.inner_text('#gridWrap'))
     belge = os.path.join(tmp, 'belge.docx')
     with zipfile.ZipFile(belge, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('word/document.xml', '<w:document><w:body><w:p><w:r><w:t>Mavi Köprü raporu</w:t></w:r></w:p></w:body></w:document>')

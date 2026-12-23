@@ -34,7 +34,7 @@
       needSel: 'Önce Excel’de bir hücre ya da aralık seç.', added: 'Eklendi: {w}.',
       ck_ready: '{n} kural hazır. Maskeli kopya yeni bir çalışma kitabı olarak açılır; bu kitaba dokunulmaz.', ck_none: 'Önce en az bir sütun ya da hücre seç.',
       working: 'Hazırlanıyor…', reading: 'Dosya okunuyor…', done: 'Maskeli kopya açıldı: {h} değer gizlendi, {s} sayı ölçeklendi, {d} tarih kaydırıldı. {r}',
-      leaks: 'Gizlediğin değerlerden {n} tanesi kopyada açık kalacak: {l}', fixProp: 'Başka hücrelerde de gizle', near: 'Gizlediğin değerlerle eşleşebilecek {n} yer açık kalacak: {l}. Emin olamadığım için dokunmadım.', nearCol: 'aynı adlı sütun {h}', fixNear: 'Bunları da gizle', hiddenSheets: 'Gizli sayfalar kopyaya alınmadı: {s}.',
+      leaks: 'Gizlediğin değerlerden {n} tanesi kopyada açık kalacak: {l}', fixProp: 'Başka hücrelerde de gizle', near: 'Gizlediğin değerlerle eşleşebilecek {n} yer açık kalacak: {l}. Emin olamadığım için dokunmadım.', nearCol: 'aynı adlı sütun {h}', half: '{h} sütunu yarı gizli: başka sütunda gizlediğin değerler burada da geçtiği için {n} hücre etiketlenecek, {a} hücre açık kalacak.', halfHide: '{h}: tamamını gizle', halfOpen: '{h}: tamamını açık bırak', fixNear: 'Bunları da gizle', hiddenSheets: 'Gizli sayfalar kopyaya alınmadı: {s}.',
       popup: 'Tarayıcı maskeli kopyanın açılacağı yeni pencereyi engelledi. Bu site için açılır pencerelere izin verip tekrar dene.', popupCopied: 'Bu sırada maskeli sayfa panoya kopyalandı; yeni bir kitaba yapıştırabilirsin.',
       noCreate: 'Bu Excel sürümü yeni kitap açamıyor. Maskeli sayfa panoya kopyalandı; yeni bir kitaba yapıştırabilirsin.', fail: 'Olmadı: {e}',
       restored: '{n} hücre geri açıldı.', restoredNone: 'Bu kitapta anahtarla eşleşen etiket, sayı ya da tarih bulunamadı.', noKey: 'Bu bölmede anahtar yok. Maskelediğin kitabı ve Sırdaş bölmesini açıp yeniden dene ya da aşağıdaki Anahtar bölümünden sakladığın anahtarı yükle.', keyShared: 'Anahtar, açık olan öteki Sırdaş bölmesinden alındı.', unknown: ' Anahtarda olmayan etiketler: {u}.',
@@ -64,7 +64,7 @@
       needSel: 'Select a cell or range in Excel first.', added: 'Added: {w}.',
       ck_ready: '{n} rules ready. The masked copy opens as a new workbook; this one is not changed.', ck_none: 'Pick at least one column or cell first.',
       working: 'Working…', reading: 'Reading the file…', done: 'Masked copy opened: {h} values hidden, {s} numbers scaled, {d} dates shifted. {r}',
-      leaks: '{n} of the values you hid would stay visible in the copy: {l}', fixProp: 'Hide in other cells too', near: '{n} places that may match a value you hid would stay visible: {l}. I was not sure, so I left them.', nearCol: 'same-named column {h}', fixNear: 'Hide these too', hiddenSheets: 'Hidden sheets were left out of the copy: {s}.',
+      leaks: '{n} of the values you hid would stay visible in the copy: {l}', fixProp: 'Hide in other cells too', near: '{n} places that may match a value you hid would stay visible: {l}. I was not sure, so I left them.', nearCol: 'same-named column {h}', half: 'Column {h} is half hidden: values you hid in another column also appear here, so {n} cells will be tagged and {a} will stay visible.', halfHide: '{h}: hide all', halfOpen: '{h}: leave all visible', fixNear: 'Hide these too', hiddenSheets: 'Hidden sheets were left out of the copy: {s}.',
       popup: 'The browser blocked the new window the masked copy opens in. Allow pop-ups for this site and try again.', popupCopied: 'Meanwhile the masked sheet was copied to the clipboard; you can paste it into a new workbook.',
       noCreate: 'This version of Excel cannot open a new workbook. The masked sheet was copied to the clipboard; paste it into a new workbook.', fail: 'That did not work: {e}',
       restored: '{n} cells unmasked.', restoredNone: 'No label, number or date in this workbook matched the key.', noKey: 'This pane has no key. Open the workbook you masked with its Sırdaş pane and try again, or load your saved key from the Key section below.', keyShared: 'The key came from the other open Sırdaş pane.', unknown: ' Labels not in the key: {u}.',
@@ -79,7 +79,7 @@
   const ACTS = ['tag', 'drop', 'scale', 'bucket', 'date'];
 
   /* ---------- durum ---------- */
-  const st = { key: S.newKey(), rules: [], heads: null, armed: false, hideNear: false };
+  const st = { key: S.newKey(), rules: [], heads: null, armed: false, hideNear: false, open: new Set() }; // open: bütünüyle açık bırakılan sütunlar (sayfa|sütun)
   // kural: { kind:'col', sheet, col (Excel'de 0'dan sütun), header, action, label } | { kind:'cells', sheet, r0, c0, r1, c1, address, action:'tag' }
 
   /* ---------- anahtarın bölmeler arasında paylaşılması ---------- */
@@ -202,7 +202,7 @@
   /* ---------- kitap + ayar ---------- */
   /** Dosyayı okur, kuralları Sırdaş ayarına çevirir. */
   function buildCfg(book) {
-    const sheets = book.sheets.map(sh => ({ hdr: true, include: !sh.hidden, cols: {}, cells: [], holes: [] }));
+    const sheets = book.sheets.map(sh => ({ hdr: true, include: !sh.hidden, cols: {}, cells: [], holes: [], open: [...st.open].filter(x => x.startsWith(sh.name + '|')).map(x => +x.slice(sh.name.length + 1) - (sh.pos ? sh.pos.c0 : 0)) }));
     for (const r of st.rules) {
       const si = book.sheets.findIndex(sh => sh.name === r.sheet); if (si < 0) continue;
       const sh = book.sheets[si], sc = sheets[si], c0 = sh.pos ? sh.pos.c0 : 0;
@@ -228,8 +228,14 @@
         const n = document.createElement('div'); n.className = 'notice';
         const line = x => { const p = document.createElement('div'); p.textContent = x; n.append(p); };
         if (res.leaks.total) line(t('leaks', { n: nf(res.leaks.total), l: res.leaks.list.slice(0, 8).map(at).join(', ') }));
-        if (res.near.total) line(t('near', { n: nf(res.near.total), l: res.near.list.slice(0, 8).map(at).concat(res.near.cols.slice(0, 4).map(c => t('nearCol', { h: c.sheet + ' · ' + c.header })), (res.near.calc || []).map(c => `${c.header} = ${c.by.join(' ' + c.op + ' ')}`)).join(', ') }));
+        const half = res.near.half || [], other = res.near.total - half.length;
+        for (const h of half) line(t('half', { h: h.sheet + ' · ' + h.header, n: nf(h.hidden), a: nf(h.open) }));
+        if (other) line(t('near', { n: nf(other), l: res.near.list.slice(0, 8).map(at).concat(res.near.cols.slice(0, 4).map(c => t('nearCol', { h: c.sheet + ' · ' + c.header })), (res.near.calc || []).map(c => `${c.header} = ${c.by.join(' ' + c.op + ' ')}`)).join(', ') }));
         const row = document.createElement('div'); row.className = 'row';
+        const abs = h => { const sh = book.sheets[h.si]; return h.c + (sh.pos ? sh.pos.c0 : 0); };
+        for (const h of half) row.append(
+          btn(t('halfHide', { h: h.header }), () => { st.rules.push({ kind: 'col', sheet: h.sheet, col: abs(h), header: h.header, action: 'tag', label: '' }); st.armed = false; render(); doMask(); }),
+          btn(t('halfOpen', { h: h.header }), () => { st.open.add(h.sheet + '|' + abs(h)); doMask(); }));
         if (cfg.propagate && res.near.list.length && !st.hideNear) row.append(btn(t('fixNear'), () => { st.hideNear = true; doMask(); }));
         if (!cfg.propagate) row.append(btn(t('fixProp'), () => { $('optProp').checked = true; st.armed = false; doMask(); }));
         row.append(btn(t('maskAnyway'), () => { st.armed = true; doMask(); }));
