@@ -151,6 +151,17 @@ function sutunKurallari(book, list, base) {
   return S.applyProfile(book, prof, base);
 }
 
+/** Seçilmemiş kimlik, telefon, hesap, e-posta, ad ya da adres sütunu varsa ne dosya yazılır ne önizleme döner: önizleme doğrudan
+ *  yapay zekâya gider, geri alınamaz. Kullanıcı bilerek açık bırakmak isterse başlık “acik_birak” ile verilir. */
+const TUR = { TCKN: 'T.C. kimlik no', VKN: 'vergi no', IBAN: 'IBAN', KART: 'kart no', TEL: 'telefon', EPOSTA: 'e-posta', AD: 'ad', ADRES: 'adres' };
+function acikKisisel(list, a, alan) {
+  const izin = new Set((a.acik_birak || []).map(x => S.normHeader(x)));
+  const kalan = list.filter(x => !izin.has(S.normHeader(x.header)));
+  const kesin = kalan.filter(x => x.sure);
+  if (kesin.length) throw new Error(`Maskeleme durduruldu, dosya yazılmadı: seçilmeyen ${alan ? 'alanlarda' : 'sütunlarda'} kişisel veri var: ${kesin.slice(0, 20).map(x => `“${x.header}” (${TUR[x.cat]})`).join(', ')}. Bunları “${alan ? 'alanlar' : 'sutunlar'}” ile ekle (islem: "tag" ya da "drop"). Kullanıcı açık gitmesini özellikle isterse başlıkları “acik_birak” ile ver; kendiliğinden verme, önce kullanıcıya sor.`);
+  const bak = kalan.map(x => x.header); return bak.length ? bak : undefined;
+}
+
 /* ---------- Araçlar ---------- */
 export async function basliklar(cfg, dosya) {
   const file = izinliYol(cfg, dosya);
@@ -183,10 +194,11 @@ export async function maskeleDosya(cfg, a) {
       for (const x of a.alanlar || []) rules[x.yol] = { action: x.islem || 'tag', label: x.etiket ? S.slug(x.etiket) : '' };
       if (!Object.keys(rules).length && !terms.length) throw new Error('Hiçbir alan seçilmedi. “alanlar” ver; alan yollarını görmek için basliklari_goster aracını kullan.');
       const r = S.maskStruct(okuMetin(file), structKind(file), key, { rules, propagate: a.deger_yay !== false, auto: !!a.kisisel_veri, manual: terms, hideNear: !!a.yakin_degerleri_gizle, lang: cfg.lang });
+      const adOlabilir = acikKisisel(S.openPersonalFields(r.masked, structKind(file), rules), a, true);
       S.commit(key, r); await anahtarKaydet(cfg, key);
       const out = hedef(a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli'));
       writeFileSync(out, r.masked);
-      return { cikti: out, ozet: { gizlenen: r.stats.hidden + r.stats.spread + r.stats.auto, olceklenen: r.stats.scaled, kaydirilan_tarih: r.stats.dated, cikarilan_alanlar: r.stats.dropped, acik_kalan: acikKalan(r.leaks), bakilacak: bakilacak(r.near) }, onizleme: r.masked.slice(0, 60000) };
+      return { cikti: out, ozet: { ad_olabilecek_acik_alanlar: adOlabilir, gizlenen: r.stats.hidden + r.stats.spread + r.stats.auto, olceklenen: r.stats.scaled, kaydirilan_tarih: r.stats.dated, cikarilan_alanlar: r.stats.dropped, acik_kalan: acikKalan(r.leaks), bakilacak: bakilacak(r.near) }, onizleme: r.masked.slice(0, 60000) };
     }
     if (PDF.test(file)) {
       const pt = await O.pdfText(new Uint8Array(oku(file))).catch(e => {
@@ -198,7 +210,7 @@ export async function maskeleDosya(cfg, a) {
       S.commit(key, r); await anahtarKaydet(cfg, key);
       const out = hedef(a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli').replace(/\.pdf$/i, '.txt'));
       writeFileSync(out, r.masked);
-      return { cikti: out, not: 'PDF’in görünümü korunmaz; maskeli metin .txt olarak yazıldı.', ozet: { sayfa: pt.pages, gizlenen: r.parts.filter(p => typeof p !== 'string').length }, onizleme: r.masked.slice(0, 60000) };
+      return { cikti: out, not: 'PDF’in görünümü korunmaz; maskeli metin .txt olarak yazıldı.', ozet: { sayfa: pt.pages, gizlenen: r.parts.filter(p => typeof p !== 'string').length, supheli: r.suggestions.length }, onizleme: r.masked.slice(0, 60000) };
     }
     const r = await O.docMask(await zipOk(new Uint8Array(oku(file)), file), key, { auto: a.kisisel_veri !== false, manual: terms, lang: cfg.lang });
     S.commit(key, r.result); await anahtarKaydet(cfg, key);
@@ -234,6 +246,7 @@ export async function maskeleDosya(cfg, a) {
   }
   const noResult = PRESERVE.test(file) ? (await O.excelExtras(new Uint8Array(oku(file)))).noResult : 0;
   const res = S.maskBook(book, key, applied.cfg);
+  const adOlabilir = acikKisisel(S.openPersonal(book, applied.cfg, res), a, false);
   S.commit(key, res); await anahtarKaydet(cfg, key);
 
   const out = hedef(a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli').replace(/\.(xls|ods|xlsm)$/i, '.xlsx'));
@@ -262,6 +275,7 @@ export async function maskeleDosya(cfg, a) {
       olceklenen: st.scaled, araliga: st.bucketed, kaydirilan_tarih: st.dated, gruplanan: st.grouped, cikarilan_sutunlar: st.dropped,
       sablon_eslesen: applied.matched, sablon_bulunamayan: applied.missing,
       acik_kalan: acikKalan(res.leaks),
+      ad_olabilecek_acik_sutunlar: adOlabilir,
       // Gizlenen bir değere benzeyen ama emin olunamayan yerler: kullanıcıya söyle; istenirse yakin_degerleri_gizle ile gizlenir.
       bakilacak: bakilacak(res.near),
       secimsiz_sayfa_sayisi: st.sheetsNoMask.length,

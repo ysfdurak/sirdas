@@ -480,6 +480,21 @@
     if (actions && actions.length) { const row = document.createElement('div'); row.className = 'row'; for (const [label, fn] of actions) { const b = document.createElement('button'); b.type = 'button'; b.className = 'b'; b.textContent = label; b.onclick = fn; row.append(b); } n.append(row); }
     return n;
   }
+  /** Hiç seçilmediği için açık giden kişisel veri sütunları ve alanları (core.js › openPersonal). Dönüş: yeşil yazıyı engeller mi */
+  function renderPersonal(body, r) {
+    if (state.view === 'table') {
+      const list = S.openPersonal(state.book, { sheets: state.sheetCfg }, r), many = state.book.sheets.length > 1;
+      for (const x of list) body.append(notice('', t(x.sure ? 'ck_pers' : 'ck_persMaybe', { h: (many ? x.sheet + ' › ' : '') + x.header, n: nf(x.open), k: catLabel(x.cat) }), null, [
+        [t('ck_persHide'), () => { state.sheetCfg[x.si].cols[x.c] = { action: 'tag', label: (LANG === 'en' && S.EN_TOKEN[x.cat]) || x.cat }; refresh(); }],
+        [t('ck_persOpen'), () => { state.sheetCfg[x.si].open.add(x.c); refresh(); }]]));
+      return list.length > 0;
+    }
+    const list = S.openPersonalFields(r.masked, state.struct.kind, state.srules).filter(x => !(state.sopen || new Set()).has(x.path));
+    for (const x of list) body.append(notice('', t('ck_persF', { h: x.path, k: catLabel(x.cat) }), null, [
+      [t('ck_persHide'), () => { state.srules[x.path] = { action: 'tag', label: '' }; refresh(); }],
+      [t('ck_persOpen'), () => { (state.sopen = state.sopen || new Set()).add(x.path); renderAll(); }]]));
+    return list.length > 0;
+  }
   /** Belirsiz eşleşmeler: değer, yeri ve nedeniyle listelenir; kullanıcı gizler ya da bakıp açık bırakır. Dönüş: yeşil yazıyı engeller mi */
   function renderNear(body, near) {
     if (state.hideNear && state.view !== 'text') body.append(notice('info', t('ck_nearOn'), null, [[t('undo'), () => { state.hideNear = false; refresh(); }]]));
@@ -538,7 +553,8 @@
       const nums = s.scaled + s.bucketed;
       facts.append(fact(t('f_numdate'), t('f_numdateV', { n: nf(nums), d: nf(s.dated) }), nums + s.dated + s.grouped ? t('f_numdateD', { s: nf(s.scaled), b: nf(s.bucketed), g: nf(s.grouped) }) : t('f_numdateD0')));
       facts.append(fact(t('f_drop'), nf(s.dropped.length), s.dropped.length ? s.dropped.join(', ') : t('f_dropD0')));
-      if (!hidden && !s.dropped.length) { body.append(notice('', t('ck_nothing'))); return; }
+      const pers = renderPersonal(body, r);
+      if (!hidden && !s.dropped.length) { body.prepend(notice('', t('ck_nothing'))); return; }
       const L = r.leaks;
       if (L.total) {
         const items = leakItems(L);
@@ -566,15 +582,16 @@
       });
       if (state.orig && state.orig.extras && state.orig.extras.noResult) body.append(notice('', t('ck_noResult', { n: nf(state.orig.extras.noResult) })));
       const ex = extrasText(state.orig && state.orig.extras); if (ex) body.append(notice('info', t('ck_extras', { l: ex })));
-      if (!L.total && !open) body.prepend(notice('ok', t('ck_ok')));
+      if (!L.total && !open && !pers) body.prepend(notice('ok', t('ck_ok')));
     } else if (state.view === 'struct') {
       const s = r.stats, nums = s.scaled + s.bucketed;
       facts.append(fact(t('f_hidden'), nf(hidden), t('f_hiddenD', { a: nf(s.hidden), b: nf(s.spread), c: s.auto ? t('f_auto', { n: nf(s.auto) }) : '' })));
       facts.append(fact(t('f_numdate'), t('f_numdateV', { n: nf(nums), d: nf(s.dated) }), nums + s.dated ? t('f_numdateD', { s: nf(s.scaled), b: nf(s.bucketed), g: nf(s.grouped) }) : t('f_numdateD0')));
       facts.append(fact(t('f_fieldsDrop'), nf(s.dropped.length), s.dropped.length ? s.dropped.join(', ') : t('f_dropD0')));
-      if (!hidden && !s.dropped.length) { body.append(notice('', t('ck_nothing'))); return; }
+      const pers = renderPersonal(body, r);
+      if (!hidden && !s.dropped.length) { body.prepend(notice('', t('ck_nothing'))); return; }
       if (r.leaks.total) body.append(notice('', t('ck_leaks', { n: nf(r.leaks.total) }), leakItems(r.leaks), state.propagate ? [] : [[t('ck_fixProp'), () => { state.propagate = true; $('propChk').checked = true; refresh(); }]]));
-      if (!renderNear(body, r.near) && !r.leaks.total) body.prepend(notice('ok', t('ck_ok')));
+      if (!renderNear(body, r.near) && !r.leaks.total && !pers) body.prepend(notice('ok', t('ck_ok')));
     } else {
       const uniq = new Set(r.parts.filter(p => typeof p !== 'string').map(p => p.t)).size;
       facts.append(fact(t('f_textHidden'), nf(hidden), t('f_textHiddenD', { n: nf(uniq) })));
@@ -940,7 +957,7 @@
     let kind = /^[[{]/.test(tt) ? 'json' : /^</.test(tt) ? 'xml' : null, fields = null;
     try { if (kind) fields = S.structFields(tt, kind); } catch { if (kind === 'json') try { fields = S.structFields(tt, 'jsonl'); kind = 'jsonl'; } catch { fields = null; } } // her satırı ayrı kayıt
     if (!fields || !fields.length) { st.textContent = t('structBad'); return false; }
-    leaveSample(); state.struct = { text: tt, kind, name: name || 'veri.' + kind, fields }; state.srules = {}; state.hideNear = false; state.nearOk = '';
+    leaveSample(); state.struct = { text: tt, kind, name: name || 'veri.' + kind, fields }; state.srules = {}; state.sopen = new Set(); state.hideNear = false; state.nearOk = '';
     st.textContent = t('structLoaded', { f: state.struct.name, n: fields.length });
     setView('struct', true); refresh(); return true;
   }
@@ -1146,7 +1163,7 @@
     ]
   };
   async function loadSample() {
-    state.sample = true; state.key = S.newKey(); state.keyDirty = state.factorSet = false; state.manual = []; state.orig = null; state.doc = null; state.struct = null; state.srules = {}; state.hideNear = false; state.nearOk = '';
+    state.sample = true; state.key = S.newKey(); state.keyDirty = state.factorSet = false; state.manual = []; state.orig = null; state.doc = null; state.struct = null; state.srules = {}; state.sopen = new Set(); state.hideNear = false; state.nearOk = '';
     if (state.view !== 'table') setView('table', true);
     state.book = { sheets: [S.makeSheet(LANG === 'en' ? 'Projects' : 'Operasyonlar', SAMPLE[LANG])] }; state.idx = 0;
     const sc = newSheetCfg();

@@ -89,5 +89,22 @@ for (let i = 0; i < 6; i++) {
   ekle([`Depo ${sec(['A', 'B', 'C'])}${hane(2)} rafındaki ${hane(4)} kodlu ürün sayıldı; Ankara deposuna 34 koli gitti.`], { not: 'olumsuz: raf ve ürün kodu, şehir adı' });
 }
 
+// Saha yazılışları (23 Aralık 2026): kuralın hedeflediği biçimden değil, insanların formda ve mesajda yazdığı biçimden.
+const grupla = (v, ...g) => { let i = 0; return g.map(n => v.slice(i, i += n)); };
+const ascii = s => s.replace(/[çğıöşüÇĞİÖŞÜ]/g, c => 'cgiosuCGIOSU'['çğıöşüÇĞİÖŞÜ'.indexOf(c)]);
+for (let i = 0; i < 4; i++) {
+  const Z = not => ({ zor: true, not: 'saha: ' + not });
+  ekle(['TC si ', ['TCKN', grupla(tckn(), 3, 3, 3, 2).join(sec([' ', '-']))], ' olan sürücü geldi.'], Z('ayraçlı kimlik no'));
+  ekle(['Hesap ', ['IBAN', iban(true).toLowerCase()], ' olacak.'], Z('küçük harfli IBAN'));
+  ekle(['iban ', ['IBAN', iban(true).replace(/ /g, '-')], ' dekont ektedir'], Z('tireli IBAN'));
+  ekle(['IBAN no: ', ['IBAN', iban(true).slice(2)], ' alıcıya iletildi.'], Z('ülke kodu yazılmamış IBAN'));
+  ekle(['Ara ', ['TEL', `05${sec(['32', '44', '55'])}/${hane(3)} ${hane(2)} ${hane(2)}`], ' numarasını.'], Z('eğik çizgili telefon'));
+  ekle([['AD', ascii(ad())], ' vardiyaya gelmedi.'], Z('Türkçe harfsiz ad'));
+  ekle([['AD', ascii(ad()).toUpperCase()], ' vardiyaya gelmedi.'], Z('Türkçe harfsiz büyük ad'));
+  ekle(['Sevk: ', ['ADRES', `${sec(MAH)} Mah. ${sec(SOK)} Cad. No:${1 + i}`.toLocaleUpperCase('tr')], ' .'], Z('büyük harfli adres'));
+  ekle(['Çekici ', ['PLAKA', plaka().replace(/ /g, '-')], ' kapıda.'], Z('tireli plaka'));
+  ekle(['plaka ', ['PLAKA', plaka().toLowerCase()], ' kapıda'], Z('küçük harfli plaka'));
+}
+
 writeFileSync(new URL('./tr-pii.jsonl', import.meta.url), satirlar.map(s => JSON.stringify(s)).join('\n') + '\n');
 console.log(`${satirlar.length} satır, ${satirlar.reduce((n, s) => n + s.etiketler.length, 0)} etiket yazıldı.`);

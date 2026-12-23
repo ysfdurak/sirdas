@@ -112,3 +112,43 @@
 {"id":"tr-112","metin":"Sipariş 17770758827 için 84 adet palet hazırlandı.","etiketler":[],"zor":false,"not":"olumsuz: geçersiz 11 hane"}
 {"id":"tr-113","metin":"Proje TR-2031 kapsamında 14 TL bütçe ayrıldı, toplantı 12.01.2027'de.","etiketler":[],"zor":false,"not":"olumsuz: TR ön eki ve tarih"}
 {"id":"tr-114","metin":"Depo B64 rafındaki 8729 kodlu ürün sayıldı; Ankara deposuna 34 koli gitti.","etiketler":[],"zor":false,"not":"olumsuz: raf ve ürün kodu, şehir adı"}
+{"id":"tr-115","metin":"TC si 557 863 031 42 olan sürücü geldi.","etiketler":[{"tur":"TCKN","a":6,"b":20,"deger":"557 863 031 42"}],"zor":true,"not":"saha: ayraçlı kimlik no"}
+{"id":"tr-116","metin":"Hesap tr15 3637 0007 6827 9013 2823 29 olacak.","etiketler":[{"tur":"IBAN","a":6,"b":38,"deger":"tr15 3637 0007 6827 9013 2823 29"}],"zor":true,"not":"saha: küçük harfli IBAN"}
+{"id":"tr-117","metin":"iban TR83-0674-0098-6967-8744-2519-14 dekont ektedir","etiketler":[{"tur":"IBAN","a":5,"b":37,"deger":"TR83-0674-0098-6967-8744-2519-14"}],"zor":true,"not":"saha: tireli IBAN"}
+{"id":"tr-118","metin":"IBAN no: 08 2541 5093 4263 7203 1421 63 alıcıya iletildi.","etiketler":[{"tur":"IBAN","a":9,"b":39,"deger":"08 2541 5093 4263 7203 1421 63"}],"zor":true,"not":"saha: ülke kodu yazılmamış IBAN"}
+{"id":"tr-119","metin":"Ara 0555/653 22 36 numarasını.","etiketler":[{"tur":"TEL","a":4,"b":18,"deger":"0555/653 22 36"}],"zor":true,"not":"saha: eğik çizgili telefon"}
+{"id":"tr-120","metin":"Zeynep Demir vardiyaya gelmedi.","etiketler":[{"tur":"AD","a":0,"b":12,"deger":"Zeynep Demir"}],"zor":true,"not":"saha: Türkçe harfsiz ad"}
+{"id":"tr-121","metin":"ZEYNEP DEMIR vardiyaya gelmedi.","etiketler":[{"tur":"AD","a":0,"b":12,"deger":"ZEYNEP DEMIR"}],"zor":true,"not":"saha: Türkçe harfsiz büyük ad"}
+{"id":"tr-122","metin":"Sevk: KAZIM KARABEKİR MAH. PAPATYA CAD. NO:1 .","etiketler":[{"tur":"ADRES","a":6,"b":44,"deger":"KAZIM KARABEKİR MAH. PAPATYA CAD. NO:1"}],"zor":true,"not":"saha: büyük harfli adres"}
+{"id":"tr-123","metin":"Çekici 06-T-38863 kapıda.","etiketler":[{"tur":"PLAKA","a":7,"b":17,"deger":"06-T-38863"}],"zor":true,"not":"saha: tireli plaka"}
+{"id":"tr-124","metin":"plaka 35 yz 123 kapıda","etiketler":[{"tur":"PLAKA","a":6,"b":15,"deger":"35 yz 123"}],"zor":true,"not":"saha: küçük harfli plaka"}
+{"id":"tr-125","metin":"TC si 944 554 490 26 olan sürücü geldi.","etiketler":[{"tur":"TCKN","a":6,"b":20,"deger":"944 554 490 26"}],"zor":true,"not":"saha: ayraçlı kimlik no"}
+{"id":"tr-126","metin":"Hesap tr51 5564 1001 7107 7317 9216 34 olacak.","etiketler":[{"tur":"IBAN","a":6,"b":38,"deger":"tr51 5564 1001 7107 7317 9216 34"}],"zor":true,"not":"saha: küçük harfli IBAN"}
+{"id":"tr-127","metin":"iban TR47-3526-1053-9399-1758-6732-93 dekont ektedir","etiketler":[{"tur":"IBAN","a":5,"b":37,"deger":"TR47-3526-1053-9399-1758-6732-93"}],"zor":true,"not":"saha: tireli IBAN"}
+{"id":"tr-128","metin":"IBAN no: 84 8488 0033 6367 4578 3703 01 alıcıya iletildi.","etiketler":[{"tur":"IBAN","a":9,"b":39,"deger":"84 8488 0033 6367 4578 3703 01"}],"zor":true,"not":"saha: ülke kodu yazılmamış IBAN"}
+{"id":"tr-129","metin":"Ara 0544/498 65 96 numarasını.","etiketler":[{"tur":"TEL","a":4,"b":18,"deger":"0544/498 65 96"}],"zor":true,"not":"saha: eğik çizgili telefon"}
+{"id":"tr-130","metin":"Burak Celik vardiyaya gelmedi.","etiketler":[{"tur":"AD","a":0,"b":11,"deger":"Burak Celik"}],"zor":true,"not":"saha: Türkçe harfsiz ad"}
+{"id":"tr-131","metin":"BURAK ARSLAN vardiyaya gelmedi.","etiketler":[{"tur":"AD","a":0,"b":12,"deger":"BURAK ARSLAN"}],"zor":true,"not":"saha: Türkçe harfsiz büyük ad"}
+{"id":"tr-132","metin":"Sevk: BARBAROS MAH. LALE CAD. NO:2 .","etiketler":[{"tur":"ADRES","a":6,"b":34,"deger":"BARBAROS MAH. LALE CAD. NO:2"}],"zor":true,"not":"saha: büyük harfli adres"}
+{"id":"tr-133","metin":"Çekici 34-DRS-86 kapıda.","etiketler":[{"tur":"PLAKA","a":7,"b":16,"deger":"34-DRS-86"}],"zor":true,"not":"saha: tireli plaka"}
+{"id":"tr-134","metin":"plaka 34 drs 51 kapıda","etiketler":[{"tur":"PLAKA","a":6,"b":15,"deger":"34 drs 51"}],"zor":true,"not":"saha: küçük harfli plaka"}
+{"id":"tr-135","metin":"TC si 457 858 837 38 olan sürücü geldi.","etiketler":[{"tur":"TCKN","a":6,"b":20,"deger":"457 858 837 38"}],"zor":true,"not":"saha: ayraçlı kimlik no"}
+{"id":"tr-136","metin":"Hesap tr69 8816 5029 6770 8930 2033 74 olacak.","etiketler":[{"tur":"IBAN","a":6,"b":38,"deger":"tr69 8816 5029 6770 8930 2033 74"}],"zor":true,"not":"saha: küçük harfli IBAN"}
+{"id":"tr-137","metin":"iban TR17-5761-6035-0132-8374-9956-70 dekont ektedir","etiketler":[{"tur":"IBAN","a":5,"b":37,"deger":"TR17-5761-6035-0132-8374-9956-70"}],"zor":true,"not":"saha: tireli IBAN"}
+{"id":"tr-138","metin":"IBAN no: 48 7771 3042 0681 3380 0246 15 alıcıya iletildi.","etiketler":[{"tur":"IBAN","a":9,"b":39,"deger":"48 7771 3042 0681 3380 0246 15"}],"zor":true,"not":"saha: ülke kodu yazılmamış IBAN"}
+{"id":"tr-139","metin":"Ara 0555/623 53 28 numarasını.","etiketler":[{"tur":"TEL","a":4,"b":18,"deger":"0555/623 53 28"}],"zor":true,"not":"saha: eğik çizgili telefon"}
+{"id":"tr-140","metin":"Esra Arslan vardiyaya gelmedi.","etiketler":[{"tur":"AD","a":0,"b":11,"deger":"Esra Arslan"}],"zor":true,"not":"saha: Türkçe harfsiz ad"}
+{"id":"tr-141","metin":"KEREM ERDEM vardiyaya gelmedi.","etiketler":[{"tur":"AD","a":0,"b":11,"deger":"KEREM ERDEM"}],"zor":true,"not":"saha: Türkçe harfsiz büyük ad"}
+{"id":"tr-142","metin":"Sevk: KAZIM KARABEKİR MAH. ÇINAR CAD. NO:3 .","etiketler":[{"tur":"ADRES","a":6,"b":42,"deger":"KAZIM KARABEKİR MAH. ÇINAR CAD. NO:3"}],"zor":true,"not":"saha: büyük harfli adres"}
+{"id":"tr-143","metin":"Çekici 26-KM-3621 kapıda.","etiketler":[{"tur":"PLAKA","a":7,"b":17,"deger":"26-KM-3621"}],"zor":true,"not":"saha: tireli plaka"}
+{"id":"tr-144","metin":"plaka 26 yz 461 kapıda","etiketler":[{"tur":"PLAKA","a":6,"b":15,"deger":"26 yz 461"}],"zor":true,"not":"saha: küçük harfli plaka"}
+{"id":"tr-145","metin":"TC si 868-064-219-04 olan sürücü geldi.","etiketler":[{"tur":"TCKN","a":6,"b":20,"deger":"868-064-219-04"}],"zor":true,"not":"saha: ayraçlı kimlik no"}
+{"id":"tr-146","metin":"Hesap tr17 2053 7002 5480 6037 1575 67 olacak.","etiketler":[{"tur":"IBAN","a":6,"b":38,"deger":"tr17 2053 7002 5480 6037 1575 67"}],"zor":true,"not":"saha: küçük harfli IBAN"}
+{"id":"tr-147","metin":"iban TR82-0367-8070-9190-0695-9724-80 dekont ektedir","etiketler":[{"tur":"IBAN","a":5,"b":37,"deger":"TR82-0367-8070-9190-0695-9724-80"}],"zor":true,"not":"saha: tireli IBAN"}
+{"id":"tr-148","metin":"IBAN no: 71 3144 9030 1929 6661 5541 99 alıcıya iletildi.","etiketler":[{"tur":"IBAN","a":9,"b":39,"deger":"71 3144 9030 1929 6661 5541 99"}],"zor":true,"not":"saha: ülke kodu yazılmamış IBAN"}
+{"id":"tr-149","metin":"Ara 0532/017 41 35 numarasını.","etiketler":[{"tur":"TEL","a":4,"b":18,"deger":"0532/017 41 35"}],"zor":true,"not":"saha: eğik çizgili telefon"}
+{"id":"tr-150","metin":"Murat Aksoy vardiyaya gelmedi.","etiketler":[{"tur":"AD","a":0,"b":11,"deger":"Murat Aksoy"}],"zor":true,"not":"saha: Türkçe harfsiz ad"}
+{"id":"tr-151","metin":"AYSE AKSOY vardiyaya gelmedi.","etiketler":[{"tur":"AD","a":0,"b":10,"deger":"AYSE AKSOY"}],"zor":true,"not":"saha: Türkçe harfsiz büyük ad"}
+{"id":"tr-152","metin":"Sevk: KAZIM KARABEKİR MAH. GÜL CAD. NO:4 .","etiketler":[{"tur":"ADRES","a":6,"b":40,"deger":"KAZIM KARABEKİR MAH. GÜL CAD. NO:4"}],"zor":true,"not":"saha: büyük harfli adres"}
+{"id":"tr-153","metin":"Çekici 16-T-26761 kapıda.","etiketler":[{"tur":"PLAKA","a":7,"b":17,"deger":"16-T-26761"}],"zor":true,"not":"saha: tireli plaka"}
+{"id":"tr-154","metin":"plaka 35 t 74414 kapıda","etiketler":[{"tur":"PLAKA","a":6,"b":16,"deger":"35 t 74414"}],"zor":true,"not":"saha: küçük harfli plaka"}

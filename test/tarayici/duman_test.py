@@ -137,6 +137,21 @@ with sync_playwright() as p:
         for i in (1, 2): z.writestr(f'xl/worksheets/sheet{i}.xml', '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Ad</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>x</t></is></c></row></sheetData></worksheet>')
     x = yeni(); x.set_input_files('#file', gizli); x.wait_for_timeout(2000)
     ok('M59: gizli sayfa sekmesi öbürleriyle aynı boyda', x.locator('#sheetTabs button').count() == 2 and x.evaluate("document.querySelector('#sheetTabs').offsetHeight") < 60)
+    # Seçilmeyen kişisel veri sütunu (23 Aralık 2026): Telefon ve kimlik sütunu açıkken yeşil yazı çıkıyordu. İki dilde de sorulur.
+    kisi = {'name': 'kisi.csv', 'mimeType': 'text/csv', 'buffer': 'Ad Soyad;İletişim;Belge;Şehir\nZeynep Kırmızıgül;0532 123 45 67;48273916550;İzmir\nAli Demirtaş;0533 765 43 21;48273916550;Bolu\n'.encode()}
+    for yol, gizle, acik in (('', 'Gizle', 'Bilerek açık bırak'), ('en/index.html', 'Hide', 'Leave visible on purpose')):
+        x = b.new_page(locale='en-US' if yol else 'tr-TR'); x.on('pageerror', lambda e: hatalar.append(str(e)))
+        x.goto(URL + yol); x.wait_for_selector('table.grid td'); x.set_input_files('#file', kisi); x.get_by_text('Kırmızıgül').first.wait_for(state='attached')
+        if not x.locator('#checkBody .notice.ok').count() and 'Ad Soyad' not in x.inner_text('#sendSum'): x.click('button[data-col="0"]')
+        x.wait_for_timeout(700)
+        uyari = [n for n in x.locator('#checkBody .notice').all_inner_texts() if 'İletişim' in n or 'Belge' in n]
+        ok(f'açık kişisel veri sütunu sorulur ({yol or "tr"})', len(uyari) == 2 and x.locator('#checkBody .notice.ok').count() == 0)
+        if os.environ.get('EKRAN'): x.locator('#checkBody').screenshot(path=os.path.join(os.environ['EKRAN'], f'uyari-{"en" if yol else "tr"}.png'))
+        x.locator('#checkBody .notice', has_text='İletişim').get_by_role('button', name=gizle, exact=True).click(); x.wait_for_timeout(500)
+        x.locator('#checkBody .notice', has_text='Belge').get_by_role('button', name=acik, exact=True).click(); x.wait_for_timeout(500)
+        ok(f'biri gizlenir, öteki bilerek açık kalır ({yol or "tr"})', '0532' not in x.inner_text('#outTable' if x.locator('#outTable').count() else '#preview') if x.locator('#outTable, #preview').count() else x.evaluate("true"))
+        ok(f'ikisi de cevaplanınca yeşil yazı ({yol or "tr"})', x.locator('#checkBody .notice.ok').count() == 1)
+        x.close()
     # Excel eklentisi, sahte Excel'le: aynı çekirdek, hücre hücre geri açma ve seçim.
     e = b.new_page(locale='tr-TR'); e.on('pageerror', lambda q: hatalar.append('eklenti: ' + str(q)))
     e.route('https://appsforoffice.microsoft.com/**', lambda r: r.fulfill(path=os.path.join(REPO, 'test/eklenti/office-mock.js'), content_type='text/javascript'))

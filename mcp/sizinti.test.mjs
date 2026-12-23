@@ -280,14 +280,14 @@ test('MCP turu: T.C. kimlik sütunu ölçeklenmez; öneri tag, scale isteği red
   // Başlık kimlik demese de değerlerin çoğu geçerli T.C. kimlik numarasıysa
   assert.equal(I.S.suggestAction('Numara', ['44167211084', '78403885418', '31430443204']), 'tag');
   await assert.rejects(() => I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'TC Kimlik', islem: 'scale' }] }), /kimlik/);
-  const r = await I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'TC Kimlik', islem: 'tag' }, { baslik: 'Maliyet', islem: 'scale' }] });
+  const r = await I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'TC Kimlik', islem: 'tag' }, { baslik: 'Maliyet', islem: 'scale' }], acik_birak: ['Personel', 'Telefon'] });
   for (const tc of ['44167211084', '78403885418', '31430443204']) assert.ok(!r.onizleme.includes(tc));
 });
 
 test('MCP turu: geri açılmış ya da yaniti_kaydet ile yazılmış dosya (adı değişse de) maskele_dosya ile okunamaz', async () => {
   const { dir, cfg } = ortam();
   const f = path.join(dir, 'v.csv'); writeFileSync(f, TC_CSV);
-  const m = await I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }, { baslik: 'TC Kimlik' }, { baslik: 'Maliyet', islem: 'scale' }] });
+  const m = await I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }, { baslik: 'TC Kimlik' }, { baslik: 'Telefon' }, { baslik: 'Maliyet', islem: 'scale' }] });
   const g = await I.geriAcDosya(cfg, { dosya: m.cikti });
   assert.ok(readFileSync(g.cikti, 'utf8').includes('Ayşe Yılmaz'));
   await assert.rejects(() => I.maskeleDosya(cfg, { dosya: g.cikti, deger_yay: false, sutunlar: [{ baslik: 'Operasyon' }] }), /geri açılmış/);
@@ -300,14 +300,28 @@ test('MCP turu: geri açılmış ya da yaniti_kaydet ile yazılmış dosya (adı
 test('MCP turu: maskele_dosya ve geri_ac_dosya kaynağın ya da var olan dosyanın üstüne izinsiz yazmaz', async () => {
   const { dir, cfg } = ortam();
   const f = path.join(dir, 'v.csv'); writeFileSync(f, TC_CSV);
-  await assert.rejects(() => I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }], cikti: f }), /kaynak/);
+  await assert.rejects(() => I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }, { baslik: 'TC Kimlik' }, { baslik: 'Telefon' }], cikti: f }), /kaynak/);
   assert.equal(readFileSync(f, 'utf8'), TC_CSV);
   const baska = path.join(dir, 'baska.csv'); writeFileSync(baska, 'dokunma');
-  await assert.rejects(() => I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }], cikti: baska }), /zaten var/);
-  const m1 = await I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }] });
-  await I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }] }); // kendi .maskeli çıktısı yenilenir
+  await assert.rejects(() => I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }, { baslik: 'TC Kimlik' }, { baslik: 'Telefon' }], cikti: baska }), /zaten var/);
+  const m1 = await I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }, { baslik: 'TC Kimlik' }, { baslik: 'Telefon' }] });
+  await I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }, { baslik: 'TC Kimlik' }, { baslik: 'Telefon' }] }); // kendi .maskeli çıktısı yenilenir
   await assert.rejects(() => I.geriAcDosya(cfg, { dosya: m1.cikti, cikti: baska }), /zaten var/);
   assert.equal(readFileSync(baska, 'utf8'), 'dokunma');
   await I.geriAcDosya(cfg, { dosya: m1.cikti, cikti: baska, uzerine_yaz: true });
   assert.notEqual(readFileSync(baska, 'utf8'), 'dokunma');
+});
+
+/* 23 Aralık 2026 denetimi: seçilmeyen Telefon ve T.C. sütunu özet "acik_kalan: null" derken önizlemeyle yapay zekâya gidiyordu. */
+test('seçilmeyen kişisel veri sütunu varsa dosya yazılmaz, önizleme dönmez; acik_birak ile bilerek geçilir', async () => {
+  const { dir, cfg } = ortam();
+  const f = path.join(dir, 'v.csv'); writeFileSync(f, TC_CSV);
+  await assert.rejects(() => I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }] }), e => /TC Kimlik/.test(e.message) && /Telefon/.test(e.message) && !/44167211084|0532/.test(e.message));
+  assert.ok(!existsSync(path.join(dir, 'v.maskeli.csv')));
+  const r = await I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }, { baslik: 'TC Kimlik' }], acik_birak: ['telefon'] });
+  assert.ok(r.onizleme.includes('0532 111 22 33') && !r.onizleme.includes('44167211084'));
+  const o = await I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Personel' }], kisisel_veri: true });
+  assert.ok(!/0532|44167211084/.test(o.onizleme));
+  const j = path.join(dir, 'v.json'); writeFileSync(j, JSON.stringify([{ ad: 'Ayşe Yılmaz', tel: '0532 111 22 33' }]));
+  await assert.rejects(() => I.maskeleDosya(cfg, { dosya: j, alanlar: [{ yol: '[].ad' }] }), /\[\]\.tel/);
 });

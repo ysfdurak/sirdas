@@ -5,19 +5,36 @@ yakaladığını sayıyla gösterir. Ölçüm her PR'da `test/pii-olcum.test.js`
 
 ## Set
 
-`test/pii/tr-pii.jsonl`: 114 satır, 162 etiket. `node test/pii/uret.mjs` sabit tohumdan üretir. Değerler uydurmadır:
+`test/pii/tr-pii.jsonl`: 154 satır, 202 etiket. `node test/pii/uret.mjs` sabit tohumdan üretir. Değerler uydurmadır:
 TCKN, VKN, IBAN ve kart numaraları geçerli sağlama haneli ama rastgeledir. Ad ve adresler gerçek kişilere ait değildir.
 
 - **Kolay:** kuralın hedeflediği biçimler. "Sayın …", "T.C. kimlik no: …", gruplu ya da bitişik IBAN, "Mah. … Sok. No:… D:…",
   "Vergi No:", A.Ş./Ltd. Şti. Kuralın regresyon kalkanıdır.
 - **Zor:** sahada sık görülen ama kuralın tutması güç biçimler. Ekli ad ("…'ın"), listede olmayan ilk ad, küçük harfli
   ad, tamamı büyük harf, numaralı sokak ("1203. Sokak No 4"), küçük harfli "vkn" etiketi, "San. ve Tic. A.Ş.".
+- **Saha (zor içinde, 40 satır):** formda ve mesajda yazıldığı gibi: ayraçlı kimlik no, küçük harfli, tireli ya da ülke kodsuz IBAN,
+  "0532/123 45 67", Türkçe harfsiz ad (SUKRU CELIK), büyük harfli adres, tireli ya da küçük harfli plaka.
 - **Olumsuz:** kişisel veri içermeyen satırlar. Geçersiz 11 haneli sipariş no, "TR-2026", tarih, raf kodu, şehir adı.
   Yanlış alarm burada ölçülür.
 
 Eşleşme ölçütü: aynı türde ve gerçek parçanın en az %80'ini kaplayan tahmin "bulundu" sayılır.
 
-## Sonuç (1.3.2, 19 Aralık 2026)
+## Sonuç (1.3.10, 23 Aralık 2026)
+
+| Biçim | Etiket | Recall | Kesinlik |
+| --- | --- | --- | --- |
+| Kolay | 108 | %100 | %100 |
+| Zor | 94 | %94 | %100 |
+| Olumsuz satırlarda yanlış alarm | – | – | 0 |
+
+**Ders:** Set, kuralın zaten tanıdığı biçimlerden üretildiği için kolay satırlardaki %100 sahayı anlatmıyordu. Denetimde elle yazılan
+75 biçimden ayraçlı kimlik no, küçük harfli IBAN ve büyük harfli adres açık kaldı. Bu biçimler artık sette. Yanlış alarm 96 gerçek
+belgede (2 MB) eski sürümle karşılaştırıldı: fazladan gizlenen tek yer gerçek bir e-posta adresi. 200 bin satırlık tabloda süre artmadı.
+
+**Bilerek açık kalan, öneri olarak sorulan:** küçük harfli ad, 444/0850 numaraları, araç sözü olmadan küçük harfli plaka, sağlaması
+tutmayan uzun numara. **Hiç tanınmayan:** site, OSB ve köy adresi ("Mavi Şehir Sitesi B Blok"), telefonun dahili numarası.
+
+## Önceki sonuç (1.3.2, 19 Aralık 2026)
 
 Ad listesi 165 addan 742 ada çıktı (kullanıcı kararı, 19 Aralık 2026). Kaynak: TÜİK Nüfus İstatistikleri Portalı'nın
 "En çok kullanılan isimler" ve "En çok verilen bebek isimleri" tabloları (yıl ve cinsiyete göre ilk 30) ile yaygın

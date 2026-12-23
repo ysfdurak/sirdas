@@ -76,6 +76,16 @@ with sync_playwright() as p:
             ok('açık bırakma kararı bölmede görünür', 'bütünüyle açık' in pg.inner_text('#rules'))
             pg.evaluate("window.__created = null"); pg.locator('#rules button', has_text='Geri al').click(); pg.click('#mask'); pg.wait_for_selector('#check .notice button', timeout=30000)
             ok('geri alınca yeniden sorulur', 'yarı gizli' in pg.inner_text('#check') and not pg.evaluate("!!window.__created"))
+    # Seçilmeyen telefon sütunu kopyadan önce sorulur (23 Aralık 2026).
+    TELEFON = [['Ad Soyad', 'İletişim'], ['Zeynep Kırmızıgül', '0532 123 45 67'], ['Ali Demirtaş', '0533 765 43 21']]
+    pg = ctx.new_page(); pg.goto(URL); pg.wait_for_function("typeof XLSX === 'object'")
+    k = pg.evaluate("rows => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'F'); return XLSX.write(wb, { type: 'base64', bookType: 'xlsx' }); }", TELEFON)
+    m, d = pg.evaluate(MODEL, k), pg.evaluate("b => JSON.stringify([...atob(b)].map(c => c.charCodeAt(0)))", k); pg.close(); pg = bolme(m, d)
+    pg.select_option('#newAct', 'tag'); pg.evaluate("window.__sel = { sheet: 'F', r0: 0, c0: 0, rows: 1048576, cols: 1 }"); pg.click('#addSel'); pg.wait_for_function("window.__sirdasEklenti.st.rules.length === 1")
+    pg.click('#mask'); pg.wait_for_selector('#check .notice button', timeout=30000)
+    ok('seçilmeyen telefon sütunu kopyadan önce sorulur', 'İletişim' in pg.inner_text('#check') and not pg.evaluate("!!window.__created"))
+    pg.locator('#check button', has_text='tamamını gizle').click(); pg.wait_for_function("window.__created", timeout=30000)
+    v = [x[1] for x in pg.evaluate(MODEL, pg.evaluate("window.__created"))[0]['values'][1:]]; ok('telefon sütunu gizlendi', all(str(x).startswith('[') for x in v), str(v))
     # Excel'e yazılan metin elle girilmiş sayılır: "0012" 12'ye dönmemeli (taklit gerçek Excel gibi çevirir). Dokunulmayan metin sütunu da.
     KOD = [['Fatura', 'Kod', 'Not'], ['573744', '0012', '1-2'], ['573745', '85049g', 'TRUE'], ['573746', '85049G', '007'], ['573747', 'AB ', '=metin']]
     pg = ctx.new_page(); pg.goto(URL); pg.wait_for_function("typeof XLSX === 'object'")
