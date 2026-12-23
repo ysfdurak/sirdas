@@ -21,7 +21,7 @@
   else root.Sirdas = api;
 })(typeof self !== 'undefined' ? self : this, function (IA) {
   'use strict';
-  const VERSION = '1.3.9';
+  const VERSION = '1.3.10';
 
   /* ---------------- 1. Metin yardımcıları ---------------- */
   const tl = s => String(s).toLocaleLowerCase('tr');
@@ -400,8 +400,10 @@
     return (10 - sum % 10) % 10 === +s[9];
   }
   function luhn(s) { let sum = 0, alt = false; for (let i = s.length - 1; i >= 0; i--) { let n = +s[i]; if (alt) { n *= 2; if (n > 9) n -= 9; } sum += n; alt = !alt; } return sum % 10 === 0; }
+  /** Ayraçsız IBAN: "TR33-0006…", "tr33 0006…" ve ülke kodu yazılmamış 24 hane aynı hesaptır. */
+  const ibanText = v => { const t = String(v).replace(/[\s.-]/g, ''); return /^\d{24}$/.test(t) ? 'tr' + t : t; };
   function validIBAN(raw) {
-    const s = raw.replace(/\s/g, '').toUpperCase(), r = s.slice(4) + s.slice(0, 4); let m = 0;
+    const s = ibanText(raw).toUpperCase(), r = s.slice(4) + s.slice(0, 4); let m = 0;
     for (const c of r) { const v = c >= 'A' ? String(c.charCodeAt(0) - 55) : c; for (const x of v) m = (m * 10 + +x) % 97; }
     return m === 1;
   }
@@ -450,6 +452,11 @@ poyraz reyhan rüya saadet sadık safa savaş sedef sefa serap sevgi sevinç sim
 yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldırım yıldız zümrüt çağlar çağrı çiğdem çınar ömür öykü özgür ülkü ümit ırmak
 ışıl şafak şahin şebnem şeref şirin şükran`.split(/\s+/));
   const STOP = new Set('mah mahallesi cad caddesi sok sokak sokağı bulvarı apt apartmanı bey hanım efendi bankası bank üniversitesi hastanesi holding şirketi lojistik teknoloji yazılım sigorta ticaret sanayi yetkili ilgili müşterimiz müdürüm müdür hocam ad soyad adı soyadı telefon şehir adres tarih türkiye istanbul ankara izmir'.split(' '));
+  // Türkçe harf kullanılmadan yazılan ad ("SUKRU CELIK", "Ozgur Ozturk"): yalnız tam ad biçiminde (arkasında soyadı varken) ad sayılır.
+  const NAMES_F = new Set([...NAMES, ...AMBIG].map(foldText).filter(x => x.length >= 4)), STOP_F = new Set([...STOP].map(foldText));
+  const plainAscii = w => /^[A-Za-z]+$/.test(w);
+  const isStop = w => STOP.has(tl(w)) || (plainAscii(w) && STOP_F.has(foldText(w)));
+  const nameish = w => NAMES.has(tl(w)) || AMBIG.has(tl(w));
   // Adresin bittiğini gösteren etiket sözcükleri ve ilk harfi büyük yazılan iller, büyük ilçeler.
   const NOTADDR = 'Maliyet|Tutar|Toplam|Bakiye|Ücret|Fiyat|Plaka|Tel|Telefon|Gsm|Cep|Faks|Fatura|Sipariş|Vergi|Tarih|Teslim|Teslimat|Not|Müşteri|Yetkili|İlgili|Mail|IBAN|Hesap|Durum';
   const CITY = 'Adana|Adıyaman|Afyonkarahisar|Ağrı|Aksaray|Amasya|Ankara|Antalya|Ardahan|Artvin|Aydın|Balıkesir|Bartın|Batman|Bayburt|Bilecik|Bingöl|Bitlis|Bolu|Burdur|Bursa|Çanakkale|Çankırı|Çorum|Denizli|Diyarbakır|Düzce|Edirne|Elazığ|Erzincan|Erzurum|Eskişehir|Gaziantep|Giresun|Gümüşhane|Hakkâri|Hatay|Iğdır|Isparta|İstanbul|İzmir|Kahramanmaraş|Karabük|Karaman|Kars|Kastamonu|Kayseri|Kilis|Kırıkkale|Kırklareli|Kırşehir|Kocaeli|Konya|Kütahya|Malatya|Manisa|Mardin|Mersin|Muğla|Muş|Nevşehir|Niğde|Ordu|Osmaniye|Rize|Sakarya|Samsun|Siirt|Sinop|Sivas|Şanlıurfa|Şırnak|Tekirdağ|Tokat|Trabzon|Tunceli|Uşak|Van|Yalova|Yozgat|Zonguldak|Kadıköy|Beşiktaş|Şişli|Üsküdar|Ümraniye|Pendik|Kartal|Maltepe|Ataşehir|Bakırköy|Beylikdüzü|Esenyurt|Küçükçekmece|Büyükçekmece|Başakşehir|Bağcılar|Fatih|Beyoğlu|Sarıyer|Tuzla|Sancaktepe|Çekmeköy|Çankaya|Keçiören|Yenimahalle|Mamak|Etimesgut|Sincan|Bornova|Konak|Karşıyaka|Buca|Çiğli|Bayraklı|Nilüfer|Osmangazi|Yıldırım|Gebze|İzmit|Çorlu|Tepebaşı|Odunpazarı|Muratpaşa|Kepez|Seyhan|Çukurova|Selçuklu|Meram|Şehitkamil|Şahinbey';
@@ -470,6 +477,57 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     const on = new Set(cats || DEFAULT_CATS), out = {};
     (headerRow || []).forEach((h, c) => { const cat = COL_MAP.get(normHeader(h)); if (cat && on.has(cat)) out[c] = cat; });
     return out;
+  }
+
+  // Otomatik tespitin bakacağı hücre: harf ya da en az 7 hane (araları boşluk, tire, nokta olabilir). Bitişik 7 hane arandığı için
+  // tek başına "0532 111 22 33" yazan hücre hiç taranmıyordu (23 Aralık 2026).
+  const AUTO_WORTH = /\p{L}{3}|\d(?:[\s().\/-]{0,3}\d){6}/u;
+  const PERSONAL = ['TCKN', 'VKN', 'IBAN', 'KART', 'TEL', 'EPOSTA', 'AD', 'ADRES'];
+  /** Tek bir hücre değeri hangi kişisel veri türüne benziyor? '' = hiçbiri. */
+  function valueCat(v0) {
+    const v = cellText(v0), d = digits(v);
+    if (!v || v.length > 60) return '';
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return 'EPOSTA';
+    if (/^(?:tr)?[\d\s.-]+$/i.test(v) && d.length === 24 && validIBAN(v)) return 'IBAN';
+    if (/^[\d\s.-]+$/.test(v) && d.length === 11 && validTCKN(d)) return 'TCKN';
+    if (/^[+(]?[\d\s()./-]+$/.test(v) && /^(?:(?:00)?90|0)?5\d{9}$|^(?:(?:00)?90|0)[234]\d{9}$/.test(d)) return 'TEL';
+    if (/^\d{4}(?:[ -]?\d{4}){3}$/.test(v) && luhn(d)) return 'KART';
+    const w = v.split(/\s+/); return w.length >= 2 && w.length <= 4 && w.every(x => /^\p{L}+$/u.test(x)) && (NAMES.has(tl(w[0])) || NAMES_F.has(foldText(w[0]))) ? 'AD' : '';
+  }
+  /** Seçilmemiş bir sütun ya da alan kişisel veri taşıyor mu? sure: değerlerin yarısı ya da başlık bunu açıkça söylüyor. */
+  function personalKind(header, values) {
+    const n = {}; let all = 0;
+    for (const v of values) { if (!cellText(v)) continue; all++; const c = valueCat(v); if (c) n[c] = (n[c] || 0) + 1; }
+    if (!all) return null;
+    const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0], hc = COL_MAP.get(normHeader(header || ''));
+    if (top && top[1] / all >= (top[0] === 'AD' ? 0.7 : 0.5)) return { cat: top[0], open: all, sure: true };
+    if (!hc || !PERSONAL.includes(hc)) return null;
+    return { cat: hc, open: all, sure: hc !== 'AD' };
+  }
+  /**
+   * Maskeli sonuçta açık kalan kişisel veri sütunları (23 Aralık 2026): denetim yalnız gizlenen değerin başka yerde kalıp kalmadığına
+   * bakıyordu; hiç seçilmeyen "Telefon" sütunu "açık değer bulunmadı" yazısıyla gidiyordu. Dönüş: [{ si, c, sheet, header, cat, open, sure }]
+   */
+  function openPersonal(book, cfg, res) {
+    const out = [];
+    for (const so of res.sheets) {
+      if (so.include === false) continue;
+      const sh = book.sheets[so.index], sc = (cfg.sheets || [])[so.index] || {}, hdr = sc.hdr !== false;
+      const open = new Set(sc.open || []), dropped = new Set(so.dropped || []);
+      for (let c = 0, w = sh.w || (sh.rows[0] || []).length; c < w; c++) {
+        if ((sc.cols && sc.cols[c]) || open.has(c) || dropped.has(c)) continue;
+        const vals = []; let hid = false;
+        // Web önizlemesi ilk satırları taşır: sonrası ancak ilk satırlarda hiç gizlenen hücre yoksa açık sayılır.
+        for (let r = hdr ? 1 : 0; r < sh.rows.length && vals.length < 2000; r++) { if (r >= so.rows.length && hid) break; const o = so.rows[r] && so.rows[r][c]; if (o && typeof o === 'object' && o.p) { hid = true; continue; } if (cellText(sh.rows[r][c]) && !isTotal(cellText(sh.rows[r][c]))) vals.push(sh.rows[r][c]); }
+        const k = personalKind(hdr ? sh.rows[0][c] : '', vals);
+        if (k) out.push({ si: so.index, c, sheet: sh.name, header: hdr ? String(sh.rows[0][c] || colName(c)) : colName(c), ...k });
+      }
+    }
+    return out;
+  }
+  /** Aynı denetim JSON/XML alanları için; masked: maskeli çıktı. Seçilen alanlar (rules) atlanır. */
+  function openPersonalFields(masked, kind, rules) {
+    return structFields(masked, kind).filter(f => !(rules || {})[f.path]).map(f => ({ path: f.path, k: personalKind(f.name, f.samples.filter(v => !/^\[[A-Z0-9_]+\]$/.test(v))) })).filter(x => x.k).map(x => ({ path: x.path, header: x.path, ...x.k }));
   }
 
   const QTY_HEAD = new Set('adet adedi adetler miktar miktari sayi sayisi stok kisi gun km kg ton saat qty quantity count units stock pieces pcs days hours'.split(' '));
@@ -553,10 +611,44 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     flush();
   }
 
+  const PLATE_UNIT = /^(?:TL|KG|GR|GB|MB|KM|CM|MM|MT|LT|ML|AD|PK|KL|M|G|L|V|DK|SN)$/;
+  const NOPLATE = /^(?:ve|ile|de|da|ay|gün|kez|bin|tl|kg|gr|gb|mb|kb|km|cm|mm|mt|lt|ml|ad|dk|sn|sa|m|g|l|h|v|a|e|x|oca|may|nis|haz|tem|eyl|eki|kas|ara|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec|and|or|to|of|at|in|by|day|pcs|alt|en|on|no|st|nd|rd|th|am|pm|usd|eur|gbp|try)$/;
+  /** Küçük harfle yazılmış plaka adayları. sure: bitişik ("34abc123") ya da yakınında "plaka, araç, tır, kamyon" geçiyor. */
+  function smallPlates(text) {
+    const out = [];
+    for (const m of text.matchAll(/(?<![\p{L}\p{N}.,-])(0[1-9]|[1-7]\d|8[01])([ -]?)([a-pr-vyz]{1,3})([ -]?)(\d{2,5})(?![\p{L}\p{N}-]|[.,]\d)/gu)) {
+      if (NOPLATE.test(m[3])) continue;
+      const near = /(?:plaka|araç|arac|tır|kamyon|çekici|dorse|plate|truck)/iu.test(text.slice(Math.max(0, m.index - 40), m.index) + ' ' + text.slice(m.index + m[0].length, m.index + m[0].length + 20));
+      out.push({ index: m.index, text: m[0], h: m[3], r: m[5], sure: near || (!m[2] && !m[4] && m[3].length > 1) });
+    }
+    return out;
+  }
+
+  // Adres kalıpları bir kez derlenir: 200 bin satırlık tabloda her hücrede yeniden kurmak süreyi ikiye katlıyordu.
+  const ADDR_HINT = /mah|mh\.|cad|cd\.|so[kğ]|sk\.|bulvar|blv/iu;
+  let ADDR = null;
+  function addrRe() {
+    if (ADDR) return ADDR;
+    // Büyük harfle ve kısa yazılan birim (MAH., CAD., Mh., Cd.) da adrestir. "CAD" tek başına Kanada doları olabilir: nokta ya da ardından "No" ister.
+    const unit = '(?:Mah(?:allesi)?\\.?|MAH(?:ALLES[İI]|\\.|(?=[ \\t]))|M[Hh]\\.|Cad(?:desi)?\\.?|CAD(?:DES[İI]|\\.|(?=[ \\t]+N[Oo]))|C[Dd]\\.|Sok(?:ak|ağı)?\\.?|SOK(?:AK|AĞI|AGI|\\.|(?=[ \\t]+N[Oo]))|S[Kk]\\.|Bulvarı|BULVARI|B[Ll][Vv]\\.)';
+    // "1203. Sokak" gibi numaralı sokak ve cadde tek parça sayılır (Türkçe ölçüm seti, Aralık 2026).
+    // Adres, adres parçası olmayan ilk sözcükte biter: "Mah. Maliyet 1250 TL" içindeki tutar ve alt satırdaki "Plaka:" yutulmaz.
+    const word = `(?!(?:${CUR})(?!\\p{L}))(?!(?:${NOTADDR}|${NOTADDR.toLocaleUpperCase('tr')})(?!\\p{L}))\\p{Lu}\\p{L}*`, end = '(?=[ \\t]*(?:[.,;)/\\r\\n]|$))';
+    const strong = `(?:\\d+\\.\\s*${unit}|(?:${word}[ \\t]+){0,3}${unit}|Apt\\.?|APT\\.?|N[Oo]\\s*[:.]?\\s*\\d+[A-Za-z]?(?:\\/\\d+)?|D(?:aire|AİRE|AIRE)?\\s*[:.]?\\s*\\d+|K(?:at|AT)\\s*[:.]?\\s*\\d+|${word}[ \\t]*/[ \\t]*${word}(?![ \\t]*:)|\\d{5}(?=[ \\t,/-]+${word}(?![ \\t]*:)))`;
+    const num = `\\d{1,4}(?:\\/\\d{1,4})?[A-Z]?(?!\\d|\\p{L}|[.,]\\d)(?:${end}|(?=[ \\t]+${word}(?![ \\t]*:)))`;
+    const piece = `(?:${strong}|(?:${CITY})(?!\\p{L})(?![ \\t]*:)|${word}${end}|\\d{5}${end}|${num})`;
+    // Baştan sona küçük harfli adres: iki ayrı adres sözcüğü (mah. + cad./sok./no) aynı satırda art arda geliyorsa.
+    return (ADDR = [new RegExp(`${L}(?:\\p{Lu}[\\p{L}\\d]*[ \\t]+){1,3}${unit}${R}(?:(?:[ \\t,/-]+${piece})|[ \\t,]*\\r?\\n[ \\t]*${strong})*`, 'gu'),
+      new RegExp(`${L}[\\p{L}\\d]+[ \\t]+(?:mah(?:allesi|\\.)|mh\\.)(?:[ \\t,/-]+(?:(?:[\\p{L}\\d.]+[ \\t]+){1,3}(?:cad(?:desi|\\.)|cd\\.|sok(?:ak|ağı|\\.)|sk\\.|bulvarı|blv\\.)|(?:no|kat|daire|d)\\s*[:.]?\\s*\\d+[a-z]?(?:\\/\\d+)?))+`, 'gu')]);
+  }
+
   /**
    * Metindeki gizlenecek parçaların adaylarını bulur.
    * ctx: { auto, cats:Set, manual:[{term,label}], known:[entry], fullNames:[ad soyad] }
    */
+  const ID_CATS = new Set(['IBAN', 'KART', 'TCKN', 'VKN', 'TEL']);
+  const insideId = (ids, a, b, v) => /^[\d\s.,-]+$/.test(v) && ids.some(x => a >= x.a && b <= x.b && b - a < x.b - x.a);
+  const ID_CTX = { auto: true, cats: ID_CATS, manual: [], fullNames: [], finder: { find: () => [] } };
   function findCandidates(text, ctx) {
     const cands = [];
     const add = (prio, cat, a, b, extra) => cands.push({ prio, cat, a, b, value: text.slice(a, b), ...extra });
@@ -570,27 +662,43 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     if (!ctx.auto) return cands;
 
     tableCandidates(text, add, on);
-    if (on('IBAN')) scan(/(?<![A-Za-z0-9])TR\s?\d{2}(?:\s?\d{4}){5}\s?\d{2}(?!\d)|(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,6}(?:\s?[A-Z0-9]{1,3})?(?![A-Za-z0-9])/g, m => { if (m[0].startsWith('TR') || validIBAN(m[0])) add(20, 'IBAN', m.index, m.index + m[0].length); });
-    if (on('EPOSTA')) scan(/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu, m => add(21, 'EPOSTA', m.index, m.index + m[0].length));
-    if (on('KART')) scan(/(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/g, m => { const d = digits(m[0]); if (d.length >= 13 && d.length <= 19 && luhn(d)) add(22, 'KART', m.index, m.index + m[0].length); });
-    if (on('TCKN')) scan(/(?<!\d)\d{11}(?!\d)/g, m => { if (validTCKN(m[0])) add(23, 'TCKN', m.index, m.index + 11); });
-    if (on('VKN')) scan(/(?:vergi(?:\s+(?:no|numarası|kimlik))*|vkn)\s*[:.]?\s*(\d{10})(?!\d)/giu, m => { if (validVKN(m[1])) { const a = m.index + m[0].length - 10; add(24, 'VKN', a, a + 10); } });
-    if (on('TEL')) scan(/(?<!\d)(?:(?:\+?90[\s.-]?|0)?\(?5\d{2}\)?[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}|(?:\+?90[\s.-]?|0)\(?[234]\d{2}\)?[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2})(?!\d)/g, m => add(25, 'TEL', m.index, m.index + m[0].length));
-    // Ülke kodlu yabancı numara: "+1 415 555 2671", "0044 20 7946 0958". Para birimi ya da yüzde gelen sayı telefon değildir.
-    if (on('TEL')) scan(/(?<![\p{L}\p{N}+])(?:\+[1-9]|00[1-9]\d{0,2}[ .-])(?:[ \t\u00a0.()/-]{0,2}\d){7,14}(?!\d)(?!\s?(?:TL|TRY|USD|EUR|GBP|[₺$€£%]))/gu, m => add(25, 'TEL', m.index, m.index + m[0].length));
-    if (on('IP')) scan(/(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])/g, m => add(26, 'IP', m.index, m.index + m[0].length));
-    if (on('ADRES')) {
-      const unit = '(?:Mah(?:allesi)?\\.?|Cad(?:desi)?\\.?|Sok(?:ak|ağı)?\\.?|Sk\\.|Bulvarı|Blv\\.)';
-      // "1203. Sokak" gibi numaralı sokak ve cadde tek parça sayılır (Türkçe ölçüm seti, Aralık 2026).
-      // Adres, adres parçası olmayan ilk sözcükte biter: "Mah. Maliyet 1250 TL" içindeki tutar ve alt satırdaki "Plaka:" yutulmaz.
-      const word = `(?!(?:${CUR})(?!\\p{L}))(?!(?:${NOTADDR})(?!\\p{L}))\\p{Lu}\\p{L}*`, end = '(?=[ \\t]*(?:[.,;)/\\r\\n]|$))';
-      const strong = `(?:\\d+\\.\\s*${unit}|(?:${word}[ \\t]+){0,3}${unit}|Apt\\.?|No\\s*[:.]?\\s*\\d+[A-Za-z]?(?:\\/\\d+)?|D(?:aire)?\\s*[:.]?\\s*\\d+|Kat\\s*[:.]?\\s*\\d+|${word}[ \\t]*/[ \\t]*${word}(?![ \\t]*:)|\\d{5}(?=[ \\t,/-]+${word}(?![ \\t]*:)))`;
-      const num = `\\d{1,4}(?:\\/\\d{1,4})?[A-Z]?(?!\\d|\\p{L}|[.,]\\d)(?:${end}|(?=[ \\t]+${word}(?![ \\t]*:)))`;
-      const piece = `(?:${strong}|(?:${CITY})(?!\\p{L})(?![ \\t]*:)|${word}${end}|\\d{5}${end}|${num})`;
-      scan(new RegExp(`${L}(?:\\p{Lu}[\\p{L}\\d]*[ \\t]+){1,3}${unit}${R}(?:(?:[ \\t,/-]+${piece})|[ \\t,]*\\r?\\n[ \\t]*${strong})*`, 'gu'), m => add(30, 'ADRES', m.index, m.index + m[0].trimEnd().length));
+    const num = /\d{2}/.test(text); // sayı taşımayan hücrede numara kalıpları aranmaz
+    if (on('IBAN') && num) {
+      scan(/(?<![A-Za-z0-9])[Tt][Rr][\s.-]{0,2}\d{2}(?:[\s.-]{0,2}\d{4}){5}[\s.-]{0,2}\d{2}(?!\d)|(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,6}(?:\s?[A-Z0-9]{1,3})?(?![A-Za-z0-9])/g, m => { if (/^tr/i.test(m[0]) || validIBAN(m[0])) add(20, 'IBAN', m.index, m.index + m[0].length); });
+      // Ülke kodu yazılmamış 24 hane: sağlaması tutuyorsa hesaptır (rastgele sayıda olasılık 1/97, 4'lü grup ya da bitişik yazım ister).
+      scan(/(?<![\p{L}\d.,-])\d{2}(?:[ \u00a0.-]{0,2}\d{4}){5}[ \u00a0.-]{0,2}\d{2}(?![\p{L}\d]|[.,]\d)/gu, m => { if (validIBAN(m[0])) add(20, 'IBAN', m.index, m.index + m[0].length); });
     }
-    if (on('FIRMA')) scan(new RegExp(`${L}(?:\\p{Lu}[\\p{L}&'’.-]*\\s+(?:ve\\s+)?){1,5}(?:A\\.?Ş\\.?|Ltd\\.?\\s*Şti\\.?|Limited\\s+Şirketi|Anonim\\s+Şirketi|Holding)${R}`, 'gu'), m => add(31, 'FIRMA', m.index, m.index + m[0].length));
-    if (on('PLAKA')) scan(/(?<![\p{L}\p{N}])(0[1-9]|[1-7]\d|8[01])\s?([A-PR-VYZ]{1,3})\s?(\d{2,4})(?![\p{L}\p{N}])/gu, m => { if (!/^(TL|KG|GB|MB|KM|CM|MM|LT|ADET)$/.test(m[2]) || (m[2] === 'KM' && m[3].length >= 3)) add(32, 'PLAKA', m.index, m.index + m[0].length); });
+    if (on('EPOSTA')) scan(/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu, m => add(21, 'EPOSTA', m.index, m.index + m[0].length));
+    if (on('EPOSTA') && /[[(](?:at|et)[\])]/i.test(text)) scan(/[\p{L}\p{N}._%+-]+\s?[[(](?:at|et)[\])]\s?[\p{L}\p{N}-]+(?:(?:\.|\s?[[(](?:dot|nokta)[\])]\s?)[\p{L}\p{N}-]+)+/giu, m => add(21, 'EPOSTA', m.index, m.index + m[0].length));
+    if (on('KART') && num) scan(/(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/g, m => { const d = digits(m[0]); if (d.length >= 13 && d.length <= 19 && luhn(d)) add(22, 'KART', m.index, m.index + m[0].length); });
+    if (on('TCKN') && num) {
+      scan(/(?<!\d)\d{11}(?!\d)/g, m => { if (validTCKN(m[0])) add(23, 'TCKN', m.index, m.index + 11); });
+      // "482 739 165 86", "482-739-165-86": elle yazılan ayraçlı kimlik no; sağlama haneleri tutmalı. "12.345.678.901" gibi binlik yazım değildir.
+      scan(/(?<![\d.,-]|\d[ \u00a0])[1-9]\d{1,5}(?:[ \u00a0.-]\d{2,6}){1,4}(?![\d]|[.,-]\d|[ \u00a0]\d)/g, m => { const d = digits(m[0]); if (d.length === 11 && !/^\d{1,3}(?:[ \u00a0.]\d{3})+$/.test(m[0]) && validTCKN(d)) add(23, 'TCKN', m.index, m.index + m[0].length); });
+      // Önünde "TC kimlik no" yazan 11 hane, bir hanesi yanlış yazılmış olsa da kimlik numarasıdır.
+      scan(/(?<!\p{L})(?:T\.?\s?C\.?(?:\s*(?:kimlik|no|numarası))*|tckn|kimlik\s*(?:no|numarası))\s*[:.]?\s*(\d(?:[ .-]?\d){10})(?![ .-]?\d)/giu, m => { const a = m.index + m[0].length - m[1].length; add(23, 'TCKN', a, a + m[1].length); });
+    }
+    if (on('VKN') && num) scan(/(?:vergi(?:\s+(?:no|numarası|kimlik))*|vkn|(?<!\p{L})v\.\s?no|(?<!\p{L})v\.?d\.?(?:\s*\/)?(?:\s*(?:no|vkn))?)\s*[:.]?\s*(\d{10})(?!\d)/giu, m => { if (validVKN(m[1])) { const a = m.index + m[0].length - 10; add(24, 'VKN', a, a + 10); } });
+    if (on('TEL') && num) scan(/(?<!\d)(?:(?:\+?90[\s.-]?|0[\s.-]?)?\(?5\d{2}\)?[\s./-]{0,2}\d{3}[\s.-]?\d{2}[\s.-]?\d{2}|(?:\+?90[\s.-]?|0)\(?[234]\d{2}\)?[\s./-]{0,2}\d{3}[\s.-]?\d{2}[\s.-]?\d{2})(?!\d)/g, m => add(25, 'TEL', m.index, m.index + m[0].length));
+    // "Tel: 216 555 11 22": başındaki 0 yazılmamış sabit hat yalnız etiketinin arkasında tanınır.
+    if (on('TEL') && num) scan(/(?<!\p{L})(?:tel(?:efon)?|gsm|cep|fa(?:ks|x))(?:\s*no)?\s*[:.]?\s*(\(?[2-5]\d{2}\)?[ .-]?\d{3}[ .-]?\d{2}[ .-]?\d{2})(?!\d)/giu, m => { const a = m.index + m[0].length - m[1].length; add(25, 'TEL', a, a + m[1].length); });
+    // Ülke kodlu yabancı numara: "+1 415 555 2671", "0044 20 7946 0958". Para birimi ya da yüzde gelen sayı telefon değildir.
+    if (on('TEL') && num) scan(/(?<![\p{L}\p{N}+])(?:\+[1-9]|00[1-9]\d{0,2}[ .-])(?:[ \t\u00a0.()/-]{0,2}\d){7,14}(?!\d)(?!\s?(?:TL|TRY|USD|EUR|GBP|[₺$€£%]))/gu, m => add(25, 'TEL', m.index, m.index + m[0].length));
+    if (on('IP')) scan(/(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])/g, m => add(26, 'IP', m.index, m.index + m[0].length));
+    if (on('ADRES') && ADDR_HINT.test(text)) {
+      const [buyuk, kucuk] = addrRe();
+      scan(buyuk, m => add(30, 'ADRES', m.index, m.index + m[0].trimEnd().length));
+      scan(kucuk, m => add(30, 'ADRES', m.index, m.index + m[0].length));
+    }
+    if (on('FIRMA')) scan(new RegExp(`${L}(?:\\p{Lu}[\\p{L}&'’.-]*\\s+(?:ve\\s+)?){1,5}(?:A\\.?Ş\\.?|L(?:td|TD)\\.?\\s*Ş(?:ti|Tİ)\\.?|LTD\\.?\\s*STI\\.?|LİMİTED\\s+ŞİRKETİ|ANONİM\\s+ŞİRKETİ|HOLDİNG|Limited\\s+Şirketi|Anonim\\s+Şirketi|Holding)${R}`, 'gu'), m => add(31, 'FIRMA', m.index, m.index + m[0].length));
+    if (on('PLAKA') && num) scan(/(?<![\p{L}\p{N}])(0[1-9]|[1-7]\d|8[01])\s?([A-PR-VYZ]{1,3})\s?(\d{2,4})(?![\p{L}\p{N}])/gu, m => { if (!/^(TL|KG|GB|MB|KM|CM|MM|LT|ADET)$/.test(m[2]) || (m[2] === 'KM' && m[3].length >= 3)) add(32, 'PLAKA', m.index, m.index + m[0].length); });
+    if (on('PLAKA') && num) {
+      // Tireli ya da beş haneli yazım ve küçük harf: harf sayısı ile rakam sayısı plaka düzenine uymalı ("34-ABC-123", "34 A 12345").
+      const shape = (h, r) => [[4, 5], [3, 4], [2, 3]][h.length - 1].includes(r.length);
+      scan(/(?<![\p{L}\p{N}-])(0[1-9]|[1-7]\d|8[01])[ -]?([A-PR-VYZ]{1,3})[ -]?(\d{2,5})(?![\p{L}\p{N}-])/gu, m => { if ((m[0].includes('-') ? m[3][0] !== '0' : m[3].length === 5) && shape(m[2], m[3]) && (!PLATE_UNIT.test(m[2]) || m[3].length >= 3 && m[2] === 'KM')) add(32, 'PLAKA', m.index, m.index + m[0].length); });
+      // Küçük harf "10 ay 2024", "15 cm 200" gibi sözlere benzer: bitişikse ya da yakınında plaka/araç sözü varsa gizlenir, yoksa öneri olur.
+      for (const m of smallPlates(text)) if (m.sure && shape(m.h, m.r)) add(32, 'PLAKA', m.index, m.index + m.text.length);
+    }
     // KM birim de olabilir ("34 KM 12"); iki harfli plakada 3–4 hane geçerli olduğu için "35 KM 828" plaka sayılır.
     if (on('TARIH')) for (const d of datesIn(text)) if (!/\p{L}\D*\d{2}$/u.test(d.text)) add(50, 'TARIH', d.index, d.index + d.text.length);
     if (on('TUTAR')) for (const n of numbersIn(text)) {
@@ -609,7 +717,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       const fulls = [];
       const name = (a, value, isFull) => { add(isFull ? 40 : 42, 'AD', a, a + value.length); if (isFull) fulls.push(value); };
       const words = s => s.split(/\s+/);
-      const trimStop = s => { const keep = []; for (const x of words(s)) { if (STOP.has(tl(x))) break; keep.push(x); } return keep.join(' '); };
+      const trimStop = s => { const keep = []; for (const x of words(s)) { if (isStop(x)) break; keep.push(x); } return keep.join(' '); };
       const labelRe = new RegExp(`(?:${L}(?:Sayın|Sn\\.|Dr\\.|Av\\.|Prof\\.|Doç\\.|Uzm\\.|Op\\.)\\s+|${L}(?:Ad(?:ı)?\\s*(?:ve\\s*)?Soyad(?:ı)?|İsim|Müşteri|Hasta|Danışan|Çalışan|Personel|Yetkili|Gönderen|Alıcı|Kişi|Sorumlu)\\s*:\\s*)(${CAP}(?:[ \\t]+${CAP}){0,2})`, 'gu');
       scan(labelRe, m => { const v = trimStop(m[1]); if (v) name(m.index + m[0].length - m[1].length, v, v.includes(' ')); });
       scan(new RegExp(`${L}${CAP}(?:[ \\t]+${CAP}){0,5}`, 'gu'), m => {
@@ -617,17 +725,19 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
         const skipSpace = () => { off += text.slice(off).match(/^[ \t]*/)[0].length; };
         while (i < w.length) {
           const lw = tl(w[i]);
-          if (NAMES.has(lw) || AMBIG.has(lw)) {
+          const ascii = !nameish(w[i]) && plainAscii(w[i]) && NAMES_F.has(foldText(w[i]));
+          if (ascii || nameish(w[i])) {
             const take = [w[i]]; let j = i + 1;
-            while (j < w.length && take.length < 3 && !STOP.has(tl(w[j]))) take.push(w[j++]);
+            // Dört sözcük: "Mehmet Ali Can Yıldırım" üç ad bir soyaddır; ortadakiler ad değilse üçte durulur.
+            while (j < w.length && (take.length < 3 || (take.length === 3 && nameish(take[1]) && nameish(take[2]))) && !isStop(w[j])) take.push(w[j++]);
             const real = text.slice(off).match(new RegExp('^' + take.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[ \\t]+'), 'u'));
-            if (real && (take.length > 1 || !AMBIG.has(lw))) name(off, real[0], take.length > 1);
+            if (real && (take.length > 1 || !(ascii || AMBIG.has(lw)))) name(off, real[0], take.length > 1);
             i = j; off += real ? real[0].length : take.join(' ').length; skipSpace(); continue;
           }
           off += w[i].length; skipSpace(); i++;
         }
       });
-      scan(new RegExp(`${L}(${CAP})(?=[ \\t]+(?:Bey|Hanım)${R})`, 'gu'), m => add(43, 'AD', m.index, m.index + m[1].length));
+      scan(new RegExp(`${L}(${CAP})(?=[ \\t]+(?:(?:Bey|Hanım)${R}|(?:Hn|Hnm|Bn)\\.))`, 'gu'), m => add(43, 'AD', m.index, m.index + m[1].length));
       // "Ahmet Yılmaz" bilindikten sonra tek başına "Yılmaz" açıkta kalmasın.
       const fullNames = new Set(fulls.concat(ctx.fullNames || []));
       for (const full of fullNames) {
@@ -645,13 +755,16 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       const list = [...fullNames], bare = list.filter(n => !list.some(o => o !== n && foldText(n).startsWith(foldText(o)) && SFX.test(foldText(n).slice(o.length))));
       if (bare.length) search(makeFinder(bare.map(v => ({ v, label: 'AD', key: keyOf('AD', v) }))), 39);
     }
+    // Gizlenen bir sayı (Adet 1005) IBAN'ın ya da telefonun içindeki dört haneyle aynıysa numarayı bölmez: numaranın bütünü gizlenir.
+    const ids = cands.filter(c => !c.entity && ID_CATS.has(c.cat));
+    if (ids.length) { const near = cands.near, keep = cands.filter(c => !(c.entity && insideId(ids, c.a, c.b, c.value))); keep.near = near; return keep; }
     return cands;
   }
   /** "0532 123 45 67", "+90 532 123 45 67" ve "532.123.45.67" aynı numaradır. */
   const telKey = d => { d = d.replace(/^00/, ''); return /^90\d{10}$/.test(d) ? d.slice(2) : /^0\d{10}$/.test(d) ? d.slice(1) : d; };
   function keyOf(cat, value) {
     const dig = ['TCKN', 'VKN', 'KART', 'TEL'].includes(cat);
-    return cat + '|' + (cat === 'TEL' ? telKey(digits(value)) : dig ? digits(value) : clean(value).replace(/\s/g, cat === 'IBAN' ? '' : ' '));
+    return cat + '|' + (cat === 'TEL' ? telKey(digits(value)) : dig ? digits(value) : (cat === 'IBAN' ? ibanText(clean(value)) : clean(value).replace(/\s/g, ' ')));
   }
 
   /* ---------------- 4. Anahtar ve defter ---------------- */
@@ -824,6 +937,11 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       spot(/(?<![\p{L}\d:.])(?:[0-9a-f]{1,4}:){2,7}(?::?[0-9a-f]{1,4}){0,7}(?![\p{L}\d:])|(?<![\p{L}\d:.])(?:[0-9a-f]{1,4}:){1,6}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?(?![\p{L}\d:])/giu, 'IP', 'ip6');
       // Harfe bitişik numara (pasaport U12345678) bütün olarak önerilir; yalnız rakamları sözcük sınırında olmadığı için gizlenemezdi.
       for (const m of text.matchAll(/(?<![\p{L}\d.,])[\p{L}\d]{0,6}?\d{7,}[\p{L}\d]{0,6}(?![\p{L}\d]|[.,]\d)/gu)) if (free(m.index, m.index + m[0].length)) addSug(m[0], 'KAYIT_NO', /^\d{11}$/.test(m[0]) ? 'tc11' : 'longnum');
+      // Ayraçlı uzun numara ("482 739 165 12"): sağlaması tutmadığı için kimlik ya da hesap sayılmadı, ama yazım hatası olabilir.
+      for (const m of text.matchAll(/(?<![\p{L}\d.,-])\d{2,6}(?:[ -]\d{2,6}){1,6}(?![\p{L}\d-]|[.,]\d)/gu)) { const n = digits(m[0]).length; if (n >= 10 && n <= 26 && !/^\d{1,3}(?: \d{3})+$/.test(m[0]) && !/(?:^|[ -])\d{1,2}-\d{1,2}-\d{4}|\d{4}-\d{1,2}-\d{1,2}|(?:19|20)\d\d[ -](?:19|20)\d\d/.test(m[0]) && free(m.index, m.index + m[0].length)) addSug(m[0], 'KAYIT_NO', n === 11 ? 'tc11' : 'longnum'); }
+      if (ctx.cats.has('PLAKA')) for (const m of smallPlates(text)) if (!m.sure && m.h.length > 1 && free(m.index, m.index + m.text.length)) addSug(m.text, 'PLAKA', 'plate');
+      // Küçük harfli tam ad ("ahmet yılmaz"): sıradan sözcük olmayan bilinen bir ad, arkasında bir sözcük daha. Kendiliğinden gizlenmez, sorulur.
+      if (ctx.cats.has('AD')) for (const m of text.matchAll(new RegExp(`${L}(\\p{Ll}{4,})[ \\t]+\\p{Ll}{3,}${R}`, 'gu'))) if (NAMES.has(m[1]) && !all.near.some(x => x.index < m.index + m[0].length && x.index + x.text.length > m.index) && free(m.index, m.index + m[0].length)) addSug(m[0], 'AD', 'name');
       const pairRe = new RegExp(`${L}\\p{Lu}\\p{Ll}{2,}[ \\t]+\\p{Lu}\\p{Ll}{2,}(?:[ \\t]+\\p{Lu}\\p{Ll}{2,})?${R}`, 'gu');
       for (const m of text.matchAll(pairRe)) { const w = m[0].split(/\s+/); if (free(m.index, m.index + m[0].length) && !w.some(x => STOP.has(tl(x)))) addSug(m[0], 'AD', 'name'); }
     }
@@ -1419,12 +1537,13 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
         else { const shown = cellText(os.x.sh.rows[r][c]), ps = /\p{L}/u.test(shown) ? replace(shown, (prop ? findAll(shown) : finder.find(shown)).filter(x => x.sure && /\p{L}/u.test(x.text) && x.kind !== 'date' && x.kind !== 'number')) : null; if (ps) { row[c] = { p: ps, raw: v }; os.changed++; } }
         return;
       }
-      const ms = free ? [] : inQty(os, r, c, v, prop ? findAll(v) : finder.find(v)).filter(wants);
+      let ms = free ? [] : inQty(os, r, c, v, prop ? findAll(v) : finder.find(v)).filter(wants);
+      if (autoCtx && ms.length && /\d(?:[\s().\/-]{0,3}\d){9}/.test(v)) { const ids = findCandidates(v, ID_CTX); if (ids.length) ms = ms.filter(m => !insideId(ids, m.index, m.index + m.text.length, m.text)); }
       let parts = ms.length ? replace(v, ms) : null, hit = !!parts;
       if (parts && !(os.sc.hdr && r === 0) && !ms.some(m => m.kind === 'date' || m.kind === 'number')) half(os, c, parts);
       if (autoCtx && !(os.sc.hdr && r === 0)) {
         parts = (parts || [v]).flatMap(p => {
-          if (typeof p !== 'string' || !/\p{L}{3}|\d{7}/u.test(p)) return [p];
+          if (typeof p !== 'string' || !AUTO_WORTH.test(p)) return [p];
           const a = analyzeString(p, key, led, {}, false, autoCtx), n = a.parts.filter(q => typeof q !== 'string').length;
           if (n) { hit = true; stats.auto += n; }
           return a.parts;
@@ -2546,7 +2665,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
         o.push({ t: e.token, v: m.text }); last = m.index + m.text.length; stats.spread++; hit = true;
       }
       if (hit) { if (last < s.length) o.push(s.slice(last)); parts = o; }
-      if (ctx && auto) parts = parts.flatMap(p => { if (typeof p !== 'string' || !/\p{L}{3}|\d{7}/u.test(p)) return [p]; const a = analyzeString(p, key, led, {}, false, ctx); const n = a.parts.filter(x => typeof x !== 'string').length; if (n) { hit = true; stats.auto += n; } return a.parts; });
+      if (ctx && auto) parts = parts.flatMap(p => { if (typeof p !== 'string' || !AUTO_WORTH.test(p)) return [p]; const a = analyzeString(p, key, led, {}, false, ctx); const n = a.parts.filter(x => typeof x !== 'string').length; if (n) { hit = true; stats.auto += n; } return a.parts; });
       return hit ? parts : null;
     };
     /** Değerin tamamı gizli bir sayı ya da tarihse ve alan onu başka türde ya da yazılışta taşıyorsa ("412345.5" metni) kendi etiketini alır: geri açınca türü değişmez. */
@@ -2730,7 +2849,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     VERSION, CATS, DEFAULT_CATS, EN_TOKEN,
     tl, clean, slug, colName, normHeader, foldText, makeFinder, decodeText, parseJSON, stringifyJSON,
     validTCKN, validVKN, validIBAN, luhn, isCodeLike,
-    suggestColumns, suggestAction, identityColumn, newKey, randomFactor, checkFactor, setFactor, upgradeKey, mergeKeys, keyClashes, commit, keyWith, allEntries,
+    suggestColumns, openPersonal, openPersonalFields, suggestAction, identityColumn, newKey, randomFactor, checkFactor, setFactor, upgradeKey, mergeKeys, keyClashes, commit, keyWith, allEntries,
     maskText, maskBook, toAOA, toTSV, numText, toCSV, cellValue, partsToText,
     restoreText, riskyFormula, tokenIndex, spreadList, answerColumns, headAt, sentHead, sheetFor, restoreValue, restoreSerial, restoreFormula, restoredToText, dateOrder, isPct, isTotal,
     parseNumber, formatNumber, parseDate, formatDate, fmtLocal, addDays, niceStep, bucketLabel,

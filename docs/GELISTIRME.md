@@ -71,7 +71,7 @@ Seçilen değer çıktıda çoğu zaman başka bir yazılışla kalır: `BLUE BR
 - **Kesin / belirsiz:** Her eşleşme `sure` taşır. Kesin olan gizlenir. Belirsiz olan (1–2 harfli ad, küçük sayı, `Aliye` gibi ek olabilecek yazılış, tek sözcüğe inen firma adı) gizlenmez, `near` listesine yeriyle girer. `cfg.hideNear` onları da gizler.
 - **Formüller:** `bookFromSheetJS` formülleri `sheet.formulas` içinde verir; `derivedCells` gizli sayıdan hesaplanan ve seçilmemiş hücreleri (KDV = Tutar × 0,2) zinciriyle bulur.
 
-**Kural:** Yeşil "Açık kalan gizli değer bulunmadı" yazısı ancak `leaks.total` ve `near.total` sıfırken çıkar. Yeni bir yazılış ya da saklanma yeri eklerken önce `test/acik-kalan.test.js` içine satır ekle.
+**Kural:** Yeşil yazı (`ck_ok`) ancak `leaks.total` ve `near.total` sıfırken, seçilmeyen kişisel veri sütunu da yokken (`openPersonal`) çıkar. Yeni bir yazılış ya da saklanma yeri eklerken önce `test/acik-kalan.test.js` içine satır ekle.
 
 ## 3. Arayüz (src/app.js)
 - **`state`:** Açık kitap, sayfa ayarları (`sheetCfg`: kurallar, seçili hücreler, delikler), seçenekler, anahtar, son sonuç.
@@ -274,3 +274,19 @@ Kullanıcı "küçük veriyle, tek sütunla deniyorsun" dedi. 84.711 satırlık 
 - **Eklenti:** Açık bırakılan sütun bölmede yazar ve "Geri al" ile geri alınır. Geri açma 40.000 hücrelik parçalarla yazılır.
 - **Bilinen sınır:** Yanıtta satırlar sıralanmışsa, yalnız harf büyüklüğüyle ayrılan kodlarda o başlıkta en sık görülen yazılış kullanılır (84.711 satırda yaklaşık 200 hücre).
 - **Test:** `mcp/buyuk-veri.test.mjs` (12.000 satır, her PR'da; altısı da 1.3.8'de kırmızı), `test/eklenti/iki_bolme_test.py`.
+
+## 1.3.10 · 23 Aralık 2026 (açık kalan kişisel veri)
+
+Portföy denetimi iki sızıntı buldu; ikisi daha düzeltirken çıktı.
+
+| Belirti | Neden | Düzeltme |
+|---|---|---|
+| "482 739 165 50", "tr33 0006…", "ATATÜRK CAD. NO:5" açık kalıyor | Kalıplar tek bir düzgün yazımı arıyordu; ölçüm seti de aynı yazımdan üretilmişti | `findCandidates` kalıpları, `ibanText`, `smallPlates`, Türkçe harfsiz ad (`NAMES_F`); sete saha satırları |
+| Hiç seçilmeyen "Telefon" sütunu yeşil yazıyla gidiyor, MCP önizlemesiyle yapay zekâya ulaşıyor | Denetim yalnız *gizlenen* değerin başka yerde kalıp kalmadığına bakıyordu | `openPersonal` / `openPersonalFields`: web ve eklenti sorar, MCP `acik_birak` olmadan dosya yazmaz |
+| Otomatik tespit açıkken yalnız "0532 111 22 33" yazan hücre açık | Ön eleme bitişik 7 hane arıyordu | `AUTO_WORTH` |
+| Gizlenen "Adet 1005", IBAN'ın içindeki dört haneyi etiketleyip IBAN'ın kalanını açık bırakıyor | Bilinen değer, kalıptan önce geliyordu | `insideId`: sayı bir numaranın içindeyse numara bütün gizlenir |
+
+- **Neden MCP durur, web yalnız sorar?** Web'de çıktıyı insan görüp kopyalar. MCP'de önizleme doğrudan yapay zekâya gider, geri alınamaz.
+- **Hız:** Adres kalıpları bir kez derlenir, sayı taşımayan hücrede numara kalıpları aranmaz. 20 bin satırda 6,4 sn yerine 4,8 sn.
+- **Sınır:** Aynı numaranın iki ayrı yazılışı tek etikettir; düz metinde geri açınca ilk yazılış gelir (dosyada hücrenin kendi yazılışı).
+- **Test:** `test/acik-kisisel.test.js`, `mcp/sizinti.test.mjs`, `test/tarayici/duman_test.py`, `test/eklenti/iki_bolme_test.py`.

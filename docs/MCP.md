@@ -48,6 +48,7 @@ claude mcp add -e SIRDAS_PAROLA=... sirdas -- node /yol/sirdas/mcp/sunucu.mjs /y
 
 Sızıntı uyarıları da değer içermez; yalnızca kaç tane olduğu ve hangi hücrede kaldığı söylenir:
 - **`acik_kalan`:** Gizlenen değer çıktıda kesin olarak açık.
+- **`acik_birak`:** Seçilmeyen bir sütunda ya da alanda telefon, kimlik no, IBAN, e-posta, ad ya da adres varsa araç dosya yazmaz, önizleme döndürmez ve başlıkları sayar (değer göstermez). Sütun `sutunlar` ile eklenir; kullanıcı açık gitmesini özellikle isterse başlığı burada verilir (1.3.10).
 - **`bakilacak`:** Gizlenen değere benzeyen ama emin olunamayan yerler (iki harfli ad, küçük sayı, ek almış ad, gizli sütundan hesaplanan formül sonucu, aynı adlı seçilmemiş sütun). `yakin_degerleri_gizle: true` sütun dışındakileri de gizler.
 - **`onizlemede_olmayan_bolumler`:** Word ve PowerPoint'te önizlemeye girmeyen ama dosyayla giden bölümler (üst bilgi, yorum, konuşmacı notu, grafik).
 

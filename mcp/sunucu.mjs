@@ -48,6 +48,7 @@ server.registerTool('maskele_dosya', {
     deger_yay: z.boolean().optional().describe('If hidden values appear in other cells, hide them too (on by default)'),
     sayfa_adlarini_gizle: z.boolean().optional().describe('On by default'),
     kisisel_veri: z.boolean().optional().describe('Detect personal data automatically (name, Turkish ID number, IBAN, phone…)'),
+    acik_birak: z.array(z.string()).optional().describe('Headers (or JSON/XML field paths) of personal-data columns the user explicitly agreed to send unmasked. Without it the tool refuses to write or preview a file whose ID, phone, IBAN, e-mail, name or address column was not selected. Never fill it on your own; ask the user first.'),
     yakin_degerleri_gizle: z.boolean().optional().describe('Also hide uncertain matches: 1-2 letter names, small numbers, names written with suffixes, formula results computed from a hidden column (off by default; “bakilacak” in the summary counts them with their location)'),
     onizleme_satir: z.number().int().optional().describe('Preview rows per sheet (1–500, default 50)'),
     cikti: z.string().optional().describe('Path of the masked file (default: next to the source with .maskeli). Cannot be the source file itself; if another existing file, uzerine_yaz is required.'),
