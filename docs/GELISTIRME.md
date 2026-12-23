@@ -248,3 +248,11 @@ Eklenti ilk kez gerçek Excel'de (Office LTSC, 22.479 satırlık İzmir askıda 
 
 - **Düzeltme:** Açık bölmeler anahtarı `BroadcastChannel` ile aralarında paylaşır. Anahtar diske yazılmaz, bilgisayardan çıkmaz. Başka oturumun anahtarı var olanın üstüne yazılmaz; "Yeni oturum"dan sonra eski anahtar kendiliğinden gelmez. Bölmede anahtar yoksa ne yapılacağı yazılır.
 - **Test:** `test/eklenti/iki_bolme_test.py` (iki ayrı bölme, her PR'da).
+
+## 1.3.8 · 23 Aralık 2026 (yarı gizli sütun)
+
+Aynı askıda fatura verisinde yalnız Mahalle gizlendi; adı mahalle olarak da geçen ilçeler `İlçe` sütununda `[MAHALLE_219]` oldu, BUCA ve KONAK açık kaldı. Değer yayma doğru çalışıyordu ama sonuç hiçbir yerde söylenmiyordu: açık ilçeler gizlileri elemeyle ele verir, yapay zekâ ilçeyi mahalle sanır.
+
+- **Düzeltme:** Seçilmemiş sütunda hem bütünüyle etiketlenen hem açık kalan hücre varsa `near.half` listesine girer; yeşil yazı çıkmaz, eklenti kopyadan önce durur. İki seçenek: sütunun tamamını gizle ya da açık bırak (`sheets[].open`; o sütunda yayma yapılmaz, sızıntı sayılmaz).
+- **Değişmeyen:** Aynı değer her yerde tek etiket alır. Etiketi sütuna göre ayırmak, aynı değerin iki ayrı değer sanılmasına yol açardı. İki sütun da gizlenirse ortak ad, soldaki sütunun etiketini taşır.
+- **Test:** `test/yari-gizli.test.js`, `test/eklenti/iki_bolme_test.py`, `test/tarayici/duman_test.py`.

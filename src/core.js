@@ -21,7 +21,7 @@
   else root.Sirdas = api;
 })(typeof self !== 'undefined' ? self : this, function (IA) {
   'use strict';
-  const VERSION = '1.3.7';
+  const VERSION = '1.3.8';
 
   /* ---------------- 1. Metin yardımcıları ---------------- */
   const tl = s => String(s).toLocaleLowerCase('tr');
@@ -1259,7 +1259,8 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   /**
    * book: { sheets:[{ name, rows: string[][], raw?: any[][] }] }  (raw: Excel'deki ham sayı/tarih)
    * cfg: {
-   *   sheets:[{ hdr, include, cols:{ [sütun]: { action, label, groups } }, cells:['r,c'], holes:['r,c'] }],
+   *   sheets:[{ hdr, include, cols:{ [sütun]: { action, label, groups } }, cells:['r,c'], holes:['r,c'], open:[sütun] }],
+   *   open: kullanıcının bütünüyle açık bıraktığı sütunlar; başka sütunda gizlenen değer orada geçse de etiketlenmez, sızıntı sayılmaz
    *   propagate, auto, cats, manual:[{term,label}], hideSheetNames, lang, keepRows (önizleme satır sınırı), only (tek sayfa)
    * }
    * action: tag (etiketle) · drop (çıkar) · scale (katsayıyla ölçekle) · bucket (aralığa çevir) · date (tarihi kaydır) · group (grupla)
@@ -1395,17 +1396,22 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     // Adet sütunundaki 2000, gizlenen 2000 TL ile rastlantı olarak aynı olabilir: kendiliğinden etiketlenmez (miktarlar toplanabilsin), listelenir.
     const qtyCol = (os, c) => { os.qty = os.qty || {}; return c in os.qty ? os.qty[c] : (os.qty[c] = !os.sc.cols[c] && headKind(cellText(os.x.head[c])) === 'qty'); };
     const inQty = (os, r, c, v, ms) => (ms.length && qtyCol(os, c) && !(os.sc.hdr && r === 0) && (typeof v === 'number' || (parseNumber(v, lang) && !/[₺$€£]|TL|TRY|USD|EUR|GBP/.test(v))) ? ms.map(m => (!m.item.force && /^\W*\d[\d.,\s]*$/.test(m.item.v) ? { ...m, sure: false, kind: 'qty' } : m)) : ms);
+    const leftOpen = (os, r, c) => !(os.sc.hdr && r === 0) && !os.sc.cols[c] && (os.sc.open || []).includes(c);
+    const nameLike = t => /\p{L}/u.test(t) && !parseDate(t) && !parseNumber(t, lang); // aynı çıkan tutar ya da tarih rastlantı olabilir; ad ve kod değildir
+    const half = (os, c, ps) => { if (!os.sc.cols[c] && ps.length === 1 && ps[0].t && nameLike(ps[0].v)) { os.half = os.half || {}; os.half[c] = (os.half[c] || 0) + 1; } }; // hücrenin bütünü etiketlendi
     eachOpen((os, row, r, c, v) => {
       if (v.p) return;
+      const free = leftOpen(os, r, c); if (free && typeof v !== 'string') return;
       if (typeof v !== 'string') {
         const m = prop ? inQty(os, r, c, v, [finder.findRaw(v)].filter(Boolean))[0] : null;
-        if (m && wants(m)) { const e = entryFor(led, { ...m, raw: v, text: m.own ? String(v) : cellText(os.x.sh.rows[r][c]) }); if (!excluded.has(e.key)) { row[c] = { p: [{ t: e.token, v: cellText(os.x.sh.rows[r][c]), typed: 1 }] }; stats.spread++; os.changed++; } }
+        if (m && wants(m)) { const e = entryFor(led, { ...m, raw: v, text: m.own ? String(v) : cellText(os.x.sh.rows[r][c]) }); if (!excluded.has(e.key)) { row[c] = { p: [{ t: e.token, v: cellText(os.x.sh.rows[r][c]), typed: 1 }] }; stats.spread++; os.changed++; half(os, c, row[c].p); } }
         // Adı taşıyan sayı biçimi: 12 hücresi ekranda "12 Zümrüt Konak" görünür.
         else { const shown = cellText(os.x.sh.rows[r][c]), ps = /\p{L}/u.test(shown) ? replace(shown, (prop ? findAll(shown) : finder.find(shown)).filter(x => x.sure && /\p{L}/u.test(x.text) && x.kind !== 'date' && x.kind !== 'number')) : null; if (ps) { row[c] = { p: ps, raw: v }; os.changed++; } }
         return;
       }
-      const ms = inQty(os, r, c, v, prop ? findAll(v) : finder.find(v)).filter(wants);
+      const ms = free ? [] : inQty(os, r, c, v, prop ? findAll(v) : finder.find(v)).filter(wants);
       let parts = ms.length ? replace(v, ms) : null, hit = !!parts;
+      if (parts && !(os.sc.hdr && r === 0) && !ms.some(m => m.kind === 'date' || m.kind === 'number')) half(os, c, parts);
       if (autoCtx && !(os.sc.hdr && r === 0)) {
         parts = (parts || [v]).flatMap(p => {
           if (typeof p !== 'string' || !/\p{L}{3}|\d{7}/u.test(p)) return [p];
@@ -1429,7 +1435,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
 
     // 3. tur: gizli sütundan hesaplanan formül sonuçları (KDV = Tutar × 0,2 gerçek tutarı ele verir)
     const derived = derivedCells(book, sheetsIn);
-    const near = { total: 0, list: [], cols: [] };
+    const near = { total: 0, list: [], cols: [], half: [] };
     const addNear = (value, kind, where, n = 1) => { near.total += n; if (near.list.length < 200) near.list.push({ value, kind, where }); };
     for (const os of outSheets) {
       if (os.sc.include === false) continue;
@@ -1447,6 +1453,14 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
         if (!os.out.some((row, r) => r > 0 && row[c] != null && row[c] !== '' && !row[c].p && !os.x.holes.has(`${r},${c}`))) return;
         near.total++; near.cols.push({ si: os.si, c, header: cellText(h), sheet: os.name, from });
       });
+    }
+
+    // Seçilmemiş sütunun bir kısmı etiketlendi, bir kısmı açık (ilçe adı mahalle olarak da gizlenmiş): açık olanlar gizlileri elemeyle ele verir,
+    // yapay zekâ da ilçeyi mahalle sanır. Kararı kullanıcı verir: sütunun tamamı gizlensin ya da tamamı açık kalsın.
+    for (const os of outSheets) if (os.sc.include !== false) for (const k in os.half || {}) {
+      const c = +k; let open = 0;
+      os.out.forEach((row, r) => { const v = row[c]; if ((os.sc.hdr && r === 0) || v == null || v === '' || v.p || os.x.holes.has(`${r},${c}`) || isTotal(cellText(v)) || !nameLike(cellText(v))) return; open++; });
+      if (open) { near.total++; near.half.push({ si: os.si, c, header: cellText(os.x.head[c]) && os.sc.hdr ? cellText(os.x.head[c]) : colName(c), sheet: os.name, hidden: os.half[k], open }); }
     }
 
     // 4. tur: sayfa adları, istatistik, sızıntı kontrolü
@@ -1480,6 +1494,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     eachOpen((os, row, r, c, v) => {
       if (os.sc.include === false) return;
       if (v.p) log.parts(v.p); else if (typeof v === 'number') { log.open(v); log.text(cellText(os.x.sh.rows[r][c])); } else if (v instanceof Date) { if (!isNaN(v)) log.openDay(dayKey(v.getFullYear(), v.getMonth() + 1, v.getDate())); } else log.text(v);
+      if (leftOpen(os, r, c)) return;
       const where = { sheet: os.name, cell: cellAt(os, r, c) };
       if (v.p) { for (const p of v.p) { const t = typeof p === 'string' ? p : p.k === 'g' ? String(p.x) : null; if (t) judge(findAll(t), where); } }
       else if (typeof v !== 'string') {

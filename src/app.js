@@ -68,7 +68,7 @@
   const hasWork = () => !!(state.book || state.struct || state.doc || $('source').value || Object.keys(state.key.entries).length);
 
   /* ---------------- Durum ---------------- */
-  const newSheetCfg = () => ({ hdr: true, include: true, cols: {}, cells: new Set(), holes: new Set() });
+  const newSheetCfg = () => ({ hdr: true, include: true, cols: {}, cells: new Set(), holes: new Set(), open: new Set() });
   const state = {
     view: 'table', book: null, idx: 0, sheetCfg: [],
     propagate: true, auto: false, cats: S.DEFAULT_CATS.slice(), hideSheetNames: true, manual: [], ignored: [],
@@ -82,7 +82,7 @@
   const scfg = () => state.sheetCfg[state.idx];
   const cur = () => state.view === 'table' ? state.tres : state.view === 'struct' ? state.sres : state.xres;
   const coreCfg = extra => Object.assign({
-    sheets: state.sheetCfg.map(sc => ({ hdr: sc.hdr, include: sc.include, cols: sc.cols, cells: [...sc.cells], holes: [...sc.holes] })),
+    sheets: state.sheetCfg.map(sc => ({ hdr: sc.hdr, include: sc.include, cols: sc.cols, cells: [...sc.cells], holes: [...sc.holes], open: [...sc.open] })),
     propagate: state.propagate, auto: state.auto, cats: state.cats, manual: state.manual, hideSheetNames: state.hideSheetNames, hideNear: state.hideNear, lang: LANG
   }, extra || {});
   /** Henüz kopyalanmamış yeni etiketler de dahil, ekranda geçerli anahtar. */
@@ -316,6 +316,7 @@
   }
   function toggleCol(c) {
     const sc = scfg(), sh = sheet();
+    sc.open.delete(c);
     if (sc.cols[c]) delete sc.cols[c];
     else {
       const from = sc.hdr ? 1 : 0, vals = sh.rows.slice(from).map(r => r[c]);
@@ -483,10 +484,17 @@
   function renderNear(body, near) {
     if (state.hideNear && state.view !== 'text') body.append(notice('info', t('ck_nearOn'), null, [[t('undo'), () => { state.hideNear = false; refresh(); }]]));
     if (!near || !near.total) return false;
-    const calc = near.calc || [], sig = JSON.stringify([near.total, near.list, (near.cols || []).map(c => [c.si, c.c]), calc.map(c => [c.si, c.c])]);
+    const calc = near.calc || [], sig = JSON.stringify([near.total, near.list, (near.cols || []).map(c => [c.si, c.c]), calc.map(c => [c.si, c.c]), (near.half || []).map(c => [c.si, c.c, c.hidden, c.open])]);
     if (state.nearOk === sig) { body.append(notice('info', t('ck_nearLeft', { n: nf(near.total) }))); return true; }
     const hide = () => (state.propagate ? [[t('ck_fixNear'), () => { state.hideNear = true; refresh(); }], ok] : [ok]);
-    const ok = [t('ck_nearOk'), () => { state.nearOk = sig; renderAll(); }], cols = near.cols || [], cells = near.total - cols.length - calc.length;
+    const ok = [t('ck_nearOk'), () => { state.nearOk = sig; renderAll(); }], cols = near.cols || [], half = near.half || [], cells = near.total - cols.length - calc.length - half.length;
+    // Sütunun bir kısmı gizli, bir kısmı açık (ilçe adı mahalle olarak da gizlenmiş): ya tamamı gizlenir ya tamamı açık kalır.
+    for (const h of half) {
+      const sh = state.book.sheets[h.si], sc = state.sheetCfg[h.si];
+      body.append(notice('', t('ck_half', { h: (state.book.sheets.length > 1 ? h.sheet + ' › ' : '') + h.header, n: nf(h.hidden), a: nf(h.open) }), null, [
+        [t('ck_halfHide'), () => { const from = sc.hdr ? 1 : 0; sc.cols[h.c] = { action: S.suggestAction(sc.hdr ? sh.rows[0][h.c] : '', sh.rows.slice(from).map(r => r[h.c]), sh.raw ? sh.raw.slice(from).map(r => r[h.c]) : null), label: '' }; refresh(); }],
+        [t('ck_halfOpen'), () => { sc.open.add(h.c); refresh(); }], [t('ck_halfOk'), ok[1]]]));
+    }
     if (cells > 0) {
       const der = near.list.filter(x => x.kind === 'formula');
       if (der.length) body.append(notice('', t('ck_derived', { n: nf(der.length) }), der.slice(0, 25).map(x => `${x.value} (${whereText(x.where)})`), der.length === cells ? hide() : []));
@@ -541,6 +549,7 @@
         if (L.list.some(l => l.where.label)) body.append(notice('', t('ck_labelFix')));
       }
       const open = renderNear(body, r.near);
+      state.book.sheets.forEach((sh, i) => { const sc = state.sheetCfg[i]; for (const c of sc.open) if (sc.include && !sc.cols[c]) body.append(notice('info', t('ck_halfLeft', { h: headerOf(sh, sc, c) }), null, [[t('undo'), () => { sc.open.delete(c); refresh(); }]])); });
       if (s.sheetsNoMask.length && state.book.sheets.length > 1) body.append(notice('', t('ck_noMask', { s: s.sheetsNoMask.join(', ') })));
       const numTag = [];
       state.book.sheets.forEach((sh, i) => { const sc = state.sheetCfg[i]; for (const c in sc.cols) if (sc.cols[c].action === 'tag' && colProfile(sh, sc, +c).num >= 0.7) numTag.push(headerOf(sh, sc, +c)); });
@@ -1079,7 +1088,7 @@
     const st = $('fileStatus');
     if (!state.book) return;
     const a = S.applyProfile(state.book, p, coreCfg());
-    state.sheetCfg = a.cfg.sheets.map(s => ({ hdr: s.hdr, include: s.include, cols: s.cols, cells: new Set(s.cells), holes: new Set(s.holes) }));
+    state.sheetCfg = a.cfg.sheets.map(s => ({ hdr: s.hdr, include: s.include, cols: s.cols, cells: new Set(s.cells), holes: new Set(s.holes), open: new Set(s.open) }));
     state.propagate = a.cfg.propagate; state.auto = a.cfg.auto; state.cats = a.cfg.cats; state.hideSheetNames = a.cfg.hideSheetNames; state.manual = a.cfg.manual;
     syncOpts(); renderCats();
     st.textContent = t('tplApplied', { n: p.name, m: a.matched.length }) + (a.missing.length ? t('tplMissing', { h: a.missing.join(', ') }) : '');
@@ -1200,7 +1209,7 @@
     });
     $('hdrChk').onchange = e => { const sc = scfg(); if (sc) { sc.hdr = e.target.checked; refresh(); } };
     $('includeChk').onchange = e => { const sc = scfg(); if (sc) { sc.include = e.target.checked; refresh(); } };
-    $('clearSel').onclick = () => { const sc = scfg(); if (sc) { sc.cols = {}; sc.cells.clear(); sc.holes.clear(); refresh(); } };
+    $('clearSel').onclick = () => { const sc = scfg(); if (sc) { sc.cols = {}; sc.cells.clear(); sc.holes.clear(); sc.open.clear(); refresh(); } };
     $('propChk').onchange = e => { state.propagate = e.target.checked; refresh(); };
     $('sheetNameChk').onchange = e => { state.hideSheetNames = e.target.checked; refresh(); };
     $('autoChk').onchange = e => {

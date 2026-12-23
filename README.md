@@ -62,7 +62,7 @@ Aynı anahtar bütün biçimlerde geçerlidir: Excel'de `[OPERASYON_1]` olan de�
   - **Aralığa çevir:** `412.000` → `400 bin–500 bin`. Geri çevrilmez.
   - **Tarihi kaydır:** Tüm tarihler aynı gizli sayıda tam hafta kayar. Süreler ve haftanın günü korunur; yanıtta geri kaydırılır.
   - **Grupla:** `Kadıköy` → `İstanbul` gibi kendi eşlemen. Geri çevrilmez.
-- **Başka hücrelerde de gizler:** Gizlediğin `Proje Atlas` bir not hücresinde geçiyorsa orada da etiketlenir.
+- **Başka hücrelerde de gizler:** Gizlediğin `Proje Atlas` bir not hücresinde geçiyorsa orada da etiketlenir. Seçmediğin bir sütun bu yüzden yarı gizli kalırsa (ilçe adı mahalle olarak da geçiyorsa) uyarır: tamamını gizle ya da tamamını açık bırak.
 - **Şablonlar:** Seçimini başlık adlarıyla kaydet; aynı başlıklı her yeni dosyada tek tıkla uygula. Sütunun yeri değişse de çalışır. Şablon `.json` dosyası olarak alınıp verilebilir ve MCP sunucusu da aynı dosyayı kullanır.
 - **Anahtar dosyası:** Etiketler, sayı katsayısı ve tarih kaydırması parolayla şifrelenip (PBKDF2-SHA256 250.000 tur + AES-GCM 256) dosyaya alınır. Ertesi gün yükleyince aynı değerler aynı etiketleri alır.
 - **Çok sayfalı Excel:** Her sayfa ayrı seçilir, hepsi tek dosyada maskelenir. Sayfa adları `Sayfa 1, 2…` olarak gizlenir ve geri açarken eski adlarına döner.
