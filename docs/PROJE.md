@@ -198,6 +198,17 @@ Web'de çıktıyı insan görür, sonra kopyalar. MCP'de önizleme o anda yapay 
 | Zor biçimler (94) | %94 bulundu, yanlış alarm 0 | PII_OLCUM.md |
 | 20 bin satırda süre, adres ve numara kalıplarıyla | 6,4 sn yerine 4,8 sn | GELISTIRME.md, 1.3.10 |
 
+**Örneklem (24 Aralık 2026, yerel):**
+
+| Adım | Beklenen | Gözlenen | Durum |
+|---|---|---|---|
+| Çekirdekle iki satırlık tablo, katsayı 0,81 | 412.000 → 333.720 | Aynı | Geçti |
+| Yanıttaki gönderilmemiş toplam (414.720) | 512.000 olarak açılır | Aynı | Geçti |
+| Açılış örneği tarayıcıda | 24 değer gizli, "açık kalan yok" yazısı ve bakılacak iki yer | Aynı | Geçti |
+| Örnek yanıt | Etiketler, 2 tarih ve 2 tutar geri döner; "Kerem Tan'in" eki uyarılır | Aynı | Geçti |
+
+**Tasarım kararları.** Sayfa üç numaralı adımdır ve örnek açık gelir; boş ekranla başlamaz. Etiket koyu zeminde, ölçeklenen sayı ve tarih mavi zeminde durur, böylece neyin nasıl değiştiği bakınca anlaşılır. Yeşil yazı ancak gerçekten açık kalan yoksa çıkar; yanına "göndermeden önce maskeli hâline bir bak" eklenir.
+
 **Burada bir test daha yapalım:** Windows'ta gerçek Word ile kaydedilmiş, içinde izlenen değişiklik ve SmartArt olan bir dosyayı maskeleyip çıktıyı açmak. Korpus kurgusal dosyalarla üretiliyor.
 
 ### Sorun giderme
