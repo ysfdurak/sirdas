@@ -122,7 +122,47 @@ function randomFactor() {
 
 `makeFinder` aynı değeri başka yazılışlarla da bulur: `BLUE BRIDGE`, `Mavi Köprünün`, `45.250 TL`, `2 Mart 2026`. İki harfli ad ya da küçük sayı gibi emin olunamayanı gizlemez, yeriyle listeler.
 
-### 5.3 "Şunu değiştirmek istersem"
+### 5.3 Word'de yarısı kalın yazılmış ad
+
+**Neden var.** Word dosyası aslında içinde XML olan bir zip'tir. "**Proje** Atlas" yazınca metin iki parçaya bölünür: kalın "Proje" ve düz " Atlas". Parçalara tek tek bakan program adı hiç görmez, ad açık gider.
+
+**Kavram.** Bir siparişin iki koliye bölünmesi gibi. Tek koliye bakan "eksik" der; siparişe bakan ikisini birleştirir.
+
+**İçeride ne oluyor** (`src/core.js › redistribute`):
+
+```js
+for (const p of parts) {
+  if (typeof p === 'string') { … }                  // gizlenmeyen yazı: eski parçasına, eski biçimiyle
+  else {
+    const len = (p.src != null ? p.src : …).length; // gizlenen değerin asıl uzunluğu
+    out[nodeAt(o)] += render(p);                    // etiket, değerin BAŞLADIĞI parçaya
+    o += len;                                       // öteki parçalardaki harfler atlanır, yani silinir
+  }
+}
+```
+
+Paragraf birleştirilir, maskelenir, sonuç parçalara geri dağıtılır. Sonuç tek ve kalın `[OPERASYON_1]` olur; " Atlas" kalmaz.
+
+**Karar ve sonucu.** Belge baştan üretilmez, yalnız değişen metin aralığı yazılır. Sayfa düzeni bozulmaz. Bedeli: adın görünmeyen kopyaları (dipnot, yorum yazarı, resmin alternatif metni, belge özelliği) ayrı ayrı temizlenmek zorunda. `mcp/sizinti.test.mjs` bunun için var: bir sırrı bu köşelerin hepsine saklar ve çıktının her parçasında arar.
+
+**Yanlış / doğru.** Yanlış: "Ekranda adı göremiyorum, demek ki gitti." Doğru: çıktı dosyasını zip olarak açıp her baytında aramak.
+
+### 5.4 MCP: asistana ne döner, ne dönmez?
+
+Asistan `maskele_dosya` der. Program dosyayı bilgisayarda maskeler, maskeli kopyayı diske yazar, asistana yalnız maskeli önizlemeyi verir. Yanıtı `yaniti_kaydet` gerçek değerlerle diske yazar; asistana içerik değil dosya yolu döner. Geri açılmış dosyayı `maskele_dosya` ile okuma isteği reddedilir.
+
+**Dikkat.** Sırdaş kendi araçlarını denetler. Asistanın ayrıca dosya okuyan başka bir aracı varsa gerçek dosyayı oradan açabilir. Bu yüzden asıl dosyalar asistanın başka araçla erişemediği klasörde durmalı.
+
+**Kontrol soruları**
+
+<details><summary>Asistan yanlış dosya yolu verirse?</summary>
+Yalnız başlatırken verilen klasörler okunur; dışındaki dosya reddedilir.
+</details>
+<details><summary>Seçilmeyen sütunda telefon varsa web neden durmuyor da MCP duruyor?</summary>
+Web'de çıktıyı insan görür, sonra kopyalar. MCP'de önizleme o anda yapay zekâya gider; geri alınamaz.
+</details>
+
+### 5.5 "Şunu değiştirmek istersem"
 
 | İstek | Dokunulacak yer, sırasıyla |
 |---|---|
@@ -176,6 +216,14 @@ function randomFactor() {
 - PDF maskeli PDF olarak dönmez, metin olur.
 - Listede olmayan nadir ad ve tamamen küçük harfli ad kaçabilir.
 - Sonuç anonim değil takma adlıdır; anahtar durdukça geri açılır. KVKK yükümlülüğü sürer.
+
+### "Ya şöyle olsaydı"
+
+- **1000 kişi aynı anda açsa?** Site yalnız dosya sunar, hesap herkesin kendi bilgisayarında yapılır. Sunucuda sıra oluşmaz.
+- **Tablo 10 kat büyüse?** 30 MB sınırına takılır. Sınır bilerek var: telefonda büyük dosya sekmeyi kapattırıp çalışmayı kaybettiriyordu.
+- **Anahtar dosyası kaybolsa?** Etiketli yanıt açılamaz; asıl dosya sende olduğu için yeniden maskelenir. Kurtarma yolu bilerek yok.
+- **Mobil uygulama gerekir mi?** Hayır. Sayfa telefonda çalışır, ilk açılıştan sonra internet de istemez (`sw.js`).
+- **Kullanıcı hesabı eklenseydi?** Şablonlar cihazlar arasında taşınırdı ama anahtarın sunucuda durması gerekirdi; ürünün sözü bozulurdu.
 
 **Şöyle daha iyi olur:** Mevsim analizi yapan kullanıcıya tarih kaydırmanın ayları değiştirdiğini kaydırma satırında hatırlatmak.
 
