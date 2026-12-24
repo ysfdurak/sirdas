@@ -131,3 +131,15 @@ test('MCP: Türkçe Excel CSV\'si (Windows-1254) adı tanır; metin olmayan ".cs
   writeFileSync(path.join(dir, 'program.csv'), Uint8Array.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0xff]));
   await assert.rejects(I.maskeleDosya(cfg, { dosya: path.join(dir, 'program.csv'), sutunlar: [{ baslik: 'Sorumlu', islem: 'tag' }] }), /metin dosyası değil ya da bozuk/);
 });
+
+// Yanlış yazılan alan sessizce yok sayılırsa araç başka bir işi yapıp başarılı görünür (MCP turu, 24 Aralık 2026).
+test('MCP: her araç tanınmayan alanı reddeder ve geçerli alanları söyler', async () => {
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(import.meta.dirname, 'sunucu.mjs'), mkdtempSync(path.join(os.tmpdir(), 'sirdas-alan-'))], env: { ...process.env, SIRDAS_DIZIN: mkdtempSync(path.join(os.tmpdir(), 'sirdas-ev-')), SIRDAS_PAROLA: 'deneme-parola-123' } }));
+  try {
+    for (const { name } of (await client.listTools()).tools) {
+      const r = await client.callTool({ name, arguments: { boyle_bir_alan_yok: 1 } });
+      assert.ok(r.isError && /boyle_bir_alan_yok/.test(r.content[0].text) && /Geçerli alanlar/.test(r.content[0].text), name + ': ' + r.content[0].text.slice(0, 200));
+    }
+  } finally { await client.close(); }
+});
