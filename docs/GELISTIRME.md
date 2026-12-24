@@ -19,7 +19,7 @@ sirdas/
 ├─ eklenti/           ← Excel eklentisi: manifest.xml, gorev.html, eklenti.js, ikonlar
 ├─ mcp/               ← yerel MCP sunucusu (sunucu.mjs), işlemleri (islemler.mjs), testleri
 ├─ test/core.test.js  ← çekirdek testleri; test/ornek/ deneme belgeleri; test/eklenti/ sahte Excel'le eklenti denemesi
-├─ lib/               ← SheetJS 0.20.3, ExcelJS 4.4.0, JSZip 3.10.1, pdf.js 3.11.174, yazı tipleri, lisansları
+├─ lib/               ← SheetJS 0.20.3, ExcelJS 4.4.0, JSZip 3.10.1, pdf.js 4.10.38, yazı tipleri, lisansları
 └─ sw.js, wrangler.jsonc, .assetsignore, _headers, sitemap.xml, robots.txt, favicon.svg, og.png
 ```
 
