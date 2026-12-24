@@ -8,3 +8,7 @@ dist/
 !.env.example
 .dev.vars*
 *.pem
+
+# Python önbelleği (ekran testi)
+__pycache__/
+*.pyc
