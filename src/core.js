@@ -21,7 +21,7 @@
   else root.Sirdas = api;
 })(typeof self !== 'undefined' ? self : this, function (IA) {
   'use strict';
-  const VERSION = '1.3.10';
+  const VERSION = '1.3.11';
 
   /* ---------------- 1. Metin yardımcıları ---------------- */
   const tl = s => String(s).toLocaleLowerCase('tr');

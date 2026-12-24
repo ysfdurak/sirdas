@@ -17,7 +17,7 @@ sirdas/
 ├─ tools/build.mjs    ← source.html'den index.html, en/index.html, dist/artifact.html üretir
 ├─ index.html, en/    ← ÜRETİLİR (elle düzenleme, üzerine yazılır)
 ├─ eklenti/           ← Excel eklentisi: manifest.xml, gorev.html, eklenti.js, ikonlar
-├─ mcp/               ← yerel MCP sunucusu (sunucu.mjs), işlemleri (islemler.mjs), testleri
+├─ mcp/               ← yerel MCP sunucusu (sunucu.mjs), işlemleri (islemler.mjs), iki dilde iletileri (metin.mjs), testleri
 ├─ test/core.test.js  ← çekirdek testleri; test/ornek/ deneme belgeleri; test/eklenti/ sahte Excel'le eklenti denemesi
 ├─ lib/               ← SheetJS 0.20.3, ExcelJS 4.4.0, JSZip 3.10.1, pdf.js 4.10.38, yazı tipleri, lisansları
 └─ sw.js, wrangler.jsonc, .assetsignore, _headers, sitemap.xml, robots.txt, favicon.svg, og.png
@@ -274,6 +274,12 @@ Kullanıcı "küçük veriyle, tek sütunla deniyorsun" dedi. 84.711 satırlık 
 - **Eklenti:** Açık bırakılan sütun bölmede yazar ve "Geri al" ile geri alınır. Geri açma 40.000 hücrelik parçalarla yazılır.
 - **Bilinen sınır:** Yanıtta satırlar sıralanmışsa, yalnız harf büyüklüğüyle ayrılan kodlarda o başlıkta en sık görülen yazılış kullanılır (84.711 satırda yaklaşık 200 hücre).
 - **Test:** `mcp/buyuk-veri.test.mjs` (12.000 satır, her PR'da; altısı da 1.3.8'de kırmızı), `test/eklenti/iki_bolme_test.py`.
+
+## 1.3.11 · 24 Aralık 2026 (MCP dili, dürüst ölçüm)
+
+- **MCP iletileri iki dilde (SIR-04).** `SIRDAS_DIL=en` iken yalnız etiketler İngilizceye dönüyordu; talimat, hata ve uyarılar Türkçe kalıyordu. Metinler `mcp/metin.mjs` sözlüğünde. Yeni ileti `islemler.mjs`'e düz yazılırsa `mcp/dil.test.mjs` kırmızı olur.
+- **Yanlış ya da kısa parola** ham "OperationError" / "short_password" yerine ne yapılacağını söylüyor.
+- **Ölçüm üç grup (SIR-03).** "Saha" ayrı ölçülür: %86. README bu sayıyı yazar; `test/pii-olcum.test.js` README'deki üç oranı ölçümle karşılaştırır.
 
 ## 1.3.10 · 23 Aralık 2026 (açık kalan kişisel veri)
 

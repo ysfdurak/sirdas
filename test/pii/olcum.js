@@ -22,14 +22,14 @@ const kesisim = (x, y) => Math.max(0, Math.min(x.b, y.b) - Math.max(x.a, y.a));
 
 /**
  * satirlar: set satırları; tahminEt(metin) → parçalar (ya da satır id'sine göre hazır tahminler: Map id → parçalar)
- * Dönen: { turler: { TUR: { altin, bulunan, tahmin, dogru } }, kacanlar: [...], yanlislar: [...] } kolay/zor ayrı
+ * Dönen: { turler: { TUR: { altin, bulunan, tahmin, dogru } }, kacanlar: [...], yanlislar: [...] } kolay/zor/saha ayrı
  */
 function olc(satirlar, tahminEt = sirdasTahmin) {
   const bos = () => ({ turler: {}, kacanlar: [], yanlislar: [] });
-  const sonuc = { kolay: bos(), zor: bos() };
+  const sonuc = { kolay: bos(), zor: bos(), saha: bos() };
   const tur = (g, t) => (g.turler[t] ||= { altin: 0, bulunan: 0, tahmin: 0, dogru: 0 });
   for (const s of satirlar) {
-    const g = s.zor ? sonuc.zor : sonuc.kolay;
+    const g = s.saha ? sonuc.saha : s.zor ? sonuc.zor : sonuc.kolay;
     const tahmin = typeof tahminEt === 'function' ? tahminEt(s.metin) : (tahminEt.get(s.id) || []);
     for (const e of s.etiketler) {
       tur(g, e.tur).altin++;

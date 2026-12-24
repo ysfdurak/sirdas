@@ -52,7 +52,7 @@ flowchart LR
 |---|---|---|
 | Web | `src/app.js`, `src/worker.js` | Hesap arka planda; ekrana ilk 200 satır gelir |
 | Excel eklentisi | `eklenti/` | Seçimi Excel'den alır, maskeli kopyayı yeni kitap olarak açar |
-| MCP | `mcp/sunucu.mjs`, `mcp/islemler.mjs` | 6 araç; yalnız izin verilen klasörler; asistana maskeli önizleme döner |
+| MCP | `mcp/sunucu.mjs`, `mcp/islemler.mjs`, `mcp/metin.mjs` (iletiler, iki dil) | 6 araç; yalnız izin verilen klasörler; asistana maskeli önizleme döner |
 
 **Neden tek çekirdek?** Kural bir yerde değişir, dört kapıda birden geçerli olur. Ayrı yazılsaydı web'de kapanan sızıntı eklentide açık kalırdı.
 
@@ -169,6 +169,7 @@ Web'de çıktıyı insan görür, sonra kopyalar. MCP'de önizleme o anda yapay 
 | Yeni sütun işlemi | `core.js › maskBook` → `app.js › ACTIONS` → `i18n.js` (iki dil) → test |
 | Yeni kişisel veri türü | `core.js › CATS`, `findCandidates` → `i18n.js` → `test/pii/` ölçüm seti |
 | Yeni saklanma yeri (ör. Word'ün bir köşesi) | Önce `mcp/sizinti.test.mjs`'e ekle, kırmızı gör, sonra `ofis.js` |
+| MCP iletisi | `mcp/metin.mjs` (iki dil); `mcp/dil.test.mjs` düz metni yakalar |
 | Ekran yazısı | `web/source.html` ya da `i18n.js` → `npm run build` |
 | Yeni sürüm | `core.js VERSION`, iki `package.json`, `mcp/package-lock.json`, `sw.js CACHE`, `DURUM.md` → `npm run build`; `test/belge.test.js` eşitliği denetler |
 
@@ -189,13 +190,14 @@ Web'de çıktıyı insan görür, sonra kopyalar. MCP'de önizleme o anda yapay 
 | `test/tarayici/duman_test.py`, `test/eklenti/iki_bolme_test.py` | Sayfa ve eklenti gerçek tarayıcıda |
 | `test/ekran/` | Telefon ve bilgisayar düzeni, İngilizcede Türkçe kalmış mı |
 
-`npm test` 24 Aralık 2026'da yerelde: çekirdekte 160, MCP ve ofiste 64 test, 0 hata.
+`npm test` 24 Aralık 2026'da yerelde: çekirdekte 162, MCP ve ofiste 67 test, 0 hata.
 
 | Ölçüm | Sonuç | Kaynak |
 |---|---|---|
 | Gerçek satış verisi, 84.711 satır × 9 sütun, gizle ve geri aç | 742.679 hücre, fark 0 | DURUM.md, 23 Aralık 2026 |
 | Türkçe kişisel veri, kolay biçimler (108) | %100 bulundu | PII_OLCUM.md |
-| Zor biçimler (94) | %94 bulundu, yanlış alarm 0 | PII_OLCUM.md |
+| Zor biçimler (54) | %89 bulundu, yanlış alarm 0 | PII_OLCUM.md |
+| Saha yazılışları (87) | %86 bulundu, yanlış alarm 0 | PII_OLCUM.md |
 | 20 bin satırda süre, adres ve numara kalıplarıyla | 6,4 sn yerine 4,8 sn | GELISTIRME.md, 1.3.10 |
 
 **Örneklem (24 Aralık 2026, yerel):**
@@ -278,6 +280,7 @@ Hayır, yayma turu orada da etiketler. Emin olunamayan yazılış varsa listelen
 
 | Tarih | Ne oldu |
 |---|---|
+| 2026-12-24 | 1.3.11: MCP iletileri `SIRDAS_DIL=en` iken İngilizce (SIR-04); yanlış parola artık nedenini söylüyor. Kişisel veri ölçümü üç grup, README sahadaki oranı yazıyor (SIR-03) |
 | 2026-12-24 | Bu belge yazıldı. Test sayısı README'den çıktı, sürüm eşitliği testle denetleniyor, `tests/` siteye yüklenmiyor |
 | 2026-12-23 | 1.3.7–1.3.10: sahadaki yazılışlar, seçilmeyen kişisel sütun sorusu, yarı gizli sütun uyarısı |
 | 2026-12-22 | 1.3.5–1.3.6: ortak içe aktarma, gerçek dosyalarla sınama |
