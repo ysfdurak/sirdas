@@ -27,7 +27,7 @@ const oku = f => readFileSync(f, 'utf8').split('\n').filter(s => s.trim()).map(s
 
 const setDosyasi = arg('set') || new URL('../test/pii/tr-pii.jsonl', import.meta.url);
 const satirlar = oku(setDosyasi).map((s, i) => ({
-  id: s.id ?? 'satir-' + (i + 1), metin: s.metin ?? s.text, zor: !!s.zor, not: s.not || '',
+  id: s.id ?? 'satir-' + (i + 1), metin: s.metin ?? s.text, zor: !!s.zor, saha: !!s.saha, not: s.not || '',
   etiketler: (s.etiketler ?? s.spans ?? s.entities ?? []).map(e => {
     const a = e.a ?? e.start, b = e.b ?? e.end, t = tur(e.tur ?? e.label);
     return t ? { tur: t, a, b, deger: (s.metin ?? s.text).slice(a, b) } : null;
@@ -37,8 +37,9 @@ const satirlar = oku(setDosyasi).map((s, i) => ({
 const yaz = (baslik, r) => {
   console.log(`\n## ${baslik}\n\nKolay biçimler\n\n${tablo(r.kolay)}`);
   if (Object.keys(r.zor.turler).length) console.log(`\nZor biçimler\n\n${tablo(r.zor)}`);
-  const kac = [...r.kolay.kacanlar, ...r.zor.kacanlar];
-  if (kac.length) console.log(`\nKaçanlar (ilk 20):\n` + kac.slice(0, 20).map(k => `- ${k.id} ${k.tur}: ${k.deger}${k.not ? ` (${k.not})` : ''}`).join('\n'));
+  if (Object.keys(r.saha.turler).length) console.log(`\nSaha yazılışları\n\n${tablo(r.saha)}`);
+  const kac = [...r.kolay.kacanlar, ...r.zor.kacanlar, ...r.saha.kacanlar];
+  if (kac.length) console.log(`\nKaçanlar (ilk 30):\n` + kac.slice(0, 30).map(k => `- ${k.id} ${k.tur}: ${k.deger}${k.not ? ` (${k.not})` : ''}`).join('\n'));
 };
 
 console.log(`Set: ${setDosyasi} · ${satirlar.length} satır, ${satirlar.reduce((n, s) => n + s.etiketler.length, 0)} etiket`);

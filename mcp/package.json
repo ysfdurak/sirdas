@@ -1,6 +1,6 @@
 {
   "name": "sirdas-mcp",
-  "version": "1.3.10",
+  "version": "1.3.11",
   "private": true,
   "description": "Sırdaş yerel MCP sunucusu: dosyayı şablona göre maskeler, yapay zekâya yalnızca maskeli halini verir, geri açmayı bilgisayarında yapar.",
   "type": "module",
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node sunucu.mjs",
-    "test": "node --test sunucu.test.mjs ofis.test.mjs bagimlilik.test.mjs"
+    "test": "node --test sunucu.test.mjs dil.test.mjs ofis.test.mjs bagimlilik.test.mjs"
   },
   "engines": {
     "node": ">=20"

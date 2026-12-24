@@ -69,7 +69,7 @@ Web sürümünde **Şablon → Dosyaya al** ile indirdiğin `.json` dosyasını 
 | `SIRDAS_DIZIN` | Anahtar ve şablon klasörü | `~/.sirdas` |
 | `SIRDAS_ANAHTAR` | Anahtar dosyasının yolu | `~/.sirdas/anahtar.json` |
 | `SIRDAS_KLASOR` | İzinli klasörler (`args` yerine; `;` ya da `:` ile ayrılır) | çalışma klasörü |
-| `SIRDAS_DIL` | `en` verilirse etiket ve sayfa adları İngilizce olur | `tr` |
+| `SIRDAS_DIL` | `en` verilirse etiketler, sayfa adları, hata ve uyarı metinleri İngilizce olur; alan adları (`acik_kalan`, `bakilacak`…) değişmez | `tr` |
 
 ## Dikkat
 - **Geri açılan dosyalar gerçek veri içerir.** Asistanın dosya okuyabildiği başka bir aracı (ör. dosya sistemi MCP'si) varsa `.acilmis` ve `yanit` dosyalarını izinli klasörlerin dışına yazdır ya da o aracı bu klasöre açma.

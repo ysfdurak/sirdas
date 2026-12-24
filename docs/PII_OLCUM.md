@@ -5,21 +5,39 @@ yakaladığını sayıyla gösterir. Ölçüm her PR'da `test/pii-olcum.test.js`
 
 ## Set
 
-`test/pii/tr-pii.jsonl`: 154 satır, 202 etiket. `node test/pii/uret.mjs` sabit tohumdan üretir. Değerler uydurmadır:
+`test/pii/tr-pii.jsonl`: 200 satır, 249 etiket, üç grup. `node test/pii/uret.mjs` sabit tohumdan üretir. Değerler uydurmadır:
 TCKN, VKN, IBAN ve kart numaraları geçerli sağlama haneli ama rastgeledir. Ad ve adresler gerçek kişilere ait değildir.
 
 - **Kolay:** kuralın hedeflediği biçimler. "Sayın …", "T.C. kimlik no: …", gruplu ya da bitişik IBAN, "Mah. … Sok. No:… D:…",
   "Vergi No:", A.Ş./Ltd. Şti. Kuralın regresyon kalkanıdır.
 - **Zor:** sahada sık görülen ama kuralın tutması güç biçimler. Ekli ad ("…'ın"), listede olmayan ilk ad, küçük harfli
   ad, tamamı büyük harf, numaralı sokak ("1203. Sokak No 4"), küçük harfli "vkn" etiketi, "San. ve Tic. A.Ş.".
-- **Saha (zor içinde, 40 satır):** formda ve mesajda yazıldığı gibi: ayraçlı kimlik no, küçük harfli, tireli ya da ülke kodsuz IBAN,
-  "0532/123 45 67", Türkçe harfsiz ad (SUKRU CELIK), büyük harfli adres, tireli ya da küçük harfli plaka.
+- **Saha (86 satır):** kurala bakılmadan, insanların formda ve mesajda yazdığı gibi. İki parça: 40 satır 1.3.10'da kapanan açıklar (ayraçlı kimlik no, küçük harfli, tireli ya da ülke kodsuz IBAN,
+  "0532/123 45 67", Türkçe harfsiz ad (SUKRU CELIK), büyük harfli adres, tireli ya da küçük harfli plaka);
+  46 satır denetimde elle yazılan liste. Bu listede kuralın bugün kaçırdığı yazılışlar bilerek duruyor.
 - **Olumsuz:** kişisel veri içermeyen satırlar. Geçersiz 11 haneli sipariş no, "TR-2026", tarih, raf kodu, şehir adı.
   Yanlış alarm burada ölçülür.
 
 Eşleşme ölçütü: aynı türde ve gerçek parçanın en az %80'ini kaplayan tahmin "bulundu" sayılır.
 
-## Sonuç (1.3.10, 23 Aralık 2026)
+## Sonuç (1.3.11, 24 Aralık 2026)
+
+| Biçim | Etiket | Recall | Kesinlik |
+| --- | --- | --- | --- |
+| Kolay | 108 | %100 | %100 |
+| Zor | 54 | %89 | %100 |
+| Saha | 87 | %86 | %100 |
+| Olumsuz satırlarda yanlış alarm | – | – | 0 |
+
+Kural 1.3.10 ile aynı; değişen, ölçümün kendisi. Önceki tabloda saha yazılışları zor grubun içindeydi ve yalnız kapanmış açıklardan
+oluşuyordu, bu yüzden %94 çıkıyordu. **Kendi verinde beklemen gereken sayı saha satırıdır.** Saha grubunun yalnız elle yazılan yeni
+46 satırına bakılırsa oran %74 (47 etiketin 35'i): liste, denenmesi istenen uç yazılışlardan kurulu, sıradan bir belgeden daha zor.
+
+Sahada kaçan 12 değer: küçük harfli ad, çift soyadı ("Kaya-Demir"in ikinci yarısı), yabancı ad, listede olmayan ad, 444 ve 0850
+numaraları, söz olmadan küçük harfli plaka, köy, OSB ve site adresi, sağlaması tutmayan kart, IPv6. Bir kısmı kendiliğinden
+gizlenmez ama öneri olarak sorulur; ölçüm sorulanı "bulundu" saymaz. Doğum tarihi, pasaport ve SGK sicil no için tespit türü yoktur.
+
+## Önceki sonuç (1.3.10, 23 Aralık 2026)
 
 | Biçim | Etiket | Recall | Kesinlik |
 | --- | --- | --- | --- |

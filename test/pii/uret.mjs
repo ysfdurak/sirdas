@@ -6,7 +6,8 @@
 //
 // Her satır: { id, metin, etiketler: [{ tur, a, b, deger }], zor, not }
 // "zor": kuralın bilinçli olarak kaçırabileceği biçimler (küçük harfli ad, listede olmayan ad, etiketsiz VKN, numaralı
-// sokak). Ölçüm kolay ve zor için ayrı yazılır; test eşikleri kolay satırlarda sıkı, zor satırlarda kayıt amaçlıdır.
+// sokak). "saha": kurala bakılmadan, insanların yazdığı gibi yazılmış biçimler. Ölçüm kolay, zor ve saha için ayrı yazılır;
+// test eşikleri kolay satırlarda sıkıdır. Sahayı anlatan sayı "saha" grubununkidir (SIR-03).
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -40,13 +41,13 @@ const FIRMA_AD = ['Yıldız Lojistik', 'Kuzey Yapı', 'Mavi Deniz Gıda', 'Anado
 
 const satirlar = [];
 // parcalar: düz metin ya da [tur, deger]; ofsetler birleştirirken hesaplanır.
-function ekle(parcalar, { zor = false, not = '' } = {}) {
+function ekle(parcalar, { zor = false, saha = false, not = '' } = {}) {
   let metin = ''; const etiketler = [];
   for (const p of parcalar) {
     if (typeof p === 'string') { metin += p; continue; }
     const [tur, deger] = p; etiketler.push({ tur, a: metin.length, b: metin.length + deger.length, deger }); metin += deger;
   }
-  satirlar.push({ id: 'tr-' + String(satirlar.length + 1).padStart(3, '0'), metin, etiketler, zor, not });
+  satirlar.push({ id: 'tr-' + String(satirlar.length + 1).padStart(3, '0'), metin, etiketler, zor, ...(saha ? { saha } : {}), not });
 }
 const ad = () => sec(ILK) + ' ' + sec(SOY);
 const tel = () => sec([
@@ -93,7 +94,7 @@ for (let i = 0; i < 6; i++) {
 const grupla = (v, ...g) => { let i = 0; return g.map(n => v.slice(i, i += n)); };
 const ascii = s => s.replace(/[çğıöşüÇĞİÖŞÜ]/g, c => 'cgiosuCGIOSU'['çğıöşüÇĞİÖŞÜ'.indexOf(c)]);
 for (let i = 0; i < 4; i++) {
-  const Z = not => ({ zor: true, not: 'saha: ' + not });
+  const Z = not => ({ saha: true, not });
   ekle(['TC si ', ['TCKN', grupla(tckn(), 3, 3, 3, 2).join(sec([' ', '-']))], ' olan sürücü geldi.'], Z('ayraçlı kimlik no'));
   ekle(['Hesap ', ['IBAN', iban(true).toLowerCase()], ' olacak.'], Z('küçük harfli IBAN'));
   ekle(['iban ', ['IBAN', iban(true).replace(/ /g, '-')], ' dekont ektedir'], Z('tireli IBAN'));
@@ -105,6 +106,28 @@ for (let i = 0; i < 4; i++) {
   ekle(['Çekici ', ['PLAKA', plaka().replace(/ /g, '-')], ' kapıda.'], Z('tireli plaka'));
   ekle(['plaka ', ['PLAKA', plaka().toLowerCase()], ' kapıda'], Z('küçük harfli plaka'));
 }
+
+// Denetimin elle yazdığı liste (22 Aralık 2026, SIR-01): kural yazılırken bakılmadı. Kuralın bugün kaçırdığı yazılışlar
+// bilerek içeride; kaçan bir satır buradan silinmez, kural iyileşince kendiliğinden bulunur. [not, önce, tür, değer, sonra]
+const T1 = '48273916550', I1 = '0006 1005 1978 6457 8413 26', I = 'TR33 ' + I1;
+const EL = [
+  ['düz kimlik no', 'Kimlik ', 'TCKN', T1, ' kayıtlı'], ['harfe bitişik kimlik no', 'TCKN', 'TCKN', T1, ''], ['yazım hatalı kimlik no', 'TC kimlik no: ', 'TCKN', '48273916511', ''],
+  ['bitişik IBAN', '', 'IBAN', I.replace(/ /g, ''), ''], ['noktalı IBAN', '', 'IBAN', I.replace(/ /g, '.'), ''], ['çift boşluklu IBAN', '', 'IBAN', I.replace(/ /g, '  '), ''], ['satıra bölünmüş IBAN', '', 'IBAN', 'TR33 0006 1005 1978\n6457 8413 26', ''],
+  ['0(532)', '', 'TEL', '0(532) 123 45 67', ''], ['0 532', '', 'TEL', '0 532 123 45 67', ''], ['+90 (532)', '', 'TEL', '+90 (532) 123 45 67', ''], ['532 1234567', '', 'TEL', '532 1234567', ''],
+  ['0532 123 4567', '', 'TEL', '0532 123 4567', ''], ['0532-1234567', '', 'TEL', '0532-1234567', ''], ['444 numarası', '', 'TEL', '444 0 123', ' dahili'], ['0850 numarası', '', 'TEL', '0850 222 33 44', ''], ['sıfırsız sabit telefon', 'Tel: ', 'TEL', '216 555 11 22', ''],
+  ['[at] ile e-posta', '', 'EPOSTA', 'ali.veli [at] sirket.com', ''], ['artılı e-posta', '', 'EPOSTA', 'a.b+c@x.co', ''],
+  ['küçük harfli ad', '', 'AD', 'ahmet yılmaz', ' rampada'], ['çift soyadı', '', 'AD', 'Elif Kaya-Demir', ' geldi'], ['yabancı ad', '', 'AD', 'John Smith', ' approved'],
+  ['üç adlı', '', 'AD', 'Mehmet Ali Can Yıldırım', ' geldi'], ['nadir ad', '', 'AD', 'Berfin Tekdal', ' geldi'], ['listede olmayan ad', '', 'AD', 'Şilan Aktürkoğlu', ' geldi'], ['Suriyeli ad', '', 'AD', 'Muhammed El Hüseyin', ' geldi'], ['Hn. kısaltması', '', 'AD', 'Fatma', ' Hn. aradı'],
+  ['bitişik plaka', '', 'PLAKA', '34ABC123', ' geldi'], ['küçük harfli plaka, söz yok', '', 'PLAKA', '34 abc 123', ' geldi'], ['beş haneli plaka', '', 'PLAKA', '34 A 12345', ' geldi'],
+  ['Mh. kısaltması', '', 'ADRES', 'Cumhuriyet Mh. Atatürk Cd. No:5 Avcılar', ''], ['kapı/daire eğik çizgili', '', 'ADRES', 'Bağdat Cad. No 120/4 Kadıköy', ''], ['Kat ile adres', '', 'ADRES', 'İstiklal Caddesi No: 12 Kat 3 Beyoğlu', ''], ['No yazılmamış sokak', '', 'ADRES', 'Gül Sk. 5/2 Çankaya Ankara', ''],
+  ['bulvar', '', 'ADRES', 'Atatürk Bulvarı 45 Ankara', ''], ['köy adresi', '', 'ADRES', 'Yeşilköy Köyü No 3 Bolu', ''], ['OSB adresi', '', 'ADRES', 'Dudullu OSB 2. Cadde No 7', ''], ['site adresi', '', 'ADRES', 'Mavi Şehir Sitesi B Blok D:12 Çiğli', ''], ['küçük harfli adres', '', 'ADRES', 'cumhuriyet mah. atatürk cad. no:5', ''],
+  ['sağlaması tutmayan kart', '', 'KART', '4543 1234 5678 9010', ' ->'], ['VD ile vergi no', 'Marmara VD ', 'VKN', '6208910364', ''], ['V.No', 'V.No: ', 'VKN', '6208910364', ''],
+  ['LTD.ŞTİ. bitişik', '', 'FIRMA', 'YILDIZ TEKSTİL LTD.ŞTİ.', ' ile'], ['noktasız AŞ', '', 'FIRMA', 'Yıldız Lojistik AŞ', ' ile'], ['San. ve Tic. Ltd. Şti.', '', 'FIRMA', 'Yıldız Tekstil San. ve Tic. Ltd. Şti.', ''],
+  ['IPv6', '', 'IP', '2001:0db8:85a3::8a2e:0370:7334', '']
+];
+if (!S.validTCKN(T1)) throw new Error('T1 sağlaması tutmuyor');
+for (const [not, once, tur, deger, sonra] of EL) ekle([once, [tur, deger], sonra], { saha: true, not });
+ekle([['AD', 'Yılmaz'], ', ', ['AD', 'Ahmet']], { saha: true, not: 'soyadı önce' });
 
 writeFileSync(new URL('./tr-pii.jsonl', import.meta.url), satirlar.map(s => JSON.stringify(s)).join('\n') + '\n');
 console.log(`${satirlar.length} satır, ${satirlar.reduce((n, s) => n + s.etiketler.length, 0)} etiket yazıldı.`);
