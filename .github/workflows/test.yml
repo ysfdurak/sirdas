@@ -53,3 +53,4 @@ jobs:
           python3 -m http.server 8083 --bind 127.0.0.1 > ekran.log 2>&1 &
           sleep 3
           python3 test/ekran/ekran_testleri.py --adres http://127.0.0.1:8083/ --ayar test/ekran/ekran.json
+          python3 test/ekran/zaman_matrisi.py --adres http://127.0.0.1:8083/ --ayar test/ekran/ekran.json   # zaman matrisi: 38 an (ay/yıl sonu, gece yarısı, vardiya, boş dönem), aynı sunucu
