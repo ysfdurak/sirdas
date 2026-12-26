@@ -128,7 +128,9 @@ test('N6, N7, P2: üç sözcüklü adın her sırası, bitişik yazılmış tari
   for (const t of ['Çınar Öz Derya', 'Derya Öz', 'Derya Ç. Öz', 'Derya Ç Öz', 'Öz, Derya Çınar', 'Öz Çınar Derya']) { const m = bak('Derya Çınar Öz', `x ${t} y`); assert.ok(hid(m) || m.r.near.total === 1, t); }
   for (const t of ['17112025', '251117', '171125', '20251117', '2025 Kasım 17', '11172025']) { const m = bak('17.11.2025', `x ${t} y`, 'date', '04.04.2028'); assert.ok(hid(m) || m.r.near.total === 1, t); if (hid(m)) assert.equal(open(m.out[1][1], m.key).text, `x ${t} y`); }
   for (const t of ['330006100519786457841326', '33 0006 1005 1978 6457 8413 26']) { const m = bak('TR330006100519786457841326', `x ${t} y`); assert.match(m.out[1][1], /^x \[ALAN_1\] y$/); assert.equal(open(m.out[1][1], m.key).text, `x ${t} y`); }
-  for (const t of ['Derya geldi', 'Çınar ağacı', 'derya öz', '251118 nolu', '251117 TL', 'kod 17112026']) { assert.equal(bak('Derya Çınar Öz', t).r.near.total, 0, t); assert.equal(bak('17.11.2025', t, 'date', '04.04.2028').r.near.total, 0, t); }
+  for (const t of ['251118 nolu', '251117 TL', 'kod 17112026']) { assert.equal(bak('Derya Çınar Öz', t).r.near.total, 0, t); assert.equal(bak('17.11.2025', t, 'date', '04.04.2028').r.near.total, 0, t); }
+  // 27 Aralık 2026 (sirdas-tesvik-01): gizlenen adın tek sözcüğü açıkta kalıyorsa artık sessiz geçilmez, "adın bir parçası" diye yeriyle bildirilir; gizlenmez.
+  for (const t of ['Derya geldi', 'Çınar ağacı', 'derya öz']) { const m = bak('Derya Çınar Öz', t); assert.equal(m.out[1][1], t, t); assert.deepEqual(m.r.near.list.map(x => x.kind), ['name'], t); assert.equal(bak('17.11.2025', t, 'date', '04.04.2028').r.near.total, 0, t); }
 });
 
 test('yazılış kaydı: aynı yerde iki ayrı yazılış görülürse tahmin edilmez; anahtarla taşınır', async () => {

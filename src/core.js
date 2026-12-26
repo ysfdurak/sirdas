@@ -229,6 +229,12 @@
         if (n === 3) { turn([1, 2, 0], long); for (const ix of [[0, 2, 1], [1, 0, 2], [2, 1, 0]]) turn(ix, false); }
         if (n > 2) { put([key[0], key[n - 1]], [' '], Object.assign({}, core, { sure: false, kind: 'name', cap: true })); put([key[0], ...key.slice(1, -1).map(w => w[0]), key[n - 1]], key.slice(1).map(() => ' '), Object.assign({}, core, { sure: false, kind: 'name', cap: true, init: true })); }
       }
+      // Son güvence: gizlenen çok sözcüklü adın her sözcüğü ("Ayşe Demir" → Ayşe, Demir) tek başına da aranır. Kendiliğinden gizlenmez
+      // (aynı soyadı taşıyan başka biri olabilir), ama açıkta kaldığı her yer sayısıyla ve yeriyle "bak" listesine düşer; karar kullanıcınındır.
+      if (key.length >= 2 && key.length <= 4 && key.every(w => /^\p{L}{2,}$/u.test(w) && !LEGAL.has(w))) {
+        const core = Object.assign({}, base, { pre: '', post: '', variant: true, sure: false, kind: 'name', piece: true });
+        for (const w of new Set(key)) if (w.length >= 3) put([w], [], Object.assign({}, core, { cs: w, len: w.length }));
+      }
       // "Yıldırım İnşaat A.Ş." → "yıldırım inşaat" (aynı firma); tek sözcüğe inerse ("Yıldırım") belirsizdir.
       let n = key.length; while (n > 1 && LEGAL.has(key[n - 1])) n--;
       if (n < key.length) {
@@ -283,8 +289,8 @@
     function walk(str, f, ws, out, glue) {
       const upAt = p => /\p{Lu}/u.test(str[p]);
       for (let i = 0; i < ws.length; i++) {
-        let node = root, best = null;
-        const take = m => { if (!best || (m.sure && !best.sure) || (m.sure === best.sure && (m.text.length > best.text.length || (m.text.length === best.text.length && best.variant && !m.variant)))) best = m; };
+        let node = root, best = null, piece = null;
+        const take = m => { if (m.piece && (!piece || m.text.length > piece.text.length)) piece = m; if (!best || (m.sure && !best.sure) || (m.sure === best.sure && (m.text.length > best.text.length || (m.text.length === best.text.length && best.variant && !m.variant)))) best = m; };
         const consider = (t, j, cut, sfx) => {
           for (const x of t) {
             let gap = 0;
@@ -296,6 +302,9 @@
             let sure = x.sure, kind = x.kind;
             const cs = caseText(str.slice(a, b)).replace(SKIPMARK, '');
             if (x.cap && !upAt(a)) continue;
+            // Ad parçası: büyük harfle başlayan ("Demir", "DEMİR") her zaman bildirilir; küçük harfli ("demir") sıradan sözcük de olabilir,
+            // yalnız 4 harf ve üstü ve yaygın sözcük değilse bildirilir (otomatik tespitteki kuralın aynısı).
+            if (x.piece && (glue || (!upAt(a) && (x.len < 4 || AMBIG_F.has(ws[i].w.slice(0, cut == null ? undefined : cut))))) ) continue;
             if (x.order) { // "köprü mavi" iki ayrı sözcük olabilir; "Köprü, Mavi" ve "ÖZTÜRK Mehmet" addır
               if (sfx === 2) continue;
               for (let q = i; q <= j; q++) if (!upAt(ws[q].a)) sure = false;
@@ -304,14 +313,14 @@
             if (!x.variant && cs !== x.cs.replace(SKIPMARK, '') && x.n < 2 && x.len < 5 && !soft) { sure = false; kind = 'spell'; }
             if (soft && (x.len < 6 || gap === 2)) { sure = false; kind = 'spell'; }
             if (glue && /\p{N}/u.test(x.cs)) { sure = false; kind = 'glue'; } // MK-001A, MK-001 olmayabilir
-            if (sfx) { if (!x.letters || (x.n < 2 && cut < 4 && (cut < 2 || !upAt(a)))) continue; if (sfx === 2 || (x.n < 2 && cut < 4)) { sure = false; kind = 'suffix'; } if (!sure && kind !== 'suffix') continue; }
+            if (sfx) { if (!x.letters || (x.n < 2 && cut < 4 && (cut < 2 || !upAt(a)))) continue; if (sfx === 2 || (x.n < 2 && cut < 4)) { sure = false; kind = 'suffix'; } if (!sure && kind !== 'suffix' && !x.piece) continue; }
             if (x.item.force && !sfx && !glue && gap < 2 && !x.order && x.kind !== 'name') sure = true;
-            if (!sure && x.item.known) continue;
+            if (!sure && x.item.known && !x.piece) continue;
             if (x.pre && f.slice(a - x.pre.length, a) === x.pre) a -= x.pre.length;
             if (x.post && !sfx && f.slice(b, b + x.post.length) === x.post) b += x.post.length;
             for (const [l, q] of ['()', '“”', '«»', '""', "''", '‘’']) if (gap && str[b] === q && str.slice(a, b).split(l).length % 2 === 0) { b++; break; } else if (gap && a > 0 && str[a - 1] === l && str.slice(a, b).split(q).length % 2 === 0) { a--; break; } // Zümrüt “Konak”, “Zümrüt” Konak: tırnağın öbür ucu da değere dahildir
             const own = sure && !sfx && x.kind !== 'name' && /\p{L}/u.test(x.cs) && str.slice(a, b) !== x.item.v && (/^(?:@|\.[a-z]{2,5}(?![\p{L}\d]))/u.test(str.slice(b, b + 7)) || /[@/=?&#]$/.test(str.slice(Math.max(0, a - 1), a))); // e-posta, bağlantı, dosya adı
-            take({ index: a, text: str.slice(a, b), item: x.item, sure, kind, own, variant: x.variant, word: sfx ? str.slice(a, ws[j].b) : undefined });
+            take({ index: a, text: str.slice(a, b), item: x.item, sure, kind, own, variant: !!x.variant, turned: x.order, piece: x.piece, word: sfx ? str.slice(a, ws[j].b) : undefined });
           }
         };
         /** Arada harf sınırı olmadan bitişik: "ProjezümrütKonağı"; yalnız listelenir. */
@@ -337,6 +346,7 @@
           if (best) break;
         }
         if (best) out.push(best);
+        if (piece && piece !== best) out.push(piece); // kesin eşleşme sonradan geri çekilirse (ters sıra) parça yine bildirilir; kesin olanla çakışan belirsiz zaten elenir
       }
     }
     /** Bağlantıdaki "Mavi%20K%C3%B6pr%C3%BC" çözülerek aranır; eşleşen parça asıl yerine geri bağlanır. */
@@ -374,7 +384,10 @@
         if (!out.length) return out;
         const free = out.filter(m => !skip.some(([a, b]) => m.index < b && m.index + m.text.length > a));
         const pick = (list, taken) => { let last = -1, p = 0; return list.sort((x, y) => x.index - y.index || y.text.length - x.text.length).filter(m => { const e = m.index + m.text.length; while (p < taken.length && taken[p].index + taken[p].text.length <= m.index) p++; if (m.index < last || (p < taken.length && taken[p].index < e)) return false; last = e; return true; }); };
-        const sure = pick(free.filter(m => m.sure), []), near = pick(free.filter(m => !m.sure), sure);
+        // "Demir, Ayşe Demir": ters sıra kuralı ("Soyad, Ad") soldan önce eşleşip asıl "Ayşe Demir"in soyadını açıkta bırakıyordu.
+        // Değerin kendi yazılışı (çevrilmemiş, tam) her zaman önce gelir; onunla çakışan ters sıra eşleşmesi düşer.
+        const exact = free.filter(m => m.sure && m.variant === false), sureAll = free.filter(m => m.sure && !(m.turned && exact.some(e => e !== m && e.index < m.index + m.text.length && e.index + e.text.length > m.index)));
+        const sure = pick(sureAll, []), near = pick(free.filter(m => !m.sure), sure);
         return sure.concat(near).sort((x, y) => x.index - y.index);
       },
       findRaw(v) {
@@ -453,7 +466,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
 ışıl şafak şahin şebnem şeref şirin şükran`.split(/\s+/));
   const STOP = new Set('mah mahallesi cad caddesi sok sokak sokağı bulvarı apt apartmanı bey hanım efendi bankası bank üniversitesi hastanesi holding şirketi lojistik teknoloji yazılım sigorta ticaret sanayi yetkili ilgili müşterimiz müdürüm müdür hocam ad soyad adı soyadı telefon şehir adres tarih türkiye istanbul ankara izmir'.split(' '));
   // Türkçe harf kullanılmadan yazılan ad ("SUKRU CELIK", "Ozgur Ozturk"): yalnız tam ad biçiminde (arkasında soyadı varken) ad sayılır.
-  const NAMES_F = new Set([...NAMES, ...AMBIG].map(foldText).filter(x => x.length >= 4)), STOP_F = new Set([...STOP].map(foldText));
+  const AMBIG_F = new Set([...AMBIG, ...STOP].map(foldText)), NAMES_F = new Set([...NAMES, ...AMBIG].map(foldText).filter(x => x.length >= 4)), STOP_F = new Set([...STOP].map(foldText));
   const plainAscii = w => /^[A-Za-z]+$/.test(w);
   const isStop = w => STOP.has(tl(w)) || (plainAscii(w) && STOP_F.has(foldText(w)));
   const nameish = w => NAMES.has(tl(w)) || AMBIG.has(tl(w));

@@ -213,7 +213,8 @@ test('M66: hücrede saat varsa ekranda ve kopyada görünür', () => {
 
 test('bölünmüş değer: iki paragrafa yayılan ad listelenir', () => {
   const r = S.maskTexts(['Proje Zümrüt', 'Konak devam', 'Zümrüt Konak'], S.newKey(), { manual: [{ term: 'Zümrüt Konak', label: 'OP' }] });
-  assert.deepEqual(r.near.map(n => [n.i, n.kind]), [[0, 'split']]);
+  // 27 Aralık 2026: gizlenen adın tek başına açıkta kalan sözcükleri de (Zümrüt, Konak) yeriyle bildirilir (test/acikta-parca.test.js).
+  assert.deepEqual(r.near.map(n => [n.i, n.kind, n.value]), [[0, 'name', 'Zümrüt'], [1, 'name', 'Konak'], [0, 'split', 'Zümrüt Konak']]);
 });
 
 test('arayüz: uyarı metinleri iki dilde var ve yeşil yazı belirsiz eşleşmede çıkmaz', () => {
