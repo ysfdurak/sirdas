@@ -55,6 +55,7 @@ test('aynı açık parça bir kez sayılır; "ER Seda" tek kişiye bağlı iki e
     t = `Fatma ${B} geldi. ${ad} ${soy} yok.`; x = metin([`${ad} ${soy}`], t, auto); if (x.out.includes(B)) assert.equal(x.not.list.filter(q => q.value === B).reduce((a, q) => a + (q.n || 1), 0), 1, x.out + JSON.stringify(x.not));
     t = `${ad}, ${B} ${ad}, ${soy}`; x = metin([`${ad} ${soy}`], t, auto); for (const q of x.not.list) assert.ok(q.kind === 'piece' || q.n <= 2); assert.equal(x.geri, t);
   }
+  for (const [G, t, w] of [['Seda Er', 'ER ve Seda, Seda Er', 'ER'], ['Seda Er', 'Depo Er; Seda Hanım; Seda Er', 'Er'], ['Ali Can Su', 'SU ve Ali Can, Ali Can Su', 'SU']]) assert.deepEqual(metin([G], t).not.list.map(q => [q.value, q.kind]), [[w, 'piece']], t);
   const x = metin(['Elif Su Koç'], 'KOÇ Elif Su geldi.'); assert.equal(x.not.list.filter(q => q.value === 'KOÇ').length, 1);
 });
 
@@ -62,5 +63,7 @@ test('hızlı yollar aynı sonucu verir: düz tam sayı hücresi, Türkçe harfs
   const rows = [['Ad', 'Adet', 'Not'], ...['7', '12', '305', '1200', '45000', '999999', '012', '1234567', '12.500', '3,5'].map((n, i) => ['Kişi ' + 'ABCDEFGHIJ'[i], n, 'IRMAK Isı ilk ' + n])], k = S.newKey(), r = S.maskBook({ sheets: [S.makeSheet('S', rows)] }, k, { sheets: [{ hdr: true, include: true, cols: { 0: { action: 'tag' } }, cells: [], holes: [] }], propagate: true, lang: 'tr' }); S.commit(k, r);
   for (const n of ['7', '12', '305', '1200', '45000', '999999', '1234567', '12500', '3.5']) assert.ok(k.rec.open[n], n + ' açık sayı olarak yazılmadı');
   assert.ok(!k.rec.open['0']);
+  for (const n of ['7', '305', '999999']) assert.deepEqual(S.maskText(n, S.newKey(), { lang: 'tr' }).keyUpdates.rec.open, { [n]: 1 });
+  for (const [t, v] of [['ISPARTA', 'ısparta'], ['WILL', 'wıll'], ['İzmir', 'izmir'], ['Depo 3', 'depo 3']]) assert.equal(S.clean(t), v);
   for (const [t, v] of [['ISPARTA ve Isparta', 'Isparta'], ['WILLIAM ve William', 'William'], ['İZMİRLİ, izmirli', 'İzmirli']]) assert.equal(acik(metin([v], t, false).out).replace(/[^#]/g, '').length, 2, t);
 });
