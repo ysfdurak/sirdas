@@ -1387,7 +1387,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     for (let i = text.indexOf(ad); i >= 0; i = text.indexOf(ad, i + 1)) { const b = i + ad.length; if (!HARF.test(text[i - 1] || '') && !HARF.test(text[b] || '') && kosul(i, b)) return true; }
     return false;
   }
-  const HARF = /[\p{L}\p{N}]/u, UNVAN_ARDI = /^[ \t\u00a0]+(?:abi|ağabey|abla|usta|hoca|hocam)(?!\p{L})/iu;
+  const HARF = /[\p{L}\p{N}]/u, UNVAN_ARDI = /^[ \t\u00a0]+(?:abi|ağabey|abla|usta|hoca|hocam|bey|hanım)(?!\p{L})/iu;
   const UNVAN_SON = /^(?:abi|ağabey|abla|usta|hoca|hocam)$/;
   const AYRI_HITAP = /^,[ \u00a0]+(?:\p{Lu}[\p{L}'’-]*[ \u00a0]+){1,3}(?:Bey|Hanım)(?!\p{L})/u;
   const TITLE_POST = /^(?:['’]\p{Ll}{1,6})?[ \u00a0]+(?:Bey|Hanım|Efendi|Abi|Ağabey|Abla|Usta|Hoca|Hocam|Beyefendi|Hanımefendi)(?!\p{Lu})\p{Ll}*(?:['’]\p{Ll}{1,6})?/u;
