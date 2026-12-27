@@ -549,6 +549,8 @@
   const leakItems = L => L.list.map(l => `${l.value} (${whereText(l.where)})`);
   const extrasText = x => ['charts', 'shapes', 'pivots', 'images'].filter(k => x && x[k]).map(k => t('rep_' + k, { n: nf(x[k]) })).join(', ');
   /** Kontrol paneli çizilemezse çıktı denetlenmemiş demektir: kopyalama ve indirme kapanır, hata panelde yazar (27 Aralık 2026: panel boş kalmış, indirme açıktı). */
+  /** Kullanıcı ad vermedi, sütun ya da alan seçmedi: yalnız otomatik bulunanlar gizli; ekran yeşil yazmaz, tek satırla söyler. */
+  const autoOnly = () => S.onlyAuto(state.key, state.manual) && !(state.view === 'struct' ? Object.keys(state.srules).length : state.view === 'text' ? 0 : state.sheetCfg.some(sc => sc.include && (Object.keys(sc.cols).length || sc.cells.size)));
   function renderCheck() {
     try { drawCheck(); } catch (e) {
       console.error(e); $('facts').textContent = ''; $('checkBody').textContent = '';
@@ -605,7 +607,7 @@
       });
       if (state.orig && state.orig.extras && state.orig.extras.noResult) body.append(notice('', t('ck_noResult', { n: nf(state.orig.extras.noResult) })));
       const ex = extrasText(state.orig && state.orig.extras); if (ex) body.append(notice('info', t('ck_extras', { l: ex })));
-      if (!L.total && !open && !pers) body.prepend(notice('ok', t('ck_ok')));
+      if (autoOnly()) body.prepend(notice('info', t('ck_autoOnly'))); else if (!L.total && !open && !pers) body.prepend(notice('ok', t('ck_ok')));
     } else if (state.view === 'struct') {
       const s = r.stats, nums = s.scaled + s.bucketed;
       facts.append(fact(t('f_hidden'), nf(hidden), t('f_hiddenD', { a: nf(s.hidden), b: nf(s.spread), c: s.auto ? t('f_auto', { n: nf(s.auto) }) : '' })));
@@ -614,7 +616,7 @@
       const pers = renderPersonal(body, r);
       if (!hidden && !s.dropped.length) { body.prepend(notice('', t('ck_nothing'))); return; }
       if (r.leaks.total) body.append(notice('', t('ck_leaks', { n: nf(r.leaks.total) }), leakItems(r.leaks), state.propagate ? [] : [[t('ck_fixProp'), () => { state.propagate = true; $('propChk').checked = true; refresh(); }]]));
-      if (!renderNear(body, r.near) && !r.leaks.total && !pers) body.prepend(notice('ok', t('ck_ok')));
+      const open = renderNear(body, r.near); if (autoOnly()) body.prepend(notice('info', t('ck_autoOnly'))); else if (!open && !r.leaks.total && !pers) body.prepend(notice('ok', t('ck_ok')));
     } else {
       const uniq = new Set(r.parts.filter(p => typeof p !== 'string').map(p => p.t)).size;
       facts.append(fact(t('f_textHidden'), nf(hidden), t('f_textHiddenD', { n: nf(uniq) })));
@@ -628,7 +630,7 @@
         if (c.fail) { body.append(notice('', t('ck_docFail'))); return; }
         if (c.leaks.total) body.append(notice('', t('ck_leaks', { n: nf(c.leaks.total) }), leakItems(c.leaks)));
         const open = renderNear(body, c.near);
-        if (!c.leaks.total && !open && !r.suggestions.length) body.append(notice('ok', t('ck_ok')));
+        if (autoOnly()) body.prepend(notice('info', t('ck_autoOnly'))); else if (!c.leaks.total && !open && !r.suggestions.length) body.append(notice('ok', t('ck_ok')));
       }
     }
   }

@@ -137,7 +137,7 @@ test('M74: kaynaştırma harfi eksik, fazla ve kesmesiz yazılmış ekler listel
 
 test('M82 + M83: İngilizce sayfada etiket adı ve tekil sayı İngilizcedir', () => {
   const key = S.newKey(), m = S.maskText('Dr. Maria García, john@acme.com, card 4111 1111 1111 1111. García wrote', key, { auto: true, lang: 'en' }); S.commit(key, m);
-  assert.equal(m.masked, 'Dr. [NAME_1], [EMAIL_1], card [CARD_1]. [NAME_1_LAST] wrote'); assert.equal(open(m.masked, key).text, 'Dr. Maria García, john@acme.com, card 4111 1111 1111 1111. García wrote');
+  assert.equal(m.masked, 'Dr. [NAME_1], [EMAIL_1], card [CARD_1]. [NAME_2] wrote'); assert.equal(open(m.masked, key).text, 'Dr. Maria García, john@acme.com, card 4111 1111 1111 1111. García wrote');
   assert.equal(S.maskText('ali@x.com', S.newKey(), { auto: true }).masked, '[EPOSTA_1]');
   const b = mask('Name / Blue Bridge', { 0: 'tag' }, { lang: 'en' }).key; assert.equal(S.maskText('Dr. Maria García', b, { auto: true, lang: 'en' }).masked, 'Dr. [NAME_2]', 'başlıktan gelen NAME ile çakışmaz');
   assert.equal(singular('{s} sheets · {r} rows', { s: 1, r: 6 }), '{s} sheet · {r} rows'); assert.equal(singular(STR.en.ck_nearLeft, { n: '1' }), STR.en.ck_nearLeft.replace('matches', 'match'));

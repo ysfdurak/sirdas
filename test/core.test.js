@@ -141,7 +141,7 @@ test('geri açma: kaçışlı, köşeli parantezsiz ve bilinmeyen etiketler', ()
 test('metin maskeleme: kişisel veri ve elle eklenen terim, tutarlı numara', () => {
   const key = S.newKey();
   const r = S.maskText('Sayın Ayşe Demir (T.C. 10000000146) GİZLİ Plan için aradı. Demir yarın gelir.', key, { auto: true, manual: [{ term: 'GİZLİ Plan', label: 'PLAN' }] });
-  assert.equal(r.masked, 'Sayın [AD_1] (T.C. [TCKN_1]) [PLAN_1] için aradı. [AD_1_SON] yarın gelir.');
+  assert.equal(r.masked, 'Sayın [AD_1] (T.C. [TCKN_1]) [PLAN_1] için aradı. [AD_2] yarın gelir.');
   S.commit(key, r);
   const r2 = S.maskText('Yine gizli plan konuşuldu', key, { auto: false });
   assert.equal(r2.masked, 'Yine [PLAN_1] konuşuldu');
@@ -217,7 +217,7 @@ test('çok parçalı metin: bölünmüş değer tek etikete döner, ilk parçan�
 
 test('çok parçalı metin: sonraki paragrafta bulunan ad öncekinde de gizlenir', () => {
   const r = S.maskTexts(['Demir yarın gelir.', 'Sayın Ayşe Demir aradı.'], S.newKey(), { auto: true });
-  assert.deepEqual(r.parts.map(S.partsToText), ['[AD_1_SON] yarın gelir.', 'Sayın [AD_1] aradı.']);
+  assert.deepEqual(r.parts.map(S.partsToText), ['[AD_2] yarın gelir.', 'Sayın [AD_1] aradı.']);
 });
 
 test('JSON: alan yoluyla maskeleme, yapı korunur, geri açma birebir', () => {

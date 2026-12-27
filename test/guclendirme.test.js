@@ -14,14 +14,18 @@ test('kesmeli soyadı önde yazılınca tek harfi bile açık kalmaz: cümle iç
 });
 test('kesmeli soyadı başkasının olabiliyorsa gizlenmez, "O\'Connor" bütün olarak bildirilir (36 girdi)', () => {
   for (const [ad, soy] of KESME) for (const auto of [true, false]) for (const t of [`${soy} izinli.`, `Aylin ${soy} ile görüştü.`, `Aylin Batur, ${soy}, ${ad}`]) {
-    const x = metin([`${ad} ${soy}`], t, auto); assert.ok(x.out.includes(soy), x.out); assert.ok(x.near.includes(soy), `${t}: ${x.near}`);
+    const x = metin([`${ad} ${soy}`], t, auto); if (auto && t.includes('görüştü')) { assert.equal(x.out, '[AD_1] ile görüştü.'); continue; } // "Aylin O'Connor" ayrı kişi olarak bütünüyle bulunur
+    assert.ok(x.out.includes(soy), x.out); assert.ok(x.near.includes(soy), `${t}: ${x.near}`);
   }
 });
 
 const UC = [['Bahar Nur', 'Ekşioğlu'], ['Mehmet Can', 'Tosunoğlu'], ['Ilgaz Naz', 'Berker'], ['Elif Ece', 'Çınaroğlu'], ['Ali Kaan', 'Sezgin'], ['Tuğçe Su', 'Varol']];
-test('gizli kişinin ilk adları tek başına geçince aynı numarayı taşır (36 girdi)', () => {
-  for (const [ad, soy] of UC) for (const t of [`Merhaba ${ad} Bey, ${ad} ${soy} formu imzaladı.`, `Sayın ${ad} Hanım, dosya ${ad} ${soy} adına.`, `İade formu ${ad} ${soy} adına.\nDün ${ad} ile konuştuk.`, `Kayıt;Not\n${ad} ${soy};bekliyor\n12;${ad} Hanım aradı`, `${ad} ${soy} geldi. Sonra ${ad} imzaladı.`, `Not: ${ad} izinli, ${ad} ${soy} değil.`]) {
-    const x = metin([`${ad} ${soy}`], t); assert.equal(kisiler(x.out).size, 1, x.out); assert.ok(!x.out.includes(ad.split(' ')[0]) && !x.out.includes(soy), x.out); assert.equal(x.geri, t);
+test('gizli kişinin tek başına geçen ilk adları gizlenir ama kendi numarasını alır: başka biri de olabilir (54 girdi)', () => {
+  for (const [ad, soy] of UC) for (const t of [`Merhaba ${ad} Bey, ${ad} ${soy} formu imzaladı.`, `İade formu ${ad} ${soy} adına.\nDün ${ad} ile konuştuk.`, `Kayıt;Not\n${ad} ${soy};bekliyor\n12;${ad} Hanım aradı`,
+    `${ad} ${soy} formu doldurdu. Komşu depodan ${ad} Hanım da (Duman) imzaladı.`, `${ad} ${soy} geldi. Diğer ${ad} izinliydi.`, `Kaydı alan: ${ad} ${soy}\nMüşteri: ${ad} Bey, Polat Ticaret sahibi.`, `${ad} ${soy} geldi. ${soy} Bey yarın yok.`, `Sayın ${soy}, ${ad} Hanım sizi arayacak. ${ad} ${soy} toplantıda.`, `Ekip: Pınar ${soy}, ${ad} Keskinel, ${ad} ${soy}.`]) {
+    const k = S.newKey(), m = S.maskText(t, k, { lang: 'tr', auto: true, manual: [{ term: `${ad} ${soy}`, label: 'AD' }] }), K = S.keyWith(k, m), tam = [...Object.values(K.entries)].find(e => e.key.startsWith('V|')).token; let at = 0, n = 0;
+    for (const p of m.parts) { const v = typeof p === 'string' ? p : p.v; if (typeof p !== 'string' && p.t.startsWith(tam) && !/^\d/.test(p.t.slice(tam.length))) { n++; assert.equal(v, `${ad} ${soy}`, `${t} → ${m.masked}`); } at += v.length; }
+    assert.equal(at, t.length); assert.equal(n, 1, m.masked); assert.equal(S.restoredToText(S.restoreText(m.masked, K, { lang: 'tr' }).parts), t);
   }
 });
 test('ilk adı paylaşan, yanında başka soyadı olan ya da yan hücrede duran ad başka kişiye bağlanmaz (36 girdi)', () => {
