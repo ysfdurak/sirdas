@@ -203,14 +203,16 @@
     const told = hits.whole && hits.whole.length ? all.concat(hits.filter(m => m.piece)) : all; for (const m of hits.whole || []) for (const w of m.words) if (w.text.length > 1 && !told.some(s => overlaps(s, w)) && !open.some(o => o.index === w.index)) open.push({ ...w, item: m.item, sure: false, kind: 'name', piece: true, torn: true });
     return { put, open };
   }
-  /** Aynı iş, parçalara bölünmüş metin için (tablo hücresi, JSON ve XML alanı): tag(m) etiketi verir ya da null (kullanıcı açık bıraktı). */
-  function placeParts(str, parts, hits, tag) {
+  /** Aynı iş, parçalara bölünmüş metin için (tablo hücresi, JSON ve XML alanı): tag(m) etiketleri verir ya da null (kullanıcı açık bıraktı). */
+  function placeParts(str, parts, hits, tag, drop) {
     if (!(hits.reversed || []).length && !(hits.whole || []).length) return { parts, put: 0, open: [] };
     let at = 0; const spans = []; for (const p of parts) { const text = typeof p === 'string' ? p : String(p.v); if (typeof p !== 'string') spans.push({ index: at, text, p }); at += text.length; }
     if (at !== str.length) return { parts, put: 0, open: [] };
-    const r = placeReversed(hits, spans), done = []; for (const m of r.put) { const p = tag(m); if (!p) return { parts, put: 0, open: r.open }; done.push({ index: m.index, text: m.text, p }); }
-    if (!done.length) return { parts, put: 0, open: r.open };
-    const o = []; let last = 0; for (const s of spans.filter(s => !done.some(d => overlaps(d, s))).concat(done).sort((x, y) => x.index - y.index)) { if (s.index > last) o.push(str.slice(last, s.index)); o.push(s.p); last = endOf(s); }
+    const r = placeReversed(hits, spans), dene = r.put.map(tag); for (const p of dene.flat()) if (p && p.t) drop(p.t);
+    if (!r.put.length || dene.some(p => !p)) return { parts, put: 0, open: r.open };
+    for (const s of spans) if (r.put.some(m => overlaps(m, s)) && s.p.t) drop(s.p.t); // yerini bırakan etiket: kişinin _SON, _ILK etiketi yanlış parçada takılı kalmasın
+    const done = r.put.map(m => ({ index: m.index, text: m.text, p: tag(m) }));
+    const o = []; let last = 0; for (const s of spans.filter(s => !done.some(d => overlaps(d, s))).concat(done).sort((x, y) => x.index - y.index)) { if (s.index > last) o.push(str.slice(last, s.index)); o.push(...[].concat(s.p)); last = endOf(s); }
     if (last < str.length) o.push(str.slice(last)); return { parts: o, put: done.length, open: r.open };
   }
   function makeFinder(items, lang) {
@@ -979,7 +981,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     const count = k => { counts[k] = (counts[k] || 0) + 1; };
     function get(cat, value, k, extra) {
       let e = find(k) || (k.includes('\u0001') ? null : twin(k, value));
-      if (!e) { const name = lang === 'en' && !/^[VS]\|/.test(k) && EN_TOKEN[cat] || cat, num = alloc(name); e = Object.assign({ key: k, cat, value: normValue(value), num, token: name + '_' + num }, extra || {}); fresh[k] = e; tokens.set(e.token, e); if (k.startsWith('V|')) index(e); }
+      if (!e) { const name = lang === 'en' && !/^[VSP]\|/.test(k) && EN_TOKEN[cat] || cat, num = alloc(name); e = Object.assign({ key: k, cat, value: normValue(value), num, token: name + '_' + num }, extra || {}); fresh[k] = e; tokens.set(e.token, e); if (k.startsWith('V|')) index(e); }
       count(e.key); return e;
     }
     function part(parentKey, parentValue, partName, value) {
@@ -989,8 +991,26 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       if (!e) { e = { key: k, cat: 'AD', value: normValue(value), num: parent.num, part: partName, parent: parentKey, token: parent.token + '_' + (lang === 'en' ? { ILK: 'FIRST', SON: 'LAST' }[partName] : partName) }; fresh[k] = e; partTokens.set(e.token, e); }
       count(k); return e;
     }
+    /**
+     * Adın virgülle ya da satır sonuyla ayrılmış bir parçası ("Koç, Elif Su" → "Koç" ve "Elif Su"): kişinin etiketine bağlı [AD_1_SON], [AD_1_ILK].
+     * Yazılışı addakinden farklıysa ("KOÇ") ya da o etiket başka değere verilmişse kendi numarasını alır: her parça kendi yazılışına döner.
+     * Anahtarı P| ile başlar: parça tek başına aranan bir değer olmaz, başka kişinin "Koç" soyadını gizletmez.
+     */
+    function piece(e, text) {
+      const auto = !/^[VS]\|/.test(e.key), w = e.value.split(' '), side = (auto ? w[0] === text : e.value.startsWith(text + ' ')) ? 'ILK' : (auto ? w[w.length - 1] === text : e.value.endsWith(' ' + text)) ? 'SON' : null;
+      if (side) {
+        const token = e.token + '_' + (lang === 'en' ? { ILK: 'FIRST', SON: 'LAST' }[side] : side), old = byToken(token), k = auto ? e.key + '#' + side : 'P|' + e.key + '#' + side;
+        if (old ? old.key === k && old.value === text : !(reservedTokens && reservedTokens.has(token))) { if (!old) { fresh[k] = { key: k, cat: e.cat, value: text, num: e.num, part: side, parent: e.key, token }; partTokens.set(token, fresh[k]); } count(k); return old || fresh[k]; }
+      }
+      return get(e.cat, text, 'P|' + e.key + '=' + text, { value: text, parent: e.key });
+    }
+    /** Metinden kalkan etiketin sayımını geri alır; hiç kullanılmayan yeni ad parçasını siler (etiketi doğru parçaya kalır). */
+    function drop(token) {
+      const e = byToken(token); if (!e) return; counts[e.key] = (counts[e.key] || 0) - 1;
+      if (counts[e.key] < 1 && fresh[e.key] === e && e.parent) { delete fresh[e.key]; tokens.delete(token); partTokens.delete(token); }
+    }
     let baseTokens = null; const byToken = t => tokens.get(t) || partTokens.get(t) || (baseTokens || (baseTokens = new Map(Object.values(base).map(e => [e.token, e])))).get(t);
-    return { get, part, find, fresh, counts, tokens, byToken };
+    return { get, part, piece, drop, find, fresh, counts, tokens, byToken };
   }
   /** Hesaplamada üretilen yeni girdileri anahtara işler. Kopyalama ve indirmede çağrılır. */
   function commit(key, result) {
@@ -1040,6 +1060,20 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     if (m.kind === 'number' && HAS_CUR.test(m.text) !== HAS_CUR.test(m.item.v)) return led.get(m.item.label, m.text, 'V|' + clean(m.text), rawProps(m.raw));
     return led.get(m.item.label, m.item.v, m.item.key || 'V|' + clean(m.item.v), rawProps(m.item.raw));
   }
+  /**
+   * Bulunan parçanın etiketleri. Gizlenen adın içinde addakinden fazla virgül, sekme ya da tablo satırı sonu varsa ("Koç,Elif Su") o ayraç yerinde kalır:
+   * yapıştırılmış tabloda sütun kaymaz, geri açılan metin girdinin yazılışına döner. Dönüş: parçalar ya da null (kullanıcı açık bıraktı).
+   */
+  const BREAKS = /([ \u00a0]*[,\t\r\n][\s,]*)/;
+  /** Eşleşmenin içindeki ayraç korunacak mı: virgül ve sekme her zaman; yalnız satır sonu varsa ancak iki satır da tablo satırı gibiyse (düz yazıda alt satıra geçen ad tek etikettir). */
+  const keepsBreak = (m, str) => /[,\t]/.test(m.text) || (/[\r\n]/.test(m.text) && [str.slice(0, m.index + m.text.search(/[\r\n]/)).split('\n').pop(), str.slice(m.index + m.text.lastIndexOf('\n') + 1).split('\n')[0]].every(l => /[,;\t|]/.test(l)));
+  function tagsFor(led, m, excluded, str) {
+    const e = entryFor(led, m); if (excluded.has(e.key) || (e.parent && excluded.has(e.parent))) return null;
+    if (m.own || e.part || /\d/.test(m.text) || !keepsBreak(m, str) || BREAKS.test(e.value)) return [{ t: e.token, v: m.text }];
+    const bits = m.text.split(BREAKS); if (!bits.every((b, i) => i % 2 || /\p{L}/u.test(b))) return [{ t: e.token, v: m.text }];
+    led.counts[e.key]--;
+    return bits.map((b, i) => { if (i % 2) return b; const p = led.piece(e, b); return excluded.has(p.key) ? b : { t: p.token, v: b }; });
+  }
   function textCtx(key, led, opts) {
     const excluded = new Set(key.excluded), entries = allEntries(key, led.fresh);
     return {
@@ -1066,7 +1100,8 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     const free = (a, b) => !taken.some(t => a < t.b && b > t.a);
     const parts = []; let last = 0;
     for (const s of accepted) {
-      const e = s.part ? led.part(s.parent, s.parentValue, s.part, s.value) : s.entity ? entryFor(led, s.entity) : led.get(s.cat, s.value, keyOf(s.cat, s.value));
+      if (s.entity) { const p = tagsFor(led, s.entity, excluded, text); if (s.a > last) parts.push(text.slice(last, s.a)); parts.push(...(p || [text.slice(s.a, s.b)])); last = s.b; continue; }
+      const e = s.part ? led.part(s.parent, s.parentValue, s.part, s.value) : led.get(s.cat, s.value, keyOf(s.cat, s.value));
       if (s.a > last) parts.push(text.slice(last, s.a));
       if (excluded.has(e.key) || (e.parent && excluded.has(e.parent))) parts.push(text.slice(s.a, s.b));
       else parts.push({ t: e.token, v: s.value });
@@ -1668,9 +1703,9 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     const replace = (str, ms) => {
       const o = []; let last = 0;
       for (const m of ms) {
-        const e = entryFor(led, m); if (excluded.has(e.key)) continue;
+        const p = tagsFor(led, m, excluded, str); if (!p) continue;
         if (m.index > last) o.push(str.slice(last, m.index));
-        o.push({ t: e.token, v: m.text }); last = m.index + m.text.length; stats.spread++;
+        o.push(...p); last = m.index + m.text.length; stats.spread++;
       }
       if (!last) return null;
       if (last < str.length) o.push(str.slice(last));
@@ -1698,7 +1733,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       let ms = free ? [] : inQty(os, r, c, v, prop ? findAll(v) : finder.find(v)).filter(wants);
       if (autoCtx && ms.length && /\d(?:[\s().\/-]{0,3}\d){9}/.test(v)) { const ids = findCandidates(v, ID_CTX); if (ids.length) ms = ms.filter(m => !insideId(ids, m.index, m.index + m.text.length, m.text)); }
       let parts = ms.length ? replace(v, ms) : null, hit = !!parts;
-      if (parts && !(os.sc.hdr && r === 0) && !ms.some(m => m.kind === 'date' || m.kind === 'number')) half(os, c, parts);
+      if (parts && !(os.sc.hdr && r === 0) && !ms.some(m => m.kind === 'date' || m.kind === 'number')) half(os, c, ms.length === 1 && ms[0].text === v ? [{ t: 1, v }] : parts); // "Demir, Ayşe" iki etikettir ama hücre bütünüyle tek addır
       if (autoCtx && !(os.sc.hdr && r === 0)) {
         parts = (parts || [v]).flatMap(p => {
           if (typeof p !== 'string' || !AUTO_WORTH.test(p)) return [p];
@@ -1725,7 +1760,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     eachOpen((os, row, r, c, v) => {
       if ((v.p ? v.raw !== undefined || os.sc.cols[c] : typeof v !== 'string') || leftOpen(os, r, c)) return;
       const str = v.p ? v.p.map(p => (typeof p === 'string' ? p : String(p.v))).join('') : v; // cellText değil: o baştaki boşluğu atar, hücre bozulurdu
-      const y = placeParts(str, v.p || [str], prop ? findAll(str) : finder.find(str), m => { const e = entryFor(led, m); return excluded.has(e.key) ? null : { t: e.token, v: m.text }; });
+      const y = placeParts(str, v.p || [str], prop ? findAll(str) : finder.find(str), m => tagsFor(led, m, excluded, str), led.drop);
       if (y.put) { row[c] = { p: y.parts }; stats.spread += y.put; if (!v.p) os.changed++; } if (y.open.length) tornAt.set(`${os.si},${r},${c}`, y.open);
     });
 
@@ -2836,13 +2871,13 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       let parts = [s], hit = false; const o = []; let last = 0;
       for (const m of finder.find(s)) {
         if (!wants(m)) continue;
-        const e = entryFor(led, m); if (excluded.has(e.key)) continue;
+        const p = tagsFor(led, m, excluded, s); if (!p) continue;
         if (m.index > last) o.push(s.slice(last, m.index));
-        o.push({ t: e.token, v: m.text }); last = m.index + m.text.length; stats.spread++; hit = true;
+        o.push(...p); last = m.index + m.text.length; stats.spread++; hit = true;
       }
       if (hit) { if (last < s.length) o.push(s.slice(last)); parts = o; }
       if (ctx && auto) parts = parts.flatMap(p => { if (typeof p !== 'string' || !AUTO_WORTH.test(p)) return [p]; const a = analyzeString(p, key, led, {}, false, ctx); const n = a.parts.filter(x => typeof x !== 'string').length; if (n) { hit = true; stats.auto += n; } return a.parts; });
-      const y = placeParts(s, parts, finder.find(s), m => { const e = entryFor(led, m); return excluded.has(e.key) ? null : { t: e.token, v: m.text }; });
+      const y = placeParts(s, parts, finder.find(s), m => tagsFor(led, m, excluded, s), led.drop);
       if (y.put) { parts = y.parts; hit = true; stats.spread += y.put; } torn.push(...y.open);
       return hit ? parts : null;
     };

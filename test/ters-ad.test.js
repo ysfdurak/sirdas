@@ -7,7 +7,7 @@ const elle = G => G.map(term => ({ term, label: 'AD' })), uyari = l => l.map(x =
 const metinYolu = auto => (G, t) => { const m = S.maskText(t, S.newKey(), { lang: 'tr', auto, manual: elle(G) }); return { p: m.parts, near: uyari(m.near) }; };
 const hucreYolu = ek => (G, t) => { const r = S.maskBook({ sheets: [S.makeSheet('S', [['Ad', 'Not'], ...G.map((g, i) => [g, i ? 'z' : t])])] }, S.newKey(), { ...CFG, ...ek }), v = r.sheets[0].rows[1][1]; assert.equal(r.leaks.total, 0); return { p: v && v.p ? v.p : [String(v)], near: uyari(r.near.list) }; };
 /** Parçaları olmayan yollar (JSON, XML): etiket, anahtardaki adla yazılır; "<Elif Su Koç>" gibi. */
-const alan = (kind, yaz, oku, kural) => (G, t) => { const k = S.newKey(), r = S.maskStruct(yaz(G, t), kind, k, { rules: { [kural]: { action: 'tag' } }, propagate: true, lang: 'tr' }); S.commit(k, r); return { duz: oku(r.masked), k, near: uyari(r.near.list) }; };
+const alan = (kind, yaz, oku, kural) => (G, t) => { const k = S.newKey(), r = S.maskStruct(yaz(G, t), kind, k, { rules: { [kural]: { action: 'tag' } }, propagate: true, lang: 'tr' }); S.commit(k, r); return { duz: oku(r.masked), geri: oku(S.restoreStruct(r.masked, kind, k, { lang: 'tr' }).text), near: uyari(r.near.list) }; };
 const YOL = {
   metin: metinYolu(true), metinKapali: metinYolu(false), hucre: hucreYolu({}), hucreOtomatik: hucreYolu({ auto: true }), hucreBelirsizGizli: hucreYolu({ hideNear: true }),
   word: (G, t) => { const m = S.maskTexts([t], S.newKey(), { lang: 'tr', auto: false, manual: elle(G) }); return { p: m.parts[0], near: uyari(m.near) }; },
@@ -17,11 +17,17 @@ const ALAN = {
   json: alan('json', (G, t) => JSON.stringify([{ ad: G[0], not: t }]), x => JSON.parse(x)[0].not, '[].ad'),
   xml: alan('xml', (G, t) => `<l><k><ad>${G[0]}</ad><not>${t}</not></k></l>`, x => x.match(/<not>([\s\S]*)<\/not>/)[1], 'l/k/ad')
 };
-const goster = p => p.map(q => (typeof q === 'string' ? q : `<${q.v}>`)).join('');
+/** Etiketleri kişi adıyla yazar ("<Şahin, Mehmet>"). Aynı kişinin virgülle ayrılmış iki parçası (soyadı, ad) tek kişi sayılır; ayrı kişilerinki birleşmez. */
+const goster = parts => {
+  const o = []; for (let i = 0; i < parts.length; i++) { const p = parts[i], q = parts[i + 1], r = parts[i + 2]; if (typeof p === 'string') { o.push(p); continue; }
+    if (r && r.t && typeof q === 'string' && /^\s?,\s*$/.test(q) && /_SON$/.test(p.t) && r.t === p.t.replace(/_SON$/, '_ILK')) { o.push(`<${p.v}${q}${r.v}>`); i += 2; } else o.push(`<${p.v}>`); }
+  return o.join('');
+};
 /** Yalnız açıkta kalan metin. */
 const acikMetin = p => p.filter(q => typeof q === 'string').join(' ');
 
 test('sirdas-4-01, 4-02: tam "Soyad, Ad" yazılışı bütün yollarda tek etiket olur', () => {
+  // "<Koç, Elif Su>": soyadı ve ad aynı kişiye bağlı iki etikettir. Yazılışı addakinden farklı parça ("ER-YURT") kendi numarasını alır ki aynen geri dönsün.
   for (const [ad, t, b] of [
     ['Elif Su Koç', 'Koç, Elif Su geldi.', '<Koç, Elif Su> geldi.'],
     ['Ferhat Er', 'Er, Ferhat (Müdür)', '<Er, Ferhat> (Müdür)'],
@@ -32,12 +38,13 @@ test('sirdas-4-01, 4-02: tam "Soyad, Ad" yazılışı bütün yollarda tek etike
     ['Ayşe Nur Kaya Demir', 'Kaya Demir, Ayşe Nur geldi', '<Kaya Demir, Ayşe Nur> geldi'],
     ['Mehmet Ali Can Kaya Demir', 'Kaya Demir, Mehmet Ali Can geldi', '<Kaya Demir, Mehmet Ali Can> geldi'],
     ['İnci Songül Toprak-İpek', 'Toprak-İpek, İnci Songül geldi', '<Toprak-İpek, İnci Songül> geldi'],
-    ['Mehmet Ali Can Er-Yurt', 'ER-YURT, Mehmet Ali Can', '<ER-YURT, Mehmet Ali Can>'],
+    ['Mehmet Ali Can Er-Yurt', 'ER-YURT, Mehmet Ali Can', '<ER-YURT>, <Mehmet Ali Can>'],
     ["Sean O'Brien", "O'Brien, Sean geldi; Sean O'Brien aradı", "<O'Brien, Sean> geldi; <Sean O'Brien> aradı"],
-    ["Sean O'Brien", 'O’Brien, Sean geldi; Sean O’Brien aradı', '<O’Brien, Sean> geldi; <Sean O’Brien> aradı'],
-    ['Jean-Luc D’Arcy', "D'Arcy, Jean-Luc", "<D'Arcy, Jean-Luc>"]]) {
+    ["Sean O'Brien", 'O’Brien, Sean geldi; Sean O’Brien aradı', '<O’Brien>, <Sean> geldi; <Sean O’Brien> aradı'],
+    ['Jean-Luc D’Arcy', "D'Arcy, Jean-Luc", "<D'Arcy>, <Jean-Luc>"]]) {
     for (const y in YOL) { const x = YOL[y]([ad], t); assert.equal(goster(x.p), b, `${y}: ${ad} | ${t}`); assert.deepEqual(x.near, [], `${y}: gizlenmiş ada uyarı çıkmaz: ${t}`); }
-    for (const y in ALAN) { const x = ALAN[y]([ad], t); assert.equal(x.duz, b.replace(/<[^>]*>/g, '[AD_1]'), `${y}: ${ad} | ${t}`); assert.deepEqual(x.near, []); }
+    for (const y in ALAN) { const x = ALAN[y]([ad], t); const acik = b.split('<').map((q, i) => (i ? q.slice(q.indexOf('>') + 1) : q)).join(' '), kalan = x.duz.replace(/\[AD_\d+(?:_SON|_ILK)?\]/g, ' ');
+      assert.deepEqual(kalan.match(/\p{L}+/gu), acik.match(/\p{L}+/gu), `${y}: ${ad} | ${t}: ${x.duz}`); assert.equal(x.geri, t, y + ': yazılış geri döner'); assert.deepEqual(x.near, []); }
   }
 });
 
@@ -73,7 +80,7 @@ test('rastgele "Soyad, Ad" satırları: kısa, kesmeli, tireli, çok adlı kişi
 test('çakışan kesin eşleşmelerin seçimi: çok sözcük açan ya da başka kişinin adını bölen seçim yapılmaz', () => {
   const bul = (G, t) => goster(YOL.metinKapali(G, t).p);
   // Kayıp sınırı: "Kaya, Ayşe Mehmet" gizli bir kişinin tam ters yazılışıdır (3 sözcük). "Mehmet Kaya"yı almak yalnız Kaya'yı kapatıp iki sözcüğü açardı.
-  assert.equal(bul(['Mehmet Kaya', 'Mehmet Yıldız', 'Mehmet Kaya Ayşe'], 'Kaya, Ayşe Mehmet Kaya'), '<Kaya, Ayşe Mehmet> Kaya');
+  assert.equal(bul(['Mehmet Kaya', 'Mehmet Yıldız', 'Mehmet Kaya Ayşe'], 'Kaya, Ayşe Mehmet Kaya'), '<Kaya>, <Ayşe Mehmet> Kaya');
   // Başka eşleşmenin sözcüğü: "Ayşe Nur Kaya Mehmet"i almak iki yeni sözcük kapatır ama gizli "Mehmet Yurt"un Yurt'unu açar.
   assert.equal(bul(['Ayşe Demir', 'Ayşe Nur Kaya Mehmet', 'Mehmet Yurt'], 'Demir, Ayşe Nur Kaya Mehmet Yurt'), '<Demir, Ayşe> Nur Kaya <Mehmet Yurt>');
   // İki adım: önce aynı kişinin ters yazılışı elenir. Metindeki düz ve tam "Kaya Demir Ayşe" bölünmez, 7 sözcüğün 6'sı gizlenir (tek adımda 5).

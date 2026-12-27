@@ -35,7 +35,8 @@ test('sirdas-tesvik-01: aynı soyadlı biri hemen önde yazılınca gizli kişin
   assert.deepEqual(b.parts.map(ps => ps.map(p => (typeof p === 'string' ? p : '[' + p.t + ']')).join('')), ['Fatma Demir, [AD_1]', 'Demir\t[AD_1]']);
   assert.deepEqual(b.near.map(n => [n.i, n.value, n.kind]), [[0, 'Demir', 'piece'], [1, 'Demir', 'piece']]);
   // Ters sıra kuralı yerinde: tek başına "Demir, Ayşe" yine aynı kişidir.
-  assert.equal(tablo(['Ayşe Demir'], 'Demir, Ayşe geldi').out, '[AD_1] geldi');
+  assert.equal(tablo(['Ayşe Demir'], 'Demir, Ayşe geldi').out, '[AD_1_SON], [AD_1_ILK] geldi');
+  assert.equal(tablo(['Ayşe Demir'], 'Demir, Ayşe geldi').geri, 'Demir, Ayşe geldi');
 });
 
 test('son güvence: gizlenen adın açıkta kalan her sözcüğü sayısıyla ve yeriyle bildirilir, sessiz geçilmez', () => {
@@ -81,7 +82,7 @@ function ornek(R) {
  *  baska: numaranın başka yazılışı da gizlenir ama geri açınca seçilen yazılışla döner; onlarda yalnız konum denetlenir. */
 function digerli(o, R) {
   const sec = l => l[Math.floor(R() * l.length)], y2 = o.yerler.slice(), diger = []; let not = o.not, baska = false;
-  for (const [deger, yazilislar] of DIGER) if (R() < 0.35) { const y = R() < 0.5 ? deger : sec(yazilislar); if (y !== deger) baska = true; diger.push(deger); not += '; '; y2.push([not.length, not.length + y.length]); not += y; }
+  for (const [deger, yazilislar] of DIGER) if (R() < 0.35) { const y = R() < 0.5 ? deger : sec(yazilislar); if (y !== deger) baska = true; diger.push(deger); not += '; '; for (const p of y.split(', ')) { const a = not.length + y.indexOf(p); y2.push([a, a + p.length]); } not += y; } // "O'Brien, Sean": virgül yerinde kalır, iki yanı gizlidir
   return { ...o, diger, not, yerler: y2, baska };
 }
 /** Parçalardan özgün metni ve açık kalan konumları kurar. */

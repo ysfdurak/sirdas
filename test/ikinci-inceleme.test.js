@@ -65,7 +65,7 @@ test('N5: rakama, koda ya da büyük harfle başlayan sözcüğe bitişik ad giz
 
 test('N6: ters sıralı, tırnaklı, bölü işaretli ve e-postadaki ad gizlenir; araya ad giren ve virgüllü liste bildirilir', () => {
   for (const [v, t] of [['Mehmet Öztürk', 'Öztürk, Mehmet'], ['Mehmet Öztürk', 'ÖZTÜRK Mehmet'], ['Mavi Köprü', 'Köprü, Mavi'], ['Mavi Köprü', 'Mavi/Köprü'], ['Mavi Köprü', 'Mavi (Köprü)'], ['Mehmet Öztürk', 'mehmet.ozturk@x.com'], ['Ayşe Nur Kaya', 'Kaya, Ayşe Nur']]) {
-    const x = note('Ad', v, 'tag', t + ' geldi'); assert.match(x.out, /^\[AD_\d\](@x\.com)? geldi$/, t); assert.ok(green(x.r), t); if (t.includes('@')) assert.equal(x.back, t + ' geldi');
+    const x = note('Ad', v, 'tag', t + ' geldi'); assert.match(x.out, t.includes(',') ? /^\[AD_(\d)_SON\], \[AD_\1_ILK\] geldi$/ : /^\[AD_\d\](@x\.com)? geldi$/, t); assert.ok(green(x.r), t); if (/[@,]/.test(t)) assert.equal(x.back, t + ' geldi');
   }
   assert.equal(note('Proje', 'Zümrüt Konak', 'tag', 'Zümrüt “Konak” projesi').out, '[PROJE_1] projesi');
   assert.equal(note('Proje', 'Zümrüt Konak', 'tag', '"Zümrüt" Konak projesi').out, '[PROJE_1] projesi');

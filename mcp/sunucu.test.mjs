@@ -168,7 +168,7 @@ test('MCP: ters yazılmış ad bütünüyle gizlenir; gizlenemeyen parça suphel
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(import.meta.dirname, 'sunucu.mjs'), dir], env: { ...process.env, SIRDAS_DIZIN: home }, stderr: 'pipe' }));
   try {
     const cagir = async f => { const r = await client.callTool({ name: 'maskele_dosya', arguments: { dosya: path.join(dir, f), terimler: ['Elif Su Koç', "Sean O'Brien"] } }), t = r.content.map(c => c.text).join(''); assert.ok(!r.isError, t); return JSON.parse(t); };
-    const a = await cagir('a.txt'); assert.match(a.onizleme, /^\[OZEL_\d+\] geldi\.\n\[OZEL_\d+\] aradı\.$/); assert.equal(a.ozet.supheli, 0);
+    const a = await cagir('a.txt'); assert.match(a.onizleme, /^\[OZEL_1_SON\], \[OZEL_1_ILK\] geldi\.\n\[OZEL_2_SON\], \[OZEL_2_ILK\] aradı\.$/); assert.equal(a.ozet.supheli, 0);
     // "KOÇ Elif Su" kesin değil: "Elif Su" ayrı ad diye gizlenir, açıkta kalan KOÇ sessiz geçilmez.
     const b = await cagir('b.txt'); assert.match(b.onizleme, /^KOÇ \[AD_\d+\] geldi\.$/); assert.equal(b.ozet.supheli, 1); assert.match(JSON.stringify(b.ozet.bakilacak), /KOÇ/);
   } finally { await client.close(); }
