@@ -349,10 +349,10 @@
       const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'b'; rm.id = `rm-${state.idx}-${c}`; rm.textContent = t('remove'); rm.setAttribute('aria-label', name + ': ' + t('remove')); rm.onclick = () => toggleCol(c);
       row.append(b, sel, inp, meta, rm);
       const note = (k, w) => { const n = document.createElement('span'); n.className = 'note' + (w ? ' w' : ''); n.textContent = t(k); row.append(n); };
-      const from = sc.hdr ? 1 : 0, vals = sh.rows.slice(from).map(r => r[c]), hint = prof.num >= 0.7 ? S.suggestAction(sc.hdr ? sh.rows[0][c] : '', vals, sh.raw ? sh.raw.slice(from).map(r => r[c]) : null) : null;
-      if (rule.action === 'tag') { if (prof.num >= 0.7) note(hint === 'tag' ? 'note_code' : 'note_tag_num', hint !== 'tag'); }
+      const from = sc.hdr ? 1 : 0, vals = sh.rows.slice(from).map(r => r[c]), raws = sh.raw ? sh.raw.slice(from).map(r => r[c]) : null, sinif = prof.num >= 0.7 && S.classColumn(sc.hdr ? sh.rows[0][c] : '', vals, raws), hint = prof.num >= 0.7 ? S.suggestAction(sc.hdr ? sh.rows[0][c] : '', vals, raws) : null;
+      if (rule.action === 'tag') { if (prof.num >= 0.7) note(sinif ? 'note_class' : hint === 'tag' ? 'note_code' : 'note_tag_num', hint !== 'tag'); }
       else note('note_' + rule.action);
-      if (rule.action === 'scale' && hint === 'tag') note('note_scale_code', true);
+      if (rule.action === 'scale' && hint === 'tag') note(sinif ? 'note_scale_class' : 'note_scale_code', true);
       if (hint === 'bucket' && (rule.action === 'scale' || rule.action === 'bucket')) note(rule.action === 'scale' ? 'note_scale_pct' : 'note_pct', rule.action === 'scale');
       if (rule.action === 'date') { // 03/04/2026: gün mü önce, ay mı? Değerlerden anlaşılmıyorsa sorulur.
         const o = S.dateOrder(vals);

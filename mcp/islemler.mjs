@@ -184,7 +184,7 @@ export async function basliklar(cfg, dosya) {
       let n = 0, num = 0, date = 0;
       for (let r = 1; r < Math.min(sh.rows.length, 2000); r++) { const v = String(sh.rows[r][c] ?? '').trim(); /* sonucu kaydedilmemiş formül hücresi boş gelir */ if (!v) continue; n++; const raw = sh.raw && sh.raw[r][c]; if (raw instanceof Date || S.parseDate(v)) date++; else if (typeof raw === 'number' || S.parseNumber(v, cfg.lang)) num++; }
       const body = sh.rows.slice(1, 2000), oneri = S.suggestAction(h, body.map(row => row[c]), sh.raw ? sh.raw.slice(1, 2000).map(row => row[c]) : null);
-      // onerilen_islem: kod sütununda tag, yüzde sütununda bucket; bunları ölçeklemek yanlış kod ya da oran üretir.
+      // onerilen_islem: kod sütununda ve vardiya, yıl, ay gibi sınıf sütununda tag, yüzde sütununda bucket; bunları ölçeklemek yanlış kod ya da oran üretir.
       return { harf: S.colName(c), baslik: String(h), tur: m.veri[!n ? 'empty' : date / n >= 0.7 ? 'date' : num / n >= 0.7 ? 'number' : 'text'], onerilen_islem: n ? oneri : undefined, excelde_gizli: (sh.hiddenCols || []).includes(c) || undefined };
     })
   })) };

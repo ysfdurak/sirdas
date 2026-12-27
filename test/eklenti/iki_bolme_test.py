@@ -98,5 +98,12 @@ with sync_playwright() as p:
     pg.evaluate("s => { window.__MOCK.sheets = s; }", pg.evaluate(MODEL, pg.evaluate("window.__created"))); pg.click('#restoreWb'); pg.wait_for_function("document.getElementById('restoreStatus').textContent", timeout=15000)
     v = pg.evaluate("window.__MOCK.sheets[0].values"); ok('metin kodlar metin kalır (baştaki sıfır, tarih gibi görünen, TRUE)', v == KOD, str(v))
     ok('sayfa hatası yok', not hatalar, str(hatalar[:2]))
+    # Vardiya sütunu ölçeklenmek istenince değerine bakılıp söylenir; aynı başlık altında adet varsa ve ölçü sütununda söylenmez (27 Aralık 2026).
+    for ad, degerler, beklenen in (('Vardiya', [1, 2, 3], True), ('Vardiya', [412, 388, 401], False), ('Yıl', [2024, 2025, 2026], True), ('Adet', [1, 2, 3], False)):
+        V = [[ad]] + [[d] for d in degerler]
+        pg = bolme([{'name': 'V', 'values': V, 'formulas': [[''] for _ in V], 'formats': [['General'] for _ in V]}]); pg.select_option('#newAct', 'scale')
+        pg.evaluate("window.__sel = { sheet: 'V', r0: 0, c0: 0, rows: 1048576, cols: 1 }"); pg.click('#addSel'); pg.wait_for_function("window.__sirdasEklenti.st.rules.length === 1 && document.getElementById('maskStatus').textContent")
+        durum = pg.inner_text('#maskStatus'); ok(f'{ad} {degerler}: sınıf uyarısı {"var" if beklenen else "yok"}', ('sınıfa benziyor' in durum) == beklenen and 'koda dönüşebilir' not in durum, durum[:90]); pg.close()
+    ok('sınıf uyarısında sayfa hatası yok', not hatalar, str(hatalar[:2]))
     b.close()
 sys.exit(0 if all(sonuc) else 1)

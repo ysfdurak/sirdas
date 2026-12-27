@@ -38,7 +38,7 @@
       popup: 'Tarayıcı maskeli kopyanın açılacağı yeni pencereyi engelledi. Bu site için açılır pencerelere izin verip tekrar dene.', popupCopied: 'Bu sırada maskeli sayfa panoya kopyalandı; yeni bir kitaba yapıştırabilirsin.',
       noCreate: 'Bu Excel sürümü yeni kitap açamıyor. Maskeli sayfa panoya kopyalandı; yeni bir kitaba yapıştırabilirsin.', fail: 'Olmadı: {e}',
       restored: '{n} hücre geri açıldı.', restoredNone: 'Bu kitapta anahtarla eşleşen etiket, sayı ya da tarih bulunamadı.', noKey: 'Bu bölmede anahtar yok. Maskelediğin kitabı ve Sırdaş bölmesini açıp yeniden dene ya da aşağıdaki Anahtar bölümünden sakladığın anahtarı yükle.', keyShared: 'Anahtar, açık olan öteki Sırdaş bölmesinden alındı.', unknown: ' Anahtarda olmayan etiketler: {u}.',
-      unsure: '{n} sayı ya da tarihten emin olamadım, {a} tanesini çevirdim (→ çevrildi, ≠ bırakıldı): {l}', unsureAll: 'Hepsini çevir', unsureNone: 'Hiçbirini çevirme', codeScale: ' Bu sütun kod ya da numaraya benziyor: ölçeklenen kod başka bir gerçek koda dönüşebilir; Etiketle daha güvenli.', hiddenCols: 'Excel’de gizli olan satır ve sütunlar da kopyaya alındı: {s}.', keyClash: ' Şu etiketler bu oturumda başka değere verilmişti, bu oturumdaki değer kaldı: {l}.',
+      unsure: '{n} sayı ya da tarihten emin olamadım, {a} tanesini çevirdim (→ çevrildi, ≠ bırakıldı): {l}', unsureAll: 'Hepsini çevir', unsureNone: 'Hiçbirini çevirme', classScale: ' Bu sütun vardiya, yıl, ay ya da kat gibi bir sınıfa benziyor: ölçeklenince anlamsız bir sayı olur (vardiya 2 yerine 1,62 gibi); Etiketle ya da açık bırak.', codeScale: ' Bu sütun kod ya da numaraya benziyor: ölçeklenen kod başka bir gerçek koda dönüşebilir; Etiketle daha güvenli.', hiddenCols: 'Excel’de gizli olan satır ve sütunlar da kopyaya alındı: {s}.', keyClash: ' Şu etiketler bu oturumda başka değere verilmişti, bu oturumdaki değer kaldı: {l}.',
       passShort: 'Parola en az 8 karakter olmalı.', keyStored: 'Saklandı. Aynı parolayla yükleyebilirsin.', keyLoaded: '{n} anahtar yüklendi.', keyBad: 'Açılamadı. Parolayı ve metni kontrol et.', keyNone: 'Bu bilgisayarda saklanan anahtar yok.', keyCopied: 'Kopyalandı. Parolayı ayrı bir yerde tut.', keyResetDone: 'Yeni oturum başladı.',
       tplApplied: '“{n}” uygulandı: {m} sütun eşleşti.', tplSaved: '“{n}” kaydedildi.', tplNeedName: 'Şablona bir ad ver.', tplNeedCols: 'Şablon yalnızca sütun kurallarını saklar; önce bir sütun ekle.',
       fmt_formulas: '{n} formül değere çevrildi', fmt_notes: '{n} not', fmt_validations: '{n} açılır liste', fmt_conditional: '{n} koşullu biçim kuralı', fmt_tables: '{n} tablo tanımı', fmt_images: '{n} görsel', fmt_charts: '{n} grafik', fmt_shapes: '{n} metin kutusu ya da şekil', fmt_pivots: '{n} özet tablo', fmt_sheetsRemoved: '{n} sayfa', fmt_cleaned: 'Temizlenenler: {l}.'
@@ -68,7 +68,7 @@
       popup: 'The browser blocked the new window the masked copy opens in. Allow pop-ups for this site and try again.', popupCopied: 'Meanwhile the masked sheet was copied to the clipboard; you can paste it into a new workbook.',
       noCreate: 'This version of Excel cannot open a new workbook. The masked sheet was copied to the clipboard; paste it into a new workbook.', fail: 'That did not work: {e}',
       restored: '{n} cells unmasked.', restoredNone: 'No label, number or date in this workbook matched the key.', noKey: 'This pane has no key. Open the workbook you masked with its Sırdaş pane and try again, or load your saved key from the Key section below.', keyShared: 'The key came from the other open Sırdaş pane.', unknown: ' Labels not in the key: {u}.',
-      unsure: 'I was not sure about {n} numbers or dates and converted {a} of them (→ converted, ≠ left): {l}', unsureAll: 'Convert all', unsureNone: 'Convert none', codeScale: ' This column looks like codes or numbers: a scaled code can turn into another real code; Tag is safer.', hiddenCols: 'Rows and columns hidden in Excel were copied too: {s}.', keyClash: ' These labels already stood for another value in this session, and that value was kept: {l}.',
+      unsure: 'I was not sure about {n} numbers or dates and converted {a} of them (→ converted, ≠ left): {l}', unsureAll: 'Convert all', unsureNone: 'Convert none', classScale: ' This column looks like a class such as shift, year, month or floor: scaling makes a meaningless number (shift 2 would become 1.62); use Tag or leave it open.', codeScale: ' This column looks like codes or numbers: a scaled code can turn into another real code; Tag is safer.', hiddenCols: 'Rows and columns hidden in Excel were copied too: {s}.', keyClash: ' These labels already stood for another value in this session, and that value was kept: {l}.',
       passShort: 'The password must be at least 8 characters.', keyStored: 'Saved. Load it with the same password.', keyLoaded: '{n} keys loaded.', keyBad: 'Could not open it. Check the password and the text.', keyNone: 'No key is saved on this computer.', keyCopied: 'Copied. Keep the password somewhere else.', keyResetDone: 'New session started.',
       tplApplied: '“{n}” applied: {m} columns matched.', tplSaved: '“{n}” saved.', tplNeedName: 'Give the template a name.', tplNeedCols: 'Templates keep column rules only; add a column first.',
       fmt_formulas: '{n} formulas turned into values', fmt_notes: '{n} notes', fmt_validations: '{n} drop-down lists', fmt_conditional: '{n} conditional formatting rules', fmt_tables: '{n} table definitions', fmt_images: '{n} images', fmt_charts: '{n} charts', fmt_shapes: '{n} text boxes or shapes', fmt_pivots: '{n} pivot tables', fmt_sheetsRemoved: '{n} sheets', fmt_cleaned: 'Removed: {l}.'
@@ -114,8 +114,9 @@
       const used = ws.getUsedRangeOrNullObject(true); used.load('rowIndex, rowCount, columnIndex');
       await ctx.sync();
       const head = used.isNullObject ? null : ws.getRangeByIndexes(used.rowIndex, r.columnIndex, 1, Math.min(r.columnCount, 200));
-      if (head) { head.load('text'); await ctx.sync(); }
-      return { address: r.address, sheet: ws.name, r0: r.rowIndex, c0: r.columnIndex, rows: r.rowCount, cols: r.columnCount, usedTop: used.isNullObject ? 0 : used.rowIndex, usedRows: used.isNullObject ? 0 : used.rowCount, head: head ? head.text[0] : [] };
+      const govde = head && used.rowCount > 1 && r.rowCount > 1 ? ws.getRangeByIndexes(used.rowIndex + 1, r.columnIndex, Math.min(used.rowCount - 1, 200), Math.min(r.columnCount, 200)) : null; // sınıf sütunu değerlerinden de anlaşılır
+      if (head) { head.load('text'); if (govde) govde.load('text'); await ctx.sync(); }
+      return { address: r.address, sheet: ws.name, r0: r.rowIndex, c0: r.columnIndex, rows: r.rowCount, cols: r.columnCount, usedTop: used.isNullObject ? 0 : used.rowIndex, usedRows: used.isNullObject ? 0 : used.rowCount, head: head ? head.text[0] : [], govde: govde ? govde.text : [] };
     });
   }
   /** Tüm sayfaların başlık satırı (kullanılan alanın ilk satırı). */
@@ -175,8 +176,9 @@
     } else {
       st.rules.push({ kind: 'cells', sheet: sel.sheet, r0: sel.r0, c0: sel.c0, r1: sel.r0 + sel.rows - 1, c1: sel.c0 + sel.cols - 1, address: sel.address.replace(/^.*!/, ''), action: 'tag' });
     }
-    const last = st.rules[st.rules.length - 1], code = wholeCol && last && last.action === 'scale' && S.suggestAction(last.header, ['1', '3']) === 'tag';
-    sEl.textContent = t('added', { w: sel.address }) + (code ? t('codeScale') : '');
+    const last = st.rules[st.rules.length - 1], olcek = wholeCol && last && last.action === 'scale', sinif = olcek && S.classColumn(last.header, sel.govde.map(x => x[last.col - sel.c0])),
+      code = olcek && !sinif && !S.classColumn(last.header, ['1', '3']) && S.suggestAction(last.header, ['1', '3']) === 'tag';
+    sEl.textContent = t('added', { w: sel.address }) + (sinif ? t('classScale') : code ? t('codeScale') : '');
     st.armed = false; render();
   }
   async function toggleHeads() {
