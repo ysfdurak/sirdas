@@ -78,6 +78,17 @@ test('sirdas-6-01: aynı kişinin bütün yazılışları aynı kişi numarasın
   assert.equal(new Set(kim.values()).size, 300, 'iki kişi aynı numarayı aldı');
 });
 
+test('aynı soyadlı kişilerin alt alta listesinde soyadı ve ad aynı satırdaki kişiye bağlanır', () => {
+  // "Su⏎DEMİR" düz yazılmış ad gibi görünür; bir satırdaki bu kayma bütün listeye yayılıp soyadını önceki, adı sonraki kişiye bağlıyordu.
+  const G = ['Elif Demir', 'Su Demir', 'Kerem Demir', 'Ali Güneş', 'Su Güneş', 'Can Güneş'], B = v => v.toLocaleUpperCase('tr');
+  for (const yaz of [(a, s) => `${B(s)}, ${a}`, (a, s) => `${B(s)}, ${B(a)}`, (a, s) => `${s}, ${a}`]) for (const auto of [false, true]) {
+    const t = G.map(g => yaz(...g.split(' '))).join('\n'), x = metin(G, t, { auto });
+    assert.deepEqual(numaralar(x.out), ['AD_1', 'AD_2', 'AD_3', 'AD_4', 'AD_5', 'AD_6'], x.out); assert.equal(x.geri, t);
+  }
+  // Ters yazılışın kestiği satır aşan parça açılmaz, kendi kişisinin numarasıyla gizli kalır.
+  const y = metin(['Elif Demir', 'Su Yurt', 'Can Yurt'], 'Not: Su\nYurt, Can'); assert.equal(y.out, 'Not: [AD_1_ILK]\n[AD_2_SON], [AD_2_ILK]');
+});
+
 test('yalnız ı/i farkı olan iki kişi hiçbir yazılışta aynı numarayı almaz', () => {
   const beklenen = ['KİL, Ali', 'KIL, Ali', 'Ali KIL', 'Ali KİL', 'Kil, Ali', 'Kıl, Ali'];
   for (const G of [['Ali Kıl', 'Ali Kil'], ['Ali KIL', 'Ali KİL']]) for (const S1 of [G, G.slice().reverse()]) {
