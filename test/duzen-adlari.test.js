@@ -25,6 +25,9 @@ test('etiketli alan, sohbet dökümü, yoklama ve puantaj: listede olmayan ad da
       const soz = t.replace(new RegExp(P.flatMap(p => duz(p).split(' ')).flatMap(w => [w, w.toLocaleUpperCase('tr')]).map(w => `(?<!\\p{L})${w}(?!\\p{L})`).join('|'), 'gu'), '').match(/\p{L}+/gu); assert.deepEqual(kalan.match(/\p{L}+/gu), soz, 'belge sözü gizlendi: ' + x.masked); }
     assert.equal(acik, 0, tur + ': ' + orn.slice(0, 3).join('\n---\n')); }
 });
+test('ad sütunundaki kısa soyadı açık kalmaz: "Er, Ömer Efe"', () => {
+  for (const d of [';', '\t', '|']) { const t = `Ad Soyad${d}Saat\nSu, Özge${d}5\nEr, Ömer Efe${d}8\nTosyalı, Zerda${d}9`, x = maskele(t); assert.ok(!/Su|Er,|Ömer|Tosyalı|Zerda/.test(x.masked), x.masked); assert.equal(x.geri, t); }
+});
 test('etiketin değeri kişi değilse gizlenmez (30 satır)', () => {
   for (const t of ['Gönderici: Yıldız Lojistik', 'Alıcı: Bursa Depo', 'Alıcı: Ankara', 'Teslim alan: Kalite Kontrol Birimi', 'Sorumlu: Bakım Ekibi', 'Sorumlu: Satın Alma', 'Hazırlayan: Muhasebe', 'Onaylayan: Depo Müdürlüğü', 'Kime: Tüm Personel', 'Müşteri: Kervan Market', 'Müşteri: Kervan Tekstil', 'Kurye: Hızlı Kargo', 'Bilgi: Rampa', 'Konu: Raf Etiketi', 'Durum: Teslim Edildi', 'Termin: Mayıs', 'Bölge: Marmara', 'Ürün: Ahşap Raf', '[12.05.2026 08:14] Depo Grubu: ileti', '1. Raf Etiketi - tamam\n2. Bant Stoğu - eksik\n3. Palet Sayımı - tamam', '- Kapı Bakımı\n- Rampa Temizliği', 'Ürün\tAdet\nAhşap Raf\t4\nMetal Dolap\t5\nCam Sehpa\t6\nPlastik Kasa\t2', 'Sipariş No: 1204', 'Sender: Acme Logistics Inc', 'Recipient: Leeds Office', 'Prepared by: Finance Department', 'Owner: Quality Team', 'Tutanak No: 12', 'Yetkili: Servis Birimi', 'İmza: ............'])
     assert.equal(maskele(t).masked, t);

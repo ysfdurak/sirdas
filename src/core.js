@@ -916,7 +916,7 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
 
     // "SOYAD, Ad" yazılışı kişinin düz adına bağlanır: "KAPLAN, Ali" ile "Ali Kaplan" aynı numara, virgül yerinde kalır.
     const yapi = [], addName = h => { if (ctx.excluded.has('V|' + clean(text.slice(h.a, h.b)))) return; const v = h.soy ? text.slice(h.ad.a, h.ad.b) + ' ' + text.slice(h.soy.a, h.soy.b) : text.slice(h.a, h.b); yapi.push({ v, a: h.a, b: h.b, n: h.n });
-      if (h.soy) add(39.5, 'AD', h.a, h.b, { entity: { index: h.a, text: text.slice(h.a, h.b), item: { v, label: 'AD', key: keyOf('AD', v), auto: true }, sure: true, kind: 'order' } }); else add(39.5, 'AD', h.a, h.b); };
+      if (h.soy) add(38.5, 'AD', h.a, h.b, { entity: { index: h.a, text: text.slice(h.a, h.b), item: { v, label: 'AD', key: keyOf('AD', v), auto: true }, sure: true, kind: 'order' } }); else add(39.5, 'AD', h.a, h.b); };
     tableCandidates(text, add, on, addName);
     if (on('AD') && /\p{Lu}/u.test(text)) { const y = layoutNames(text); y.hits.forEach(addName); cands.ask = y.ask; }
     const num = /\d{2}/.test(text); // sayı taşımayan hücrede numara kalıpları aranmaz
