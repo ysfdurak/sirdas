@@ -18,6 +18,8 @@ const ALAN = {
   xml: alan('xml', (G, t) => `<l><k><ad>${G[0]}</ad><not>${t}</not></k></l>`, x => x.match(/<not>([\s\S]*)<\/not>/)[1], 'l/k/ad')
 };
 const goster = p => p.map(q => (typeof q === 'string' ? q : `<${q.v}>`)).join('');
+/** Yalnız açıkta kalan metin. */
+const acikMetin = p => p.filter(q => typeof q === 'string').join(' ');
 
 test('sirdas-4-01, 4-02: tam "Soyad, Ad" yazılışı bütün yollarda tek etiket olur', () => {
   for (const [ad, t, b] of [
@@ -46,13 +48,13 @@ test('kesin olmayan yerde açık kişinin adı bozulmaz, gizli adın açıkta ka
     for (const y of ['metinKapali', 'hucre', 'word', 'bilinen']) { const x = YOL[y]([ad], t); assert.equal(goster(x.p), t, y + ': ' + t); assert.ok(x.near.length, `${y}: sessiz kaldı: ${t}`); }
   // Bir ucu otomatik gizlenince belirsiz eşleşme düşer; geride kalan soyadı tek tek bildirilir, yeşil yazı çıkmaz.
   const x = YOL.metin(['Elif Su Koç'], 'KOÇ Elif Su geldi'); assert.equal(goster(x.p), 'KOÇ <Elif Su> geldi'); assert.deepEqual(x.near, [['KOÇ', 'piece']]);
-  const y = YOL.metin(['Mehmet Ali Can Kaya Demir'], 'Kaya Demir Mehmet Ali Can geldi'), acik = goster(y.p).replace(/<[^>]*>/g, '').match(/Kaya|Demir|Mehmet|Ali|Can/g) || [];
+  const y = YOL.metin(['Mehmet Ali Can Kaya Demir'], 'Kaya Demir Mehmet Ali Can geldi'), acik = acikMetin(y.p).match(/Kaya|Demir|Mehmet|Ali|Can/g) || [];
   for (const w of acik) assert.ok(y.near.some(n => n[0] === w), w + ' açıkta, bildirilmedi');
 });
 
 test('değişmez kural: ters yazılış, öteki kuralların gizlediği parçayı bölmez', () => {
   // Sekmeyle ayrılmış listede otomatik bulma "Emre⇥MERT TOPRAK" yazısını tek ad sanıp gizler. "Er, Emre"yi almak MERT'i açardı: alınmaz, "Er" bildirilir.
-  const x = YOL.metin(['Emre Er'], 'Er, Emre\tMERT TOPRAK aradı.'), out = goster(x.p).replace(/<[^>]*>/g, '');
+  const x = YOL.metin(['Emre Er'], 'Er, Emre\tMERT TOPRAK aradı.'), out = acikMetin(x.p);
   assert.ok(!/MERT|TOPRAK|Emre/.test(out), out); assert.ok(!/Er/.test(out) || x.near.some(n => n[0] === 'Er'), 'Er açıkta, bildirilmedi: ' + out);
 });
 
