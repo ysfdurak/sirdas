@@ -1,0 +1,64 @@
+// 27 Aralık 2026, güçlendirme turu: iki sürümün de yanlış yaptığı girdilerin kök nedenleri. Beklenen değerler elle yazılmıştır, kodun çıktısından alınmaz.
+const test = require('node:test'), assert = require('node:assert/strict');
+const S = require('../src/core.js');
+const metin = (G, t, auto = true, lang = 'tr') => { const k = S.newKey(), m = S.maskText(t, k, { lang, auto, manual: G.map(term => ({ term, label: 'AD' })) }); return { out: m.masked, near: m.near.map(x => x.text), sor: m.suggestions.map(x => x.value), not: S.textNear(m.near, t, []), geri: S.restoredToText(S.restoreText(m.masked, S.keyWith(k, m), { lang }).parts) }; };
+const acik = o => o.replace(/\[[A-Z_]+_\d+(?:_(?:SON|ILK|FIRST|LAST)(?:_\d+)?)?\]/g, '#'), kisiler = o => new Set((o.match(/\[[A-Z]+_\d+/g) || []));
+
+const KESME = [['Nora', "O'Connor"], ['Paolo', "D'Angelo"], ['Awa', "M'Baye"], ['Claire', "L'Estrange"], ['Finn', "O'Sullivan"], ['Gina', "D'Amico"]];
+test('kesmeli soyadı önde yazılınca tek harfi bile açık kalmaz: cümle içi, virgüllü ve sekmeli satır, kıvrık kesme (72 girdi)', () => {
+  let n = 0; for (const [ad, soy] of KESME) for (const s of [soy, soy.replace("'", '’')]) for (const auto of [true, false]) for (const [t, b] of [
+    [`Formu gördü, ${s}, ${ad} imzaladı.`, 'Formu gördü, #, # imzaladı.'], [`Soyadı,Adı,Birim\n${s},${ad},İade`, 'Soyadı,Adı,Birim\n#,#,İade'], [`Soyadı\tAdı\tBirim\n${s}\t${ad}\tİade`, 'Soyadı\tAdı\tBirim\n#\t#\tİade']]) {
+    const x = metin([`${ad} ${soy}`], t, auto); assert.equal(acik(x.out), b, t); assert.equal(kisiler(x.out).size, 1); assert.equal(x.geri, t); assert.deepEqual(x.near, []); n++;
+  }
+  assert.equal(n, 72);
+});
+test('kesmeli soyadı başkasının olabiliyorsa gizlenmez, "O\'Connor" bütün olarak bildirilir (36 girdi)', () => {
+  for (const [ad, soy] of KESME) for (const auto of [true, false]) for (const t of [`${soy} izinli.`, `Aylin ${soy} ile görüştü.`, `Aylin Batur, ${soy}, ${ad}`]) {
+    const x = metin([`${ad} ${soy}`], t, auto); assert.ok(x.out.includes(soy), x.out); assert.ok(x.near.includes(soy), `${t}: ${x.near}`);
+  }
+});
+
+const UC = [['Bahar Nur', 'Ekşioğlu'], ['Mehmet Can', 'Tosunoğlu'], ['Ilgaz Naz', 'Berker'], ['Elif Ece', 'Çınaroğlu'], ['Ali Kaan', 'Sezgin'], ['Tuğçe Su', 'Varol']];
+test('gizli kişinin ilk adları tek başına geçince aynı numarayı taşır (36 girdi)', () => {
+  for (const [ad, soy] of UC) for (const t of [`Merhaba ${ad} Bey, ${ad} ${soy} formu imzaladı.`, `Sayın ${ad} Hanım, dosya ${ad} ${soy} adına.`, `İade formu ${ad} ${soy} adına.\nDün ${ad} ile konuştuk.`, `Kayıt;Not\n${ad} ${soy};bekliyor\n12;${ad} Hanım aradı`, `${ad} ${soy} geldi. Sonra ${ad} imzaladı.`, `Not: ${ad} izinli, ${ad} ${soy} değil.`]) {
+    const x = metin([`${ad} ${soy}`], t); assert.equal(kisiler(x.out).size, 1, x.out); assert.ok(!x.out.includes(ad.split(' ')[0]) && !x.out.includes(soy), x.out); assert.equal(x.geri, t);
+  }
+});
+test('ilk adı paylaşan, yanında başka soyadı olan ya da yan hücrede duran ad başka kişiye bağlanmaz (36 girdi)', () => {
+  for (const [ad, soy] of UC) for (const [G, t] of [
+    [[`${ad} ${soy}`, `${ad} Demir`], `Merhaba ${ad} Bey, ${ad} ${soy} ve ${ad} Demir geldi.`], [[`${ad} ${soy}`], `${ad} Yılmaz aradı, ${ad} ${soy} yok.`], [[`${ad} ${soy}`], `Merhaba ${ad} Bey, ${ad} Yılmaz aradı. ${ad} ${soy} yok.`],
+    [[`${ad} ${soy}`], `Soyadı,Adı\nKoç,${ad}\n${soy},Ali\n\n${ad} ${soy} yok.`], [[`${ad} ${soy}`], `Sayın Koç, ${ad} Hanım arayacak. ${ad} ${soy} yok.`], [[`${ad} ${soy}`], `Yılmaz, ${ad} geldi; ${ad} ${soy} yok.`]]) {
+    const x = metin(G, t), tam = x.out.match(/\[AD_\d+\](?= (?:ve|yok))/g).pop().slice(0, -1), diger = x.out.slice(0, x.out.lastIndexOf(tam)); assert.ok(!new RegExp(tam.replace('[', '\\[') + '[_\\]]').test(diger.replace(/^Soyadı[\s\S]*\n(?=\[AD_\d+_SON)/, '')) || G.length > 1 || /^Soyadı/.test(t), `${t} → ${x.out}`); assert.equal(x.geri, t);
+  }
+});
+
+const SOR = t => metin([], t).sor;
+test('sütun başlığı ve unvan "bu ad olabilir" diye sorulmaz (36 girdi)', () => {
+  for (const t of ['Satın Alma Uzmanı', 'Kalite Kontrol Şefi', 'Bölge Satış Müdürü', 'Vardiya Amiri Yardımcısı', 'İnsan Kaynakları Temsilcisi', 'Üretim Planlama Sorumlusu', 'Depo Vardiya Amiri', 'Bakım Onarım Teknisyeni', 'Forklift Operatörü', 'Lojistik Operasyon Müdürü', 'Teslim Alan', 'Kontrol Eden', 'Warehouse Shift Supervisor', 'Quality Control Manager', 'Regional Sales Director', 'Senior Logistics Coordinator', 'Human Resources Specialist', 'Inventory Planning Analyst Assistant'])
+    assert.deepEqual(SOR(`İyi çalışmalar.\n${t}\n`), [], t);
+  for (const d of ['\t', ';', ',']) for (const h of [['Ürün Kodu', 'Raf Yeri', 'Stok Miktarı'], ['Sipariş No', 'Teslim Tarihi', 'Toplam Tutar'], ['Başlangıç Saati', 'Bitiş Saati', 'Mola Süresi'], ['İade Nedeni', 'Kayıt Tarihi', 'Onay Durumu'], ['Order Number', 'Delivery Date', 'Total Weight'], ['Görev Adı', 'Bitiş Tarihi', 'Öncelik Sırası']])
+    assert.deepEqual(SOR(h.join(d) + '\n' + ['a1', 'b', '3'].join(d) + '\n' + ['a2', 'c', '4'].join(d)), [], h.join(d));
+});
+test('listede olmayan gerçek ad yine sorulur: başlığın altında, unvanın yanında, kişi adı taşıyan başlıkta (32 girdi)', () => {
+  for (const ad of ['Zorbey Karatepe', 'Ilgaz Tuncel', 'Marlon Vance', 'Tiana Osei']) for (const t of [`Dün ${ad} aradı.`, `Ürün Kodu\tSorumlu Kişi\na1\t${ad}\na2\tx`, `${ad}\nSatın Alma Uzmanı`, `Bölge\t${ad}\nEge\t4\nMarmara\t5`, `Kayıt;Not\n1;${ad} bekliyor`, `Sipariş ${ad} adına.`, `${ad}, Depo Müdürü`, `Imzalayan: ${ad}`])
+    assert.ok(metin([], t).sor.some(x => ad.split(' ').every(w => x.includes(w))) || !metin([], t).out.includes(ad), t);
+});
+test('soyadı gizlenen satırda önündeki bilinmeyen ad sessiz kalmaz', () => {
+  for (const ad of ['Ilgaz', 'Zorbey', 'Tunay', 'Berfu']) { const t = `Ayşe Tosun ile ${ad} Tosun kardeş.`, x = metin(['Ayşe Tosun'], t); assert.ok(!x.out.includes(ad) || x.sor.includes(ad), x.out + x.sor); }
+});
+
+test('aynı açık parça bir kez sayılır; "ER Seda" tek kişiye bağlı iki etikettir ve aynen döner', () => {
+  for (const [ad, soy] of [['Seda', 'Er'], ['Merve', 'Ak'], ['Kemal', 'Öz'], ['Hale', 'Su']]) for (const auto of [true, false]) {
+    const B = soy.toLocaleUpperCase('tr'); let t = `${B} ${ad} geldi.`, x = metin([`${ad} ${soy}`], t, auto); assert.match(x.out, /^\[AD_1_SON_2\] \[AD_1_ILK\] geldi\.$/); assert.equal(x.geri, t);
+    t = `Fatma ${B} geldi. ${ad} ${soy} yok.`; x = metin([`${ad} ${soy}`], t, auto); if (x.out.includes(B)) assert.equal(x.not.list.filter(q => q.value === B).reduce((a, q) => a + (q.n || 1), 0), 1, x.out + JSON.stringify(x.not));
+    t = `${ad}, ${B} ${ad}, ${soy}`; x = metin([`${ad} ${soy}`], t, auto); for (const q of x.not.list) assert.ok(q.kind === 'piece' || q.n <= 2); assert.equal(x.geri, t);
+  }
+  const x = metin(['Elif Su Koç'], 'KOÇ Elif Su geldi.'); assert.equal(x.not.list.filter(q => q.value === 'KOÇ').length, 1);
+});
+
+test('hızlı yollar aynı sonucu verir: düz tam sayı hücresi, Türkçe harfsiz metin', () => {
+  const rows = [['Ad', 'Adet', 'Not'], ...['7', '12', '305', '1200', '45000', '999999', '012', '1234567', '12.500', '3,5'].map((n, i) => ['Kişi ' + 'ABCDEFGHIJ'[i], n, 'IRMAK Isı ilk ' + n])], k = S.newKey(), r = S.maskBook({ sheets: [S.makeSheet('S', rows)] }, k, { sheets: [{ hdr: true, include: true, cols: { 0: { action: 'tag' } }, cells: [], holes: [] }], propagate: true, lang: 'tr' }); S.commit(k, r);
+  for (const n of ['7', '12', '305', '1200', '45000', '999999', '1234567', '12500', '3.5']) assert.ok(k.rec.open[n], n + ' açık sayı olarak yazılmadı');
+  assert.ok(!k.rec.open['0']);
+  for (const [t, v] of [['ISPARTA ve Isparta', 'Isparta'], ['WILLIAM ve William', 'William'], ['İZMİRLİ, izmirli', 'İzmirli']]) assert.equal(acik(metin([v], t, false).out).replace(/[^#]/g, '').length, 2, t);
+});

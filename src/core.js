@@ -610,9 +610,9 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     uzman uzmanı uzmanları müdür müdürü yönetici yöneticisi şef şefi amir amiri lider lideri operatör operatörü eleman elemanı koordinatör koordinatörü direktör direktörü temsilci temsilcisi asistan asistanı mühendis mühendisi teknisyen teknisyeni danışman danışmanı başkan başkanı yardımcısı memuru görevlisi genel bölge
     last first name full names surname customer customers client city town country region zone area orders order quantity qty amount total unit department dept office dock shift shifts days night week month year hours hour overtime date time start end monday tuesday wednesday thursday friday saturday sunday january february july september october november december
     complainant complaint subject title description note notes comment comments status result address phone email mail record records no number code product item employee staff team role task project report list form meeting attendees present signed witness received delivered approved prepared by from to regards dear hello hi thanks  
-    warehouse operations operation logistics quality control planning purchasing sales marketing finance human resources manager specialist supervisor officer coordinator director engineer assistant lead leader operator technician consultant representative`.split(/\s+/).filter(w => !NAMES.has(w) && !AMBIG.has(w)));
+    warehouse operations operation logistics quality control planning purchasing sales marketing finance human resources manager specialist supervisor officer coordinator director engineer assistant lead leader operator technician consultant representative analyst planner inspector clerk inventory`.split(/\s+/).filter(w => !NAMES.has(w) && !AMBIG.has(w)));
   const isPlain = w => NOTNAME.has(tl(w)) || NOTNAME.has(w.toLowerCase()) || isStop(w);
-  const ROLE_END = /^(?:uzmanı|müdürü|yöneticisi|şefi|amiri|lideri|operatörü|elemanı|koordinatörü|direktörü|temsilcisi|asistanı|mühendisi|teknisyeni|danışmanı|başkanı|yardımcısı|memuru|görevlisi|sorumlusu|manager|specialist|supervisor|officer|coordinator|director|engineer|assistant|operator|technician|consultant|representative)$/;
+  const ROLE_END = /^(?:uzmanı|müdürü|yöneticisi|şefi|amiri|lideri|operatörü|elemanı|koordinatörü|direktörü|temsilcisi|asistanı|mühendisi|teknisyeni|danışmanı|başkanı|yardımcısı|memuru|görevlisi|sorumlusu|analisti|teknikeri|ustabaşı|formeni|bakıcısı|hemşiresi|öğretmeni|şoförü|sekreteri|satınalmacı|manager|analyst|planner|inspector|clerk|secretary|administrator|driver|specialist|supervisor|officer|coordinator|director|engineer|assistant|operator|technician|consultant|representative)$/;
   /** "Ad olabilir" diye sorulmayacak ikili ya da üçlü: bütün sözcükleri sıradan ya da son sözcüğü unvan ("Satın Alma Uzmanı"); içinde bilinen ad varsa yine sorulur. */
   const notName = v => { const w = v.split(/\s+/); return w.every(isPlain) || (!v.includes('\t') && ROLE_END.test(tl(w[w.length - 1])) && !w.some(nameish)) || (!v.includes('\t') && ROLE_END.test(w[w.length - 1].toLowerCase()) && !w.some(nameish)); };
   /** Yapıştırılmış tablonun başlık satırı: [baş, son]. Hücrelerinin yarıdan çoğu başlık sözüyse ve alt satır aynı sayıda hücre taşıyorsa; kişi adı taşıyan başlık ("Bölge, Ilgın Kara, …") sayılmaz. */
@@ -921,7 +921,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       // Bulunan ad metnin başka yerinde küçük harfle ya da ekli geçiyorsa ("ayşe yılmaz", "Mehmet Öztürkün") o da aynı kişidir.
       // "Mehmet Öztürkün" ayrı bir kişi sayılmaz: başka bir adın ekli hali listeden çıkar, aynı etiketi alır.
       // Gizli "Ilgın Naz Güneş"in ilk adları bir arada ("Ilgın Naz Bey"): listede olmayan "Ilgın" açıkta kalmasın.
-      if (ctx.own) scan(new RegExp(`${L}${CAP}(?: ${CAP}){1,4}`, 'gu'), m => { const w = m[0].split(' '); let a = m.index; while (w.length && isPlain(w[0])) a += w.shift().length + 1; while (w.length && isPlain(w[w.length - 1])) w.pop(); const v = w.join(' '), h = w.length > 1 && ctx.own.get(foldText(v)); if (h && h.side === 'ILK' && !/[\p{L}\p{N}]['’"” ]*[,;|\t]["“ \u00a0]*$/u.test(text.slice(Math.max(0, a - 12), a)) && !/^["” ]*[,;|\t]["“ ]*\p{Lu}/u.test(text.slice(a + v.length, a + v.length + 12))) add(38, 'AD', a, a + v.length); });
+      if (ctx.own) scan(new RegExp(`${L}${CAP}(?: ${CAP}){1,4}`, 'gu'), m => { const w = m[0].split(' '); let a = m.index; while (w.length && isPlain(w[0])) a += w.shift().length + 1; while (w.length && isPlain(w[w.length - 1])) w.pop(); const v = w.join(' '), h = w.length > 1 && ctx.own.get(foldText(v)); if (h && h.side === 'ILK' && !besideName(text, a, a + v.length, ctx.own)) add(38, 'AD', a, a + v.length); });
       cands.fulls = [...fullNames];
       const list = [...fullNames], bare = list.filter(n => !list.some(o => o !== n && foldText(n).startsWith(foldText(o)) && SFX.test(foldText(n).slice(o.length))));
       if (bare.length) search(makeFinder(bare.map(v => ({ v, label: 'AD', key: keyOf('AD', v) }))), 39);
@@ -1168,9 +1168,20 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
    * Kendiliğinden bulunan "Bahar Nur Bey" böylece "Bahar Nur Hacıoğlu" ile aynı numarayı taşır, ikinci bir kişi gibi görünmez.
    */
   function ownParts(items) {
-    const o = new Map(), put = (k, item, side) => { const h = o.get(k); if (h === undefined) o.set(k, { item, side }); else if (h && foldText(h.item.v) !== foldText(item.v)) o.set(k, null); };
+    const o = new Map(), put = (k, item, side) => { const h = o.get(k); if (h === undefined) o.set(k, { item, side }); else if (h && dotKey(h.item.v) !== dotKey(item.v)) o.set(k, null); };
     for (const it of items) { const v = normValue(it.v), w = v.split(' '); if (w.length < 2 || w.length > 4 || !w.every(x => /^\p{L}{2,}$/u.test(x) && !LEGAL.has(foldText(x)))) continue; for (let n = 1; n < w.length; n++) put(foldText(w.slice(0, n).join(' ')), it, 'ILK'); put(foldText(w[w.length - 1]), it, 'SON'); }
     return o;
+  }
+  const CITY_ONE = new RegExp(`^(?:${CITY})$`, 'u');
+  /**
+   * text[a..b] ilk adlarının yan hücresinde ya da virgülün öbür yanında başka bir ad olabilir mi ("Koç,Elif Su,Depo", "Sayın Çelik, Nazlı Su Hanım")?
+   * Arkasında Bey/Hanım varsa yalnız önündeki tek sözcük (soyadı) sayılır: "Koray Nur Avcı;İzmir;Koray Nur Hanım aradı" ayrı hücredir.
+   */
+  function besideName(text, a, b, own) {
+    const sol = text.slice(Math.max(0, a - 60), a).match(/([^,;:|\t\n.]+)[,;|\t]["“ ]*$/u), sag = /^["” ]*[,;|\t]["“ ]*\p{L}/u.test(text.slice(b, b + 12)), hitap = /^[ \u00a0]+(?:Bey|Hanım|Efendi)(?!\p{L})/u.test(text.slice(b, b + 12));
+    const w = sol ? sol[1].replace(/["”]/g, '').trim().split(/\s+/).filter(x => /\p{L}/u.test(x) && !isPlain(x)) : [], son = w[w.length - 1];
+    if (!hitap) return sag || (!!sol && /\p{L}/u.test(sol[1]));
+    return w.length === 1 ? /^\p{Lu}/u.test(son) && !CITY_ONE.test(son) : w.length > 1 && !nameish(w[0]) && (nameish(son) || own.has(foldText(son)));
   }
   /** Bulunan ad parçasının gizli sahibi ya da null: tek kişide geçmeli, yazılışı aynı olmalı, yanında başka bir ad durmamalı. */
   function ownerOf(ctx, all, text, s) {
@@ -1178,11 +1189,13 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     const v = h.item.v, own = h.side === 'ILK' ? v.slice(0, s.value.length) : v.slice(-s.value.length); if (!sameWriting(own, s.value)) return null;
     const f = foldText(v), x = foldText(s.value); if ((all.fulls || []).some(n => { const q = foldText(n); return q !== f && q !== x && (h.side === 'ILK' ? q.startsWith(x + ' ') : q.endsWith(' ' + x)); })) return null;
     const pre = text.slice(Math.max(0, s.a - 40), s.a).match(/(\p{Lu}[\p{L}'’-]*)[ \t\u00a0]+$/u), post = text.slice(s.b, s.b + 40).match(/^[ \t\u00a0]+(\p{Lu}[\p{L}'’-]*)/u);
-    // Yan hücre ya da virgülün öbür yanı başka bir ad olabilir ("Koç,Elif Su,Depo" yapıştırılmış tablosu): o zaman kişi bağı kurulmaz.
-    const yan = (text.slice(Math.max(0, s.a - 60), s.a).match(/([^,;:|\t\n.]+)[,;|\t]["“ ]*$/u) || ['', ''])[1].replace(/["”]/g, '').trim().split(/\s+/).filter(w => w && !isPlain(w));
-    const soyad = yan.length && (yan.length === 1 || !nameish(yan[0])) && (nameish(yan[yan.length - 1]) || ctx.own.has(foldText(yan[yan.length - 1]))); // "Sayın Çelik, Nazlı Su Hanım": soyadı virgülün önünde
-    if (!(post && /^(?:Bey|Hanım|Efendi)$/.test(post[1]) && !soyad) && (/[\p{L}\p{N}]["” ]*[,;|\t]["“ ]*$/u.test(text.slice(Math.max(0, s.a - 12), s.a)) || /^["” ]*[,;|\t]["“ ]*[\p{L}\p{N}]/u.test(text.slice(s.b, s.b + 12)))) return null;
-    return (pre && !isPlain(pre[1])) || (post && !isPlain(post[1])) ? null : h.item;
+    if (besideName(text, s.a, s.b, ctx.own)) return null;
+    // Aynı ilk adlar metinde başka bir soyadıyla da geçiyorsa ("Ilgaz Naz Yılmaz aradı") hangisi olduğu bilinmez.
+    if (h.side === 'ILK') for (let i = text.indexOf(s.value); i >= 0; i = text.indexOf(s.value, i + 1)) { const m = text.slice(i + s.value.length, i + s.value.length + 40).match(/^[ \u00a0]+(\p{Lu}\p{L}*)/u); if (m && !isPlain(m[1]) && !f.startsWith(x + ' ' + foldText(m[1]))) return null; }
+    // "KOÇ Elif Su": yanındaki sözcük kişinin kendi soyadıysa (önünde başka ad yoksa) bağ kurulur.
+    const w = f.split(' '), once = pre && text.slice(Math.max(0, s.a - 80), s.a - pre[0].length).match(/(\p{Lu}[\p{L}'’-]*)[ \u00a0]+$/u);
+    const kendi = h.side === 'ILK' ? pre && !post && foldText(pre[1]) === w[w.length - 1] && !(once && !isPlain(once[1])) && w.slice(0, -1).join(' ') === x : post && !pre && w[0] === foldText(post[1]);
+    return !kendi && ((pre && !isPlain(pre[1])) || (post && !isPlain(post[1]))) ? null : h.item;
   }
   function analyzeString(text, key, led, opts, withSuggestions, preCtx) {
     const ctx = preCtx || textCtx(key, led, opts), excluded = ctx.excluded;
