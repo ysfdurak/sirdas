@@ -41,7 +41,7 @@ test('parçalar doğru kişiye bağlanır, başka kişinin soyadını gizletmez'
   assert.deepEqual(L, [['Elif Su Koç', 'Elif Su Koç'], ['Su Elif Koç', 'Su Elif Koç'], ['Ali Koç', 'Ali Koç'], ['Elif Su Koç', 'Elif Su Koç']]);
   assert.equal(new Set(E.map(e => e.token)).size, E.length, 'aynı etiket iki değere verilmez');
   // Aynı ad iki ayrı yerden bölünmüş: "Kaya" ile "Nur Kaya" aynı _SON etiketini paylaşamaz.
-  const b = metin(['Ayşe Nur Kaya'], 'Kaya, Ayşe Nur;\nNur Kaya, Ayşe;'); assert.equal(b.geri, 'Kaya, Ayşe Nur;\nNur Kaya, Ayşe;'); assert.ok(!/\p{Ll}/u.test(b.out), b.out);
+  const b = metin(['Ayşe Nur Kaya'], 'Kaya, Ayşe Nur;\nNur Kaya, Ayşe;'); assert.equal(b.geri, 'Kaya, Ayşe Nur;\nNur Kaya, Ayşe;'); assert.equal(new Set(b.out.match(/\[[A-Z]+_\d+(?:_[A-Z]+)?\]/g)).size, 4, b.out);
   // Aynı anahtarla sonraki metin: "Koç" parçası gizli değer sayılmaz, aynı kişi aynı etiketleri alır.
   const k = metin(['Elif Su Koç'], 'Koç, Elif Su').k, y = metin([], 'Mehmet Koç aradı\nKoç, Elif Su geldi', {}, k);
   assert.equal(y.out, 'Mehmet Koç aradı\n[AD_1_SON], [AD_1_ILK] geldi');
