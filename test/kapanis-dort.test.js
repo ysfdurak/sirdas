@@ -1,6 +1,7 @@
 // 27 Aralık 2026, dördüncü kapanış yarışı: bölünen kişi, tabanda kırık, "T.C. No" ve sessiz bağ. Beklenen değerler elle yazılmıştır.
 const test = require('node:test'), assert = require('node:assert/strict');
 const S = require('../src/core.js');
+const AD_SOZU = /^(?:hacı|kuzey|çağrı|evrim|doruk|nimet|şahin|eser|bayram|rıza|umut|sevgi|demir|galip|erdem|engin|muzaffer)$/; // rastgele isimlerden hem günlük sözcük hem ad ya da soyadı olanlar
 const calis = (t, G = [], auto = true, lang = 'tr') => { const k = S.newKey(), m = S.maskText(t, k, { lang, auto, manual: G.map(term => ({ term, label: 'AD' })) }); return { ...m, geri: S.restoredToText(S.restoreText(m.masked, S.keyWith(k, m), { lang }).parts) }; };
 const tablo = (rows, cols = {}) => { const r = S.maskBook({ sheets: [S.makeSheet('S', rows)] }, S.newKey(), { auto: true, propagate: true, lang: 'tr', sheets: [{ hdr: true, include: true, cols, cells: [], holes: [] }] }); return { ...r, aoa: S.toAOA(r.sheets[0]) }; };
 const SOZ = 'Hasta Doktor Hemşire Öğretmen Usta Stajyer Forkliftçi Güvenlik Temizlik Paketleme Kabul Mutfak Resepsiyon Vezne Danışma Nöbetçi Yedek Kilit Anahtar Terazi Kumanda Telsiz Bakım Nöbet Cuma'.split(' ');
@@ -14,9 +15,42 @@ test('tam adı metinde geçen kişiyi öndeki rol sözcüğü bölmez: satır ve
 test('tablo hücresinde de bölünmez (25 söz, sütun seçilmiş ve seçilmemiş)', () => {
   for (const w of SOZ) for (const [A, B] of KISI) for (const cols of [{ 0: { action: 'tag', label: 'AD' } }, {}]) { const a = tablo([['Devralan', 'Not'], [A, `${w} ${A}`], [B, 'yok']], cols).aoa; assert.equal(a[1][1], `${w} ${a[1][0]}`, JSON.stringify(a)); }
 });
-test('bölmeyen sözcük tanınmıyorsa bağ bildirilir, tanınan rol sözcüğünde bildirilmez', () => {
-  for (const w of ['Mavisel', 'Boysan', 'Payidar']) { const x = calis(`Devralan: Ayşe Kaya\n${w} Ayşe Kaya`, ['Ayşe Kaya']); assert.deepEqual(x.maybe.map(m => m.text), ['Ayşe Kaya'], x.masked); }
-  for (const w of ['Hasta', 'Kilit', 'Bakım']) assert.deepEqual(calis(`Devralan: Ayşe Kaya\n${w} Ayşe Kaya`, ['Ayşe Kaya']).maybe, []);
+// Rastgele 500 Türkçe isim (İngilizce Atölyesi sözlüğünün isim türündeki tek sözcüklü karşılıklarından tohumla çekildi); kodda listeleri yoktur.
+const ISIM = `fragman imparator kiraz aylak hacı koleksiyon övünme rol eziyet kızıl mahrumiyet hırka ahududu palyaço şüpheli profesör kayma elektrot çözünürlük içecek
+tırmanıcı ceket döküm kesinti kuzey üzüntü elitist boy oda vuruş kırlent sıva mürekkep tanıştırma metanet pelerin aksama ortalama usta kulp
+uyuşukluk dinçlik hasım kanca uyuşturucu havan eşdeğer orijinal değişken kapsam yelpaze kiriş gösteriş poz çöp şevk denizci canlandırma titreme gelenek
+yangın diseksiyon bahçıvan çağlayan atardamar çekişme ekonomi barınma bağırsak yarışma öbek saçılma koleksiyoncu formül şato meyve cüzdan takılma nadirlik yıkım
+ilişki deste kalkınma hüner ritüel casus format çatlak ahır kibir canlanma minder masa çağrı çalıştay ayrılış kahverengi aktivist dize evcilleştirme
+felsefe panzehir sınır adrenalin imalat evrim karantina tsunami simülasyon talimat şube balayı özsu ışıltı bandaj süperstar doruk seviye direksiyon nöbet
+çorba gövde adres atış sanayi verim arsa bronz görgü sorgu buğday hissedar kemancı sığınak veznedar dedektif karmaşa kuğu bukle serseri
+hesap galon fıkra biyografi perspektif protesto macera yemin iğne komedi iplik sonraki sipariş mayın ağırlık insanlar askılık ormancılık fıskiye avlu
+kano fırsat yönetim raket nimet broşür kabul plastik fırkateyn maaş beklenti pedikür düğüm uydu nine ruh çiçek isim dolaşma seçim
+iltihap taşınma şahin rüzgâr gerilim akademi eser yemek topografya karton ribaunt standart cet ustalık sıvı pire palet konuşlanma testere nem
+adına arayan şef parlamento balta kitapçık dümen rıhtım avcılık irade hapşırık şeffaflık rafineri fok palmiye soygun büyükelçilik bitiş hazırlık sinirlilik
+karga dünya tekme büyü emanet müteahhit fıçı soykırım modem mükemmellik tanımlama bilimkurgu yüzey hırs link çiftçi kodaman eğitimci yaratım cırcırböceği
+susuzluk tasarımcı kriterler düzenleme takıntı kongre tarım tırabzan ısıtma işbirlikçi gerçekleşme müsadere mektup mutabakat sokak tören bölge gergedan toplam fayans
+öfke güç hasılat seyir ilkbahar koyun konsey ebeveyn kask hap demirci terörist temmuz trompet oryantasyon salıncak kıdemli ego kehanet judo
+cüppe koca kasa bağlam reçine delege buluş tırmık nostalji organ madenci bağırsaklar unvan leğen özgüven alışveriş bayram netlik malzeme ütü
+poster savurganlık kuzu suçlu milis hata kamu arena çıkış özgeçmiş ihtilaf kondüktör mantık çarpı eşgüdüm gelgit ziyafet sığlık bezginlik sihir
+kas alkol hastalık aroma zanaat canlılık yün radar gençler kir tel fantezi mikrometre motosiklet mutluluk matematikçi tava baraka hayat köprü
+düşüş kulübe merak başarı havale bilardo imleç rıza staj tahmin mutsuzluk saçmalık analoji antrenör açı öğretmenlik şart yazık jilet önem
+platform basınçlandırma elektron şişirme ifadesizlik dizi şerit hobi işkence boyut tayın biyoloji rektör kasvet kadran sarımsak cila baston proje tüketici
+romancı marangozluk çekiliş zorunluluk haz kolaylık bağımsızlık jöle mineral kulüp kâhya batı panik başsağlığı umut teyze varsayım yeti hatıra eksiklik
+nişan yudum kart kereste yüzme dondurucu diktatör römorkör lütuf sapak savcı meydan yöntem sene arz mezun albüm düşman yükseliş taraf
+danışman denge davul kovuşturma ehil kıvılcım telefon tifo büyük yoğurt kazanç sevgi toyluk vakum kalıntı yavru hoşlanma yararlanma kırmızı fiil
+teneffüs talip görünürlük girdi sigorta sırıtma başvurma kabine belgelendirme sıcaklık kelebek madencilik balık karaciğer kesilme kaydırak döl sayfa program sprey
+işveren hak gökdelen kanguru gerçeküstücü single teknik durgunluk fuar parazit jüri yetim dosya getto radyo taşıyıcı basketbol kazanan prens kat
+mesele bela rakam parça dağınıklık tiranlık kombinasyon mum mutfak kolaylaştırıcı şapka demir pırasa gürleme cinsiyet eylemci iniş tütün abi subay`.split(/\s+/);
+test('ilke: kendi başına geçen ad soyad, önündeki söz ne olursa olsun aynı numarayı alır (500 rastgele isim × madde, numara, satır, cümle içi, hücre × ad verilmiş, verilmemiş)', () => {
+  let ayri = 0; for (const x of ISIM) { const w = x[0].toLocaleUpperCase('tr') + x.slice(1), A = 'Ayşe Kaya', B = 'Mehmet Yılmaz';
+    const olc = (m, t, G) => { const a = m.parts.filter(p => p.t && p.v.includes('Kaya')), n = new Set(a.map(p => p.t)); if (n.size > 1) { assert.ok(m.maybe.some(q => !q.ayni), `sessiz bölündü: ${m.masked} ${G}`); return 1; } return 0; };
+    let b = 0; for (const t of [`- ${w} ${A}\n- Yemek ${B}\nTakip: ${A}`, `1. ${w} ${A}\n2. Yemek ${B}\n3. ${A}`, `Devralan: ${A}\n${w} ${A}`, `Sabah ${A} geldi, bugün ${w} ${A} aradı.`]) for (const G of [[], [A]]) b += olc(calis(t, G), t, G);
+    for (const cols of [{ 0: { action: 'tag', label: 'AD' } }, {}]) { const a = tablo([['Devralan', 'Not'], [A, `${w} ${A}`], [B, 'yok']], cols).aoa; if (!a[1][1].endsWith(a[1][0])) b++; }
+    if (b) { ayri++; assert.match(x, AD_SOZU, `${x}: ${b} yerde bölündü`); } }
+  assert.ok(ayri < 15, String(ayri));
+});
+test('öndeki söz ad ya da soyadıysa bütünü gizlenir, ayrı numara verilir ve bildirilir', () => {
+  for (const w of ['Boysan', 'Mavisel', 'Payidar', 'Fatma', 'Hasan', 'Çelebioğlu']) for (const G of [[], ['Ayşe Kaya']]) for (const t of [`Devralan: Ayşe Kaya\n${w} Ayşe Kaya`, `Ayşe Kaya geldi; dün ${w} Ayşe Kaya da imzaladı.`, `- ${w} Ayşe Kaya\n- Ayşe Kaya`]) { const x = calis(t, G), tek = x.parts.filter(p => p.t && p.v === 'Ayşe Kaya'); assert.ok(!x.masked.includes(w), x.masked); assert.doesNotMatch(x.masked, /Ayşe|Kaya/); assert.ok(new Set(x.parts.filter(p => p.t && p.v.endsWith('Ayşe Kaya')).map(p => p.t)).size === 2, x.masked); assert.ok(tek.length && x.maybe.some(m => !m.ayni), 'bildirilmedi ' + x.masked); assert.equal(x.geri, t); }
 });
 test('önündeki sözcük bilinen bir adsa ayrı kişidir', () => { for (const o of ['Hasan', 'Zeynep', 'Murat']) { const x = calis(`Devralan: Ayşe Kaya\n${o} Ayşe Kaya`, ['Ayşe Kaya']); assert.ok(!x.masked.split('\n')[1].includes('[AD_1]'), x.masked); } });
 test('Türkçe harfsiz yazılan aynı ad tek numara alır; ikisi de verilmiş iki kişi almaz', () => {
@@ -24,6 +58,7 @@ test('Türkçe harfsiz yazılan aynı ad tek numara alır; ikisi de verilmiş ik
   const x = calis('Ali Kıl geldi. Ali Kil gitti.', ['Ali Kıl', 'Ali Kil']), n = x.parts.filter(z => z.t).map(z => z.t); assert.notEqual(n[0], n[1], x.masked);
 });
 test('taban: harfsiz ya da bitişik ikinci yazılışta eskinin gizlediği açılmaz', () => {
+  for (const t of ['Fatih\u00a0Çörekçi\n* Kaya KayaFatihÇörekçi\u200b', 'KayaFatihÇörekçi, Fatih\u00a0Çörekçi']) assert.doesNotMatch(JSON.stringify(tablo([['Kişi', 'Not'], ['Özlem Güneş', t], ['Fatih Çörekçi', 'yok']]).aoa), /Çörekçi|Fatih/);
   assert.doesNotMatch(calis('James Koç-a@b.test geldi', ['James Koç']).masked, /a@b/); assert.doesNotMatch(calis('yazan: ayşe kaya-a@b.test', ['Ayşe Kaya']).masked, /a@b/);
   assert.doesNotMatch(S.maskTexts(['James Koç-a@b.test/James', 'Koç’James KOÇ'], S.newKey(), { lang: 'tr', auto: true, manual: [] }).parts.map(S.partsToText).join('\n'), /a@b/);
   assert.doesNotMatch(calis('Not: İsmail Yeşilyurt geldi. İsmail\tYeşilyurt'.replace('Yeşilyurt geldi', 'Yeşilyurt'.normalize('NFD') + ' geldi')).masked, /smail|ilyurt/);
