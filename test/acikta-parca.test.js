@@ -19,7 +19,7 @@ function tablo(gizli, not) {
 function metin(gizli, not) {
   const key = S.newKey(), r0 = S.maskBook({ sheets: [S.makeSheet('S', [['Ad'], ...gizli.map(g => [g])])] }, key, CFG); S.commit(key, r0);
   const m = S.maskText(not, key, { lang: 'tr' }), k2 = S.keyWith(key, m), g = S.restoreText(m.masked, k2, { numbers: true, dates: true, lang: 'tr' });
-  return { out: m.masked, parts: m.parts, near: m.near.map(x => ({ value: x.word || x.text, kind: x.kind })), geri: S.restoredToText(g.parts) };
+  return { out: m.masked, parts: m.parts, near: m.near.map(x => ({ value: x.word || x.text, kind: x.kind, n: x.n })), geri: S.restoredToText(g.parts) };
 }
 
 test('sirdas-tesvik-01: aynı soyadlı biri hemen önde yazılınca gizli kişinin soyadı açıkta kalmaz', () => {
@@ -33,7 +33,7 @@ test('sirdas-tesvik-01: aynı soyadlı biri hemen önde yazılınca gizli kişin
   assert.equal(S.maskText('Demir, Ayşe Demir', S.newKey(), elle).masked, 'Demir, [AD_1]');
   const b = S.maskTexts(['Fatma Demir, Ayşe Demir', 'Demir\tAyşe Demir'], S.newKey(), elle);
   assert.deepEqual(b.parts.map(ps => ps.map(p => (typeof p === 'string' ? p : '[' + p.t + ']')).join('')), ['Fatma Demir, [AD_1]', 'Demir\t[AD_1]']);
-  assert.deepEqual(b.near.map(n => [n.i, n.value, n.kind]), [[0, 'Demir', 'name'], [1, 'Demir', 'name']]);
+  assert.deepEqual(b.near.map(n => [n.i, n.value, n.kind]), [[0, 'Demir', 'piece'], [1, 'Demir', 'piece']]);
   // Ters sıra kuralı yerinde: tek başına "Demir, Ayşe" yine aynı kişidir.
   assert.equal(tablo(['Ayşe Demir'], 'Demir, Ayşe geldi').out, '[AD_1] geldi');
 });
@@ -41,7 +41,7 @@ test('sirdas-tesvik-01: aynı soyadlı biri hemen önde yazılınca gizli kişin
 test('son güvence: gizlenen adın açıkta kalan her sözcüğü sayısıyla ve yeriyle bildirilir, sessiz geçilmez', () => {
   const x = tablo(['Ayşe Demir'], "Fatma Demir, Ayşe Demir, Ali Demir'in ve DEMİR ailesi; Demirin evi");
   assert.equal(x.out, "Fatma Demir, [AD_1], Ali Demir'in ve DEMİR ailesi; Demirin evi", 'başkasının soyadı kendiliğinden gizlenmez');
-  assert.deepEqual(x.near.map(n => [n.value, n.kind, n.where.cell]), [['Demir', 'name', 'B2'], ['Demir', 'name', 'B2'], ['DEMİR', 'name', 'B2'], ['Demirin', 'name', 'B2']]);
+  assert.deepEqual(x.near.map(n => [n.value, n.kind, n.where.cell]), [['Demir', 'piece', 'B2'], ['Demir', 'piece', 'B2'], ['DEMİR', 'piece', 'B2'], ['Demirin', 'piece', 'B2']]);
   assert.equal(x.toplam, 4, 'yeşil yazı çıkmaz: 4 yer bakılacak'); assert.equal(x.leaks, 0);
   // Türkçe I/İ/ı/i: büyük harfle yazılan soyadı da yakalanır.
   for (const [ad, not, deger] of [['Işıl Irmak', 'IRMAK geldi', 'IRMAK'], ['İpek İnce', 'ince hanım, INCE ve İNCE', 'INCE'], ['Ali Yılmaz', 'YILMAZ ailesi', 'YILMAZ']]) assert.ok(tablo([ad], not).near.some(n => n.value === deger), ad + ' → ' + not);
@@ -49,7 +49,7 @@ test('son güvence: gizlenen adın açıkta kalan her sözcüğü sayısıyla ve
   assert.equal(tablo(['Ayşe Demir'], 'demir kapı ve kaya').toplam, 0);
   assert.deepEqual(tablo(['Ali Öztürk'], 'öztürk aradı').near.map(n => n.value), ['öztürk']);
   // Serbest metinde, anahtardaki bilinen değerle de aynı uyarı çıkar.
-  assert.deepEqual(metin(['Ayşe Demir'], 'Fatma Demir, Ayşe Demir').near.map(n => [n.value, n.kind]), [['Demir', 'name']]);
+  assert.deepEqual(metin(['Ayşe Demir'], 'Fatma Demir, Ayşe Demir').near.map(n => [n.value, n.kind]), [['Demir', 'piece']]);
   // Hiç parça kalmadıysa uyarı da yoktur.
   assert.equal(tablo(['Ayşe Demir', 'Fatma Demir'], 'Fatma Demir, Ayşe Demir').toplam, 0);
 });
@@ -93,7 +93,7 @@ test('rastgele ad listeleri: gizli ad çıktıda geçmez, açıkta kalan parças
       // Açıkta kalan ad parçaları: çıktıda sözcük olarak geçen her biri uyarı listesinde karşılık bulur.
       const parcalar = new Set(o.gizli.flatMap(g => g.split(' ').map(duz))), cikti = x.out.replace(/\[[A-Z_]+_\d+\]/g, ' ');
       const kalan = (cikti.match(/\p{L}+/gu) || []).filter(w => /\p{Lu}/u.test(w[0]) && parcalar.has(duz(w)));
-      const bildirilen = x.near.flatMap(m => (String(m.value).match(/\p{L}+/gu) || []).map(duz)).filter(w => parcalar.has(w));
+      const bildirilen = x.near.flatMap(m => Array(m.n || 1).fill(m)).flatMap(m => (String(m.value).match(/\p{L}+/gu) || []).map(duz)).filter(w => parcalar.has(w));
       uyari += kalan.length;
       assert.ok(bildirilen.length >= kalan.length, `açıkta ${kalan.length} ad parçası var (${kalan.join(', ')}), bildirilen ${bildirilen.length}: ` + ne);
       for (const w of kalan) assert.ok(bildirilen.includes(duz(w)), `"${w}" açıkta ama uyarı listesinde yok: ` + ne);

@@ -28,10 +28,15 @@ const okuMetin = (m, file) => {
 const yer = (m, w) => (w.label ? m.etiket(w.label) : w.cell ? m.hucre(w.cell) : w.path ? m.alan(w.path) : w.place || (w.format ? m.sayiBicimi : m.sayfaAdi));
 const acikKalan = (m, l) => (l && l.total ? { adet: l.total, yerler: [...new Set(l.list.map(x => yer(m, x.where)))].slice(0, 20) } : null);
 const bakilacak = (m, n) => {
-  if (!n || !n.total) return null;
+  if (!n || (!n.total && !n.list.length)) return null;
+  // Gizlenen adın açıkta kalan parçası: tek özet; ayrıntı kesilmeden, sözcük başına gruplu ayrı alanda.
+  const pcs = n.list.filter(x => x.kind === 'piece'), sums = n.list.filter(x => x.kind === 'pieceSum'), by = new Map();
+  for (const x of pcs) { const k = x.value.toLocaleLowerCase('tr'); if (!by.has(k)) by.set(k, { sozcuk: x.value, yerler: [] }); by.get(k).yerler.push(yer(m, x.where)); }
+  const parca = pcs.length || sums.length ? { ozet: pcs.length ? m.parcaOzet((n.piece || {}).rows || pcs.length, pcs.length) : null, ayrinti: [...by.values()].map(g => ({ sozcuk: g.sozcuk, adet: g.yerler.length, yerler: g.yerler })), baska_satirlarda: sums.map(x => m.parcaBaska(x.value, x.owners, x.n)) } : undefined;
+  n = { ...n, list: n.list.filter(x => x.kind !== 'piece' && x.kind !== 'pieceSum') };
   const sutun = (l, neden) => (l || []).map(c => `${m.sutun(c.si + 1, S.colName(c.c))}: ${neden(c)}`);
   const yerler = [...n.list.map(x => `${yer(m, x.where)}: ${m.neden[x.kind] || x.kind}`), ...sutun(n.cols, () => m.ayniAd), ...sutun(n.half, c => m.yarim(c.hidden, c.open)), ...sutun(n.calc, () => m.hesap)];
-  return { adet: n.total, yerler: [...new Set(yerler)].slice(0, 30) };
+  return { adet: n.total, yerler: [...new Set(yerler)].slice(0, 30), ad_parcasi: parca };
 };
 async function zipOk(m, bytes, file) {
   // Önce zip dizinindeki beyan, sonra parçalar gerçekten açılarak sayılır (yanlış beyanlı dosya da durdurulur).
