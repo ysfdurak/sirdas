@@ -562,8 +562,7 @@
   // Sık Türkçe ilk adlar (19 Aralık 2026: TÜİK'in il ve yıl bazında yayımladığı en sık 30 ad tabloları (genel ve yeni doğan)
   // ile yaygın adlardan derlendi). Sözcük anlamı da olan adlar AMBIG'de: yalnız arkasından büyük harfli bir sözcük gelince ad sayılır.
   // Ay ve gün adı olan adlar (Kasım, Eylül, Cuma, Şaban, Bayram) bilerek yok: "15 Kasım Pazartesi" ad sanılır.
-  const NAMES = new Set(`victor diana paula marcus felix edgar edith clara irene julian adrian dominic fraser hamish rory nina tara yvonne zara audrey beatrice bernard cecilia clive desmond doris dorothy ernest esther freya geoffrey gilbert gordon heidi hilary howard hugo ingrid isaac jasper jill jonah josephine keira leah leonard lydia mabel marjorie maureen maxwell melvin mildred nadine nathaniel neville norma penelope phoebe priscilla reginald rhys roland rosemary rupert sebastian seth sheila sylvia tessa tina ursula valerie vera wanda wilfred winifred
-berker abdulbaki abdulkadir abdulkerim abdullah abdulsamet abdurrahim abdurrahman abdülkadir adem adnan ahmet akif aleyna ali almina alp alparslan alpaslan
+  const TABAN_NAMES = new Set(`abdulbaki abdulkadir abdulkerim abdullah abdulsamet abdurrahim abdurrahman abdülkadir adem adnan ahmet akif aleyna ali almina alp alparslan alpaslan
 alper alperen alya anıl arda asaf asel aslı atakan aybars aygül aykut aylin aynur aysel aysu aysun aytaç ayten ayşe ayşegül ayşen azade azize azra
 bahadır baran bartu batuhan batın bedriye bekir belgin belma berat berfin beril berk berkan berkay berke berna berrin betül beyza bilal birkan birol
 burak burcu burhan buse bülent bünyamin büşra cafer cahit canan caner cansu celal celalettin cem cemal cemil cemile cengiz cenk ceren cevdet ceyda
@@ -590,32 +589,36 @@ tuncay turgay turgut tuğba tuğrul tuğçe tülay tülin tümer türkan türker
 yakup yalçın yaren yasemin yasin yasir yağız yeliz yener yeşim yiğitcan yunus yurdagül yurdakul yusuf yücel zahide zakire zarife zehra zekai zekeriya
 zeki zekiye zeliha zerda zerrin zeynep zihni ziya zuhal zübeyde zübeyir zülal zülfikar zülfiye zümra çağatay ömer önder özcan özden özge özgül özkan
 özlem öznur ümmü ümmühan ümran ünal ünsal ünzile şakir şaziye şefika şehriban şemsettin şenay şener şengül şenol şerife şermin şevket şeyhmus şeyma
-şule şükriye şükrü yılmaz
-abidin afra ahsen akgün alaattin arif asena asiye aslıhan asude asuman atıf atilla avni ayfer aytekin bahattin bahriye balkan bariş bedia bedirhan bedri begüm behçet
-behiye belkıs bengisu beren berfu bergen berkant berkin beste binnur birsen buğra burçak burçin cahide cankat cansel celil cevat ceyhun cihangir davut dilruba edanur ediz
-efekan elifnur eltaf emrullah enis enver ersoy ethem fahrettin fehmi feray feridun füsun göksel gülden gülenay gülfem halide halis hamdi hasibe haşim haydar hıdır ilkcan
-iskender kamuran korhan latif latife lütfi macide mahmure mecit melda memduh merih mete mihriban mirac müberra müjgan mükerrem müslüm nadire naile naim naime naki namık
-nazif nezahat nezih nigar nisanur nizamettin olcay onat pelinsu raşit reşit rıfat rümeysa saadettin sadi salim saniha seçil selman serhan sermin sertaç sevcan seyfi seyhan
-seyit sezai sezen sezin sıdıka simay suat sudenaz süheyla sümeyye şaban şadiye şerafettin şerif şevval şeyda şinasi teoman timuçin tolunay tuğberk tuncer turhan umutcan
-vahap vahide vasfi vecihi veysel veysi yıldıray zeynel ziynet zülküf tuana arya ecem ılgın tunay tunahan alpay altan altay ayberk aybüke aykan ayşenur bengü bennu bican
-birgül cengizhan james john robert william richard joseph thomas charles christopher daniel matthew anthony donald steven stephen andrew paul joshua kenneth kevin brian
-george timothy ronald jason edward jeffrey ryan jacob gary nicholas eric jonathan larry justin brandon benjamin samuel gregory alexander patrick raymond dennis jerry tyler
-aaron jose adam nathan henry zachary douglas peter kyle noah ethan jeremy walter christian keith roger terry sean gerald carl harold dylan arthur lawrence jesse bryan
-billy bruce gabriel joe albert willie elijah randy vincent ralph bobby russell bradley philip eugene oscar liam oliver theo archie alfie finn callum connor declan ian neil
-nigel simon stuart graham trevor hugh martin colin derek mary patricia jennifer linda elizabeth barbara susan jessica karen sarah lisa nancy sandra betty ashley emily
-kimberly margaret donna michelle amanda melissa deborah stephanie rebecca laura helen sharon cynthia kathleen amy angela shirley brenda emma anna pamela nicole samantha
-katherine christine debra rachel carolyn janet maria olivia heather diane julie joyce ruth lauren kelly christina joan evelyn judith andrea hannah megan cheryl jacqueline
-martha teresa gloria sara janice abigail alice sophia sophie isabella charlotte amelia mia chloe lucy ella zoe wendy fiona gemma claire louise nora naomi molly eleanor
-harriet imogen paige michael david luke lewis owen fatima omar maya priya ravi anita sanjay`.split(/\s+/));
-  const AMBIG = new Set(`grace kate han ada akın aras arslan arzu aslan atlas ay ayaz ayla aziz bahar barış bilge bora buket can cemre cennet ceylan cihan damla defne demir deniz dilek doruk
+şule şükriye şükrü yılmaz`.split(/\s+/));
+  const NAMES = new Set([...TABAN_NAMES, ...`victor diana paula marcus felix edgar edith clara irene julian adrian dominic fraser hamish rory nina tara yvonne zara audrey beatrice bernard cecilia clive
+desmond doris dorothy ernest esther freya geoffrey gilbert gordon heidi hilary howard hugo ingrid isaac jasper jill jonah josephine keira leah leonard lydia
+mabel marjorie maureen maxwell melvin mildred nadine nathaniel neville norma penelope phoebe priscilla reginald rhys roland rosemary rupert sebastian seth sheila
+sylvia tessa tina ursula valerie vera wanda wilfred winifred berker abidin afra ahsen akgün alaattin arif asena asiye aslıhan asude asuman atıf atilla avni ayfer
+aytekin bahattin bahriye balkan bariş bedia bedirhan bedri begüm behçet behiye belkıs bengisu beren berfu bergen berkant berkin beste binnur birsen buğra burçak
+burçin cahide cankat cansel celil cevat ceyhun cihangir davut dilruba edanur ediz efekan elifnur eltaf emrullah enis enver ersoy ethem fahrettin fehmi feray
+feridun füsun göksel gülden gülenay gülfem halide halis hamdi hasibe haşim haydar hıdır ilkcan iskender kamuran korhan latif latife lütfi macide mahmure mecit
+melda memduh merih mete mihriban mirac müberra müjgan mükerrem müslüm nadire naile naim naime naki namık nazif nezahat nezih nigar nisanur nizamettin olcay onat
+pelinsu raşit reşit rıfat rümeysa saadettin sadi salim saniha seçil selman serhan sermin sertaç sevcan seyfi seyhan seyit sezai sezen sezin sıdıka simay suat
+sudenaz süheyla sümeyye şaban şadiye şerafettin şerif şevval şeyda şinasi teoman timuçin tolunay tuğberk tuncer turhan umutcan vahap vahide vasfi vecihi veysel
+veysi yıldıray zeynel ziynet zülküf tuana arya ecem ılgın tunay tunahan alpay altan altay ayberk aybüke aykan ayşenur bengü bennu bican birgül cengizhan james
+john robert william richard joseph thomas charles christopher daniel matthew anthony donald steven stephen andrew paul joshua kenneth kevin brian george timothy
+ronald jason edward jeffrey ryan jacob gary nicholas eric jonathan larry justin brandon benjamin samuel gregory alexander patrick raymond dennis jerry tyler
+aaron jose adam nathan henry zachary douglas peter kyle noah ethan jeremy walter christian keith roger terry sean gerald carl harold dylan arthur lawrence jesse
+bryan billy bruce gabriel joe albert willie elijah randy vincent ralph bobby russell bradley philip eugene oscar liam oliver theo archie alfie finn callum connor
+declan ian neil nigel simon stuart graham trevor hugh martin colin derek mary patricia jennifer linda elizabeth barbara susan jessica karen sarah lisa nancy
+sandra betty ashley emily kimberly margaret donna michelle amanda melissa deborah stephanie rebecca laura helen sharon cynthia kathleen amy angela shirley brenda
+emma anna pamela nicole samantha katherine christine debra rachel carolyn janet maria olivia heather diane julie joyce ruth lauren kelly christina joan evelyn
+judith andrea hannah megan cheryl jacqueline martha teresa gloria sara janice abigail alice sophia sophie isabella charlotte amelia mia chloe lucy ella zoe wendy
+fiona gemma claire louise nora naomi molly eleanor harriet imogen paige michael david luke lewis owen fatima omar maya priya ravi anita sanjay`.split(/\s+/)]);
+  const TABAN_AMBIG = new Set(`akın aras arslan arzu aslan atlas ay ayaz ayla aziz bahar barış bilge bora buket can cemre cennet ceylan cihan damla defne demir deniz dilek doruk
 doğan dursun duru ela emel emin emir ender esin ezgi fidan fırat gönül görkem gül güneş güven hacı hakkı hatun hayati hediye hikmet hilal ilkim inci
 kader kamil kaya kudret kumsal kuzey kıymet mahir mehtap meltem mesut metin mine mutlu nail nazlı nehir neşe nilüfer nimet nur onur oya pembe polat
 poyraz reyhan rüya saadet sadık safa savaş sedef sefa serap sevgi sevinç simge su sultan tayfun temel toprak tufan tuna ufuk ulaş umut veli yalın
 yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldırım yıldız zümrüt çağlar çağrı çiğdem çınar ömür öykü özgür ülkü ümit ırmak
-ışıl şafak şahin şebnem şeref şirin şükran
-adalet adil alev baki bayram coşkun çetin derin doğa ekin elmas eser evren evrim ferah gözde günay hale inan kamer medine memnune müjde nadir naz nazik nil okay satılmış
-seçkin  servet sıla tansu turan umay zafer tuğ irmak    ilgaz ılgaz rüzgar aydan scott frank jack austin jordan logan juan wayne mason roy leo harry
-carol victoria virginia madison mark chen wei`.split(/\s+/));
+ışıl şafak şahin şebnem şeref şirin şükran`.split(/\s+/));
+  const AMBIG = new Set([...TABAN_AMBIG, ...`grace kate han ada adalet adil alev baki bayram coşkun çetin derin doğa ekin elmas eser evren evrim ferah gözde günay hale inan kamer medine memnune müjde nadir
+naz nazik nil okay satılmış seçkin servet sıla tansu turan umay zafer tuğ irmak ilgaz ılgaz rüzgar aydan scott frank jack austin jordan logan juan wayne mason
+roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
   const STOP = new Set('mah mahallesi cad caddesi sok sokak sokağı bulvarı apt apartmanı bey hanım efendi bankası bank üniversitesi hastanesi holding şirketi lojistik teknoloji yazılım sigorta ticaret sanayi yetkili ilgili müşterimiz müdürüm müdür hocam ad soyad adı soyadı telefon şehir adres tarih türkiye istanbul ankara izmir'.split(' '));
   // Türkçe harf kullanılmadan yazılan ad ("SUKRU CELIK", "Ozgur Ozturk"): yalnız tam ad biçiminde (arkasında soyadı varken) ad sayılır.
   const AMBIG_F = new Set([...AMBIG, ...STOP].map(foldText)), NAMES_F = new Set([...NAMES, ...AMBIG].map(foldText).filter(x => x.length >= 4)), STOP_F = new Set([...STOP].map(foldText));
@@ -789,10 +792,10 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
         const head = block[0].s;
         const delim = ['\t', ';', '|', ','].map(d => [d, splitCells(head, d).length]).sort((a, b) => b[1] - a[1])[0];
         if (delim[1] >= 2) {
-          const cols = splitCells(head, delim[0]).map(c => COL_MAP.get(normHeader(c.t.replace(/["']/g, ''))) || (TEXT_NORM.has(normHeader(c.t.replace(/["']/g, ''))) ? 'AD' : null));
+          const cols = splitCells(head, delim[0]).map(c => COL_MAP.get(normHeader(c.t.replace(/["']/g, ''))) || (addName && TEXT_NORM.has(normHeader(c.t.replace(/["']/g, ''))) ? 'AD' : null));
           // Başlığı tanınmayan sütun: hücrelerinin çoğu bilinen bir adla başlayan ad yazılışıysa kişi sütunudur (vardiya çizelgesi, imza tablosu).
           const sat = block.slice(1).map(row => ({ o: row.o, c: splitCells(row.s, delim[0]) })), adlar = new Map();
-          if (on('AD') && delim[1] < 40) for (let i = 0; i < cols.length; i++) if (cols[i] === 'AD' || !cols[i]) {
+          if (addName && on('AD') && delim[1] < 40) for (let i = 0; i < cols.length; i++) if (cols[i] === 'AD' || !cols[i]) {
             let n = 0, ad = 0; const h = sat.map(x => { const c = x.c[i]; if (!c || x.c.length !== cols.length) return null; const q = c.t.match(/^[\s"]*/)[0].length, v = c.t.slice(q).replace(/[\s"]+$/, ''); if (!v) return null; n++; const a = x.o + c.a + q, m = nameAt(text, a), tam = m && m.b === a + v.length; if (tam && m.own && m.n > 1) ad++; return tam ? m : null; });
             if (cols[i] ? n > 0 : n > 2 && ad * 10 >= n * 6) { if (!cols[i]) cols[i] = 'KISI'; for (const m of h) if (m && (m.soy || m.n > 1)) adlar.set(m.a, m); }
           }
@@ -901,6 +904,35 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
     // "Kadir Hanım da (Küçükali) imzaladı": ayraçtaki soyadı.
     for (const m of text.matchAll(new RegExp(`(?:Bey|Hanım)(?: d[ae])? \\((${NW})\\)`, 'gu'))) { const a = m.index + m[0].length - m[1].length - 1, x = { a, b: a + m[1].length, n: 1, own: true }; if (!isPlain(m[1]) && !CITY_ONE.test(m[1]) && !COMPANY.test(m[1])) (nameish(m[1]) ? hits : ask).push(x); }
     return { hits, ask };
+  }
+  /* ---------------- Taban kuralı (dondurulmuş) ----------------
+   * 1.3.11'in ad bulma kuralı. DEĞİŞTİRİLMEZ, iyileştirilmez: yeni kural ne yaparsa yapsın bu kuralın gizlediği harf açılamaz (gizlenen = yeni ∪ taban, analyzeString).
+   * Yalnız aralık verir; kişi numarasına ve uyarılara karışmaz. Ad listesi büyürken TABAN_NAMES ve TABAN_AMBIG'e dokunulmaz.
+   */
+  const TABAN_LISTE = new Set([...TABAN_NAMES, ...TABAN_AMBIG].map(foldText).filter(x => x.length >= 4));
+  const TABAN_ETIKET = new RegExp(`(?:${L}(?:Sayın|Sn\\.|Dr\\.|Av\\.|Prof\\.|Doç\\.|Uzm\\.|Op\\.)\\s+|${L}(?:Ad(?:ı)?\\s*(?:ve\\s*)?Soyad(?:ı)?|İsim|Müşteri|Hasta|Danışan|Çalışan|Personel|Yetkili|Gönderen|Alıcı|Kişi|Sorumlu)\\s*:\\s*)(${CAP}(?:[ \\t]+${CAP}){0,2})`, 'gu');
+  const TABAN_DIZI = new RegExp(`${L}${CAP}(?:[ \\t]+${CAP}){0,5}`, 'gu'), TABAN_HITAP = new RegExp(`${L}(${CAP})(?=[ \\t]+(?:(?:Bey|Hanım)${R}|(?:Hn|Hnm|Bn)\\.))`, 'gu');
+  /** Dönüş: [{ prio, cat: 'AD', a, b, key }]. fullNames: önceden bilinen ad soyadlar · yerler(sözcük): metindeki yerleri · ara(adlar): ekli ve küçük harfli yazılışlar */
+  function tabanAdlari(text, fullNames, yerler, ara) {
+    const o = [], fulls = [], add = (prio, a, b, key) => o.push({ prio, cat: 'AD', a, b, value: text.slice(a, b), key: key || keyOf('AD', text.slice(a, b)) });
+    if (text.includes('\n')) tableCandidates(text, (prio, cat, a, b) => { if (cat === 'AD') add(prio, a, b); }, c => c === 'AD');
+    const name = (a, v, full) => { add(full ? 40 : 42, a, a + v.length); if (full) fulls.push(v); }, bilinen = w => TABAN_NAMES.has(tl(w)) || TABAN_AMBIG.has(tl(w));
+    for (const m of text.matchAll(TABAN_ETIKET)) { const keep = []; for (const x of m[1].split(/\s+/)) { if (isStop(x)) break; keep.push(x); } const v = keep.join(' '); if (v) name(m.index + m[0].length - m[1].length, v, v.includes(' ')); }
+    for (const m of text.matchAll(TABAN_DIZI)) {
+      const at = [], w = []; for (const x of m[0].matchAll(/[^ \t]+/g)) { w.push(x[0]); at.push(m.index + x.index); }
+      for (let i = 0; i < w.length;) {
+        const list = bilinen(w[i]), ascii = !list && plainAscii(w[i]) && TABAN_LISTE.has(foldText(w[i])); if (!list && !ascii) { i++; continue; }
+        let j = i + 1; while (j < w.length && (j - i < 3 || (j - i === 3 && bilinen(w[i + 1]) && bilinen(w[i + 2]))) && !isStop(w[j])) j++;
+        if (j - i > 1 || !(ascii || TABAN_AMBIG.has(tl(w[i])))) name(at[i], text.slice(at[i], at[j - 1] + w[j - 1].length), j - i > 1); i = j;
+      }
+    }
+    for (const m of text.matchAll(TABAN_HITAP)) add(43, m.index, m.index + m[1].length);
+    const all = new Set(fulls.concat(fullNames));
+    for (const full of all) { const w = full.split(/\s+/), key = keyOf('AD', full);
+      for (const x of new Set([w[0], w[w.length - 1]])) if (x.length > 2) for (const f of new Set([x, x.toLocaleUpperCase('tr'), x[0].toLocaleUpperCase('tr') + x.slice(1).toLocaleLowerCase('tr')])) for (const a of yerler(f)) add(41, a, a + f.length, key); }
+    const list = [...all], bare = list.filter(n => !list.some(q => q !== n && foldText(n).startsWith(foldText(q)) && SFX.test(foldText(n).slice(q.length))));
+    if (bare.length) for (const m of ara(bare)) if (m.sure) add(39, m.index, endOf(m), m.item.key);
+    return o;
   }
   const KISALTMA = /^(?:İK|İSG|BT|IT|HR|HSE|PDF|CSV|WMS|ERP|SAP|KVKK|SGK|KDV|OSB|AVM|KPI|TIR)$/; // "Hasan Su Bulut İK'ya iletecek"
   const GROUP_RE = new RegExp(`${L}${CAP}(?: ${CAP}){1,4}`, 'gu');
@@ -1033,12 +1065,13 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
       // Gizli "Ilgın Naz Güneş"in ilk adları bir arada ("Ilgın Naz Bey"): listede olmayan "Ilgın" açıkta kalmasın.
       if (ctx.own && ctx.own.pairs && (f => ctx.own.pairs.length > 200 || ctx.own.pairs.some(k => f.includes(k)))(foldText(text))) scan(GROUP_RE, m => { const w = m[0].split(' '); let a = m.index; while (w.length && isPlain(w[0])) a += w.shift().length + 1; while (w.length && isPlain(w[w.length - 1])) w.pop(); const v = w.join(' '), h = w.length > 1 && ctx.own.get(foldText(v)); if (h && h.side === 'ILK' && !besideName(text, a, a + v.length, ctx.own)) add(38, 'AD', a, a + v.length); });
       cands.fulls = [...fullNames];
-      const list = [...fullNames], bare = list.filter(n => !list.some(o => o !== n && foldText(n).startsWith(foldText(o)) && SFX.test(foldText(n).slice(o.length))));
-      if (bare.length) search(makeFinder(bare.map(v => ({ v, label: 'AD', key: keyOf('AD', v) }))), 39);
+      const list = [...fullNames], bare = list.filter(n => !list.some(o => o !== n && foldText(n).startsWith(foldText(o)) && SFX.test(foldText(n).slice(o.length)))), adAra = adlar => makeFinder(adlar.map(v => ({ v, label: 'AD', key: keyOf('AD', v) })));
+      let son = null; if (bare.length) { son = adAra(bare); const bul = son.find, tut = son; son.find = (x, y) => (tut.sonuc = bul.call(tut, x, y)); search(son, 39); }
+      if (/\p{Lu}/u.test(text)) cands.taban = tabanAdlari(text, ctx.tabanAd ? [...ctx.tabanAd, ...(ctx.fullNames || [])] : ctx.fullNames || [], yerler, adlar => (son && adlar.length === bare.length && adlar.every((x, i) => x === bare[i]) ? son.sonuc : adAra(adlar).find(text)));
     }
     // Gizlenen bir sayı (Adet 1005) IBAN'ın ya da telefonun içindeki dört haneyle aynıysa numarayı bölmez: numaranın bütünü gizlenir.
     const ids = cands.filter(c => !c.entity && ID_CATS.has(c.cat));
-    if (ids.length) { const near = cands.near, keep = cands.filter(c => !(c.entity && insideId(ids, c.a, c.b, c.value))); keep.near = near; keep.reversed = cands.reversed; keep.whole = cands.whole; keep.fulls = cands.fulls; keep.ask = cands.ask; return keep; }
+    if (ids.length) { const near = cands.near, keep = cands.filter(c => !(c.entity && insideId(ids, c.a, c.b, c.value))); keep.near = near; keep.reversed = cands.reversed; keep.whole = cands.whole; keep.fulls = cands.fulls; keep.ask = cands.ask; keep.taban = cands.taban; return keep; }
     return cands;
   }
   /** "0532 123 45 67", "+90 532 123 45 67" ve "532.123.45.67" aynı numaradır. */
@@ -1357,21 +1390,28 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
   function analyzeString(text, key, led, opts, withSuggestions, preCtx) {
     const ctx = preCtx || textCtx(key, led, opts), excluded = ctx.excluded;
     if (!preCtx && ctx.auto) ctx.own = ownParts(ctx.finder.items);
-    const taken = [], accepted = [];
-    const all = findCandidates(text, ctx), cands = all.sort((x, y) => x.prio - y.prio || x.a - y.a || (y.b - y.a) - (x.b - x.a));
-    for (const c of cands) {
-      if (c.b <= c.a || taken.some(t => c.a < t.b && c.b > t.a)) continue;
-      taken.push({ a: c.a, b: c.b }); accepted.push(c);
-    }
+    const all = findCandidates(text, ctx), byPrio = (x, y) => x.prio - y.prio || x.a - y.a || (y.b - y.a) - (x.b - x.a);
+    /** Öncelik sırasıyla çakışmayan adaylar; dolu: gizlenen harflerin haritası. */
+    const sec = list => { const dolu = new Uint8Array(text.length), kabul = []; for (const c of list.sort(byPrio)) { if (c.b <= c.a) continue; let i = c.a; while (i < c.b && !dolu[i]) i++; if (i < c.b) continue; dolu.fill(1, c.a, c.b); kabul.push(c); } return { dolu, kabul }; };
+    const taban = all.taban && all.taban.length ? all.filter(c => (c.entity ? c.prio < 2 : c.cat !== 'AD')).concat(all.taban) : null, { dolu: taken, kabul: accepted } = sec(all);
     const hits0 = Object.assign(all.near.slice(), { reversed: (all.reversed || []).filter(m => !excluded.has(m.item.key)), whole: all.whole }), rev = placeReversed(hits0, accepted.map(c => ({ index: c.a, text: text.slice(c.a, c.b), c, solid: !!c.part })));
     for (const m of rev.put) {
       const a = m.index, b = endOf(m), inside = x => x.a < b && x.b > a;
-      for (const l of [taken, accepted]) for (let i = l.length; i--;) if (inside(l[i])) l.splice(i, 1);
-      taken.push({ a, b }); accepted.push({ a, b, value: m.text, cat: m.item.label, entity: m });
+      for (let i = accepted.length; i--;) if (inside(accepted[i])) { taken.fill(0, accepted[i].a, accepted[i].b); accepted.splice(i, 1); }
+      taken.fill(1, a, b); accepted.push({ a, b, value: m.text, cat: m.item.label, entity: m });
     }
-    for (const x of rev.rest) { taken.push({ a: x.index, b: endOf(x) }); accepted.push({ a: x.index, b: endOf(x), value: x.text, rest: x.of.c }); }
+    for (const x of rev.rest) { taken.fill(1, x.index, endOf(x)); accepted.push({ a: x.index, b: endOf(x), value: x.text, rest: x.of.c }); }
+    const free = (a, b) => { for (let i = Math.max(0, a); i < b; i++) if (taken[i]) return false; return true; };
+    // DEĞİŞMEZ KURAL (yapısal): gizlenen = yeni ∪ taban. Taban kuralının gizleyip yeni kuralın açık bıraktığı her parça burada kapanır ve kendi numarasını alır.
+    if (taban) for (const c of sec(taban).kabul) {
+      if (excluded.has(c.entity ? c.entity.item.key : c.key || keyOf(c.cat, c.value))) continue;
+      for (let i = c.a; i < c.b; i++) if (!taken[i]) {
+        let j = i; while (j < c.b && !taken[j]) j++;
+        for (const m of text.slice(i, j).matchAll(c.cat === 'AD' ? /[\p{L}\p{N}](?:[^\t\r\n,;|]*[\p{L}\p{N}\p{M}])?/gu : /\S(?:[\s\S]*\S)?/gu)) { const a = i + m.index; accepted.push({ a, b: a + m[0].length, value: m[0], cat: c.cat, taban: 1 }); taken.fill(1, a, a + m[0].length); }
+        i = j;
+      }
+    }
     accepted.sort((x, y) => x.a - y.a);
-    const free = (a, b) => !taken.some(t => a < t.b && b > t.a);
     const parts = []; let last = 0;
     for (const s of accepted) {
       if (s.rest) { // kesilen parçanın kalan ucu: kendi kişisinin numarasını taşır
