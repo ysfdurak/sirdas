@@ -49,6 +49,13 @@ test('soyadı gizlenen satırda önündeki bilinmeyen ad sessiz kalmaz', () => {
   for (const ad of ['Ilgaz', 'Zorbey', 'Tunay', 'Berfu']) { const t = `Ayşe Tosun ile ${ad} Tosun kardeş.`, x = metin(['Ayşe Tosun'], t); assert.ok(!x.out.includes(ad) || x.sor.includes(ad), x.out + x.sor); }
 });
 
+test('kişiyi tanıtan sözün arkasındaki "ER, İBRAHİM" gizlenir; "Bölge", "Marka" arkasında bildirilir', () => {
+  for (const [ad, soy] of [['İbrahim', 'Er'], ['Nazan', 'Öz'], ['Sefa', 'Ak']]) for (const auto of [true, false]) {
+    for (const on of ['TESLİM ALAN', 'Dün', 'Sorumlu', 'Kontrol Eden', 'Vardiya Amiri']) { const t = `${on} ${soy.toLocaleUpperCase('tr')}, ${ad} yazıldı.`, x = metin([`${ad} ${soy}`], t, auto); assert.equal(acik(x.out), `${on} #, # yazıldı.`); assert.equal(x.geri, t); }
+    for (const on of ['Bölge', 'Marka', 'Fatma']) { const x = metin([`${ad} ${soy}`], `${on} ${soy}, ${ad} yazıldı.`, auto); assert.ok(x.out.includes(`${on} ${soy},`) && x.near.some(q => q.includes(soy)) || !x.out.includes(soy), x.out); }
+  }
+});
+
 test('iki ilk adlı, iki soyadlı kişi bütünüyle gizlenir; üç sözcüklü okuyuşun soyadı da aranmaya devam eder', () => {
   for (const [ad, s1, s2] of [['Burak Deniz', 'Aktaş', 'Doğan'], ['Mehmet Ali', 'Tosun', 'Demir'], ['Ayşe Su', 'Berker', 'Kaya']]) { const t = `${ad} ${s1} ${s2} geldi. ${s1} Bey ve ${s2} Bey aradı.`, x = metin([], t); assert.ok(!x.out.includes(s1) && !x.out.includes(s2), x.out); assert.equal(x.geri, t); }
   assert.match(metin([], 'Mehmet Ali Berker Depo sorumlusu').out, / Depo sorumlusu$/); // dördüncü sözcük ad değilse açık kalır

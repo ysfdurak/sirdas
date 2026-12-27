@@ -350,7 +350,7 @@
     function exactName(str, ws, i, j, b, x) {
       const upAt = p => /\p{Lu}/u.test(str[p]), a = ws[i].a, pre = str.slice(Math.max(0, a - 40), a), post = str.slice(b, b + 40);
       if (/[\p{L}\p{N}_@]$|[\p{L}\p{N}][-‐-―'’./\\]$|(?<!\p{L})\p{Lu}\p{M}*\.[ \u00a0]*$/u.test(pre) || /^(?:[@_/\\‐-―-]|\.[\p{L}\p{N}])/u.test(post)) return false;
-      if (/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{M}'’-]*[ \u00a0]+$/u.test(pre) && x.units > 1 && !/(?<!\p{L})(?:Sayın|Bay|Bayan|Doktor|Mr|Mrs|Ms)[ \u00a0]+$/u.test(pre) && !isPlain(pre.match(/([\p{L}\p{M}'’-]+)[ \u00a0]+$/u)[1])) return false;
+      if (/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{M}'’-]*[ \u00a0]+$/u.test(pre) && x.units > 1 && !/(?<!\p{L})(?:Sayın|Bay|Bayan|Doktor|Mr|Mrs|Ms)[ \u00a0]+$/u.test(pre) && !introduces(pre.match(/([\p{L}\p{M}'’-]+)[ \u00a0]+$/u)[1])) return false;
       // Soyadının hemen önünde bilinen bir ilk ad var: "ali Koç, Elif Su", 'Fatma "Fato" Koç, Elif Su'. Soyadı o kişinindir; gizlenmez, bildirilir.
       const before = x.cut && pre.match(/(?<![\p{L}\p{N}'’-])(\p{L}{3,})[ \u00a0]+(?:["“(][\p{L} .]{1,20}["”)][ \u00a0]+)?$/u); if (before && NAMES.has(tl(before[1]))) return false;
       if (!x.cut) return !(ws[i - 1] && ws[i - 1].w === x.last && /^\s*,/.test(str.slice(ws[i - 1].b, a))); // "Taş, Su D’Arcy Taş, Ali": ortadaki "Su D’Arcy Taş" iki ayrı kişinin parçası olabilir
@@ -612,6 +612,9 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     complainant complaint subject title description note notes comment comments status result address phone email mail record records no number code product item employee staff team role task project report list form meeting attendees present signed witness received delivered approved prepared by from to regards dear hello hi thanks  
     warehouse operations operation logistics quality control planning purchasing sales marketing finance human resources manager specialist supervisor officer coordinator director engineer assistant lead leader operator technician consultant representative analyst planner inspector clerk inventory`.split(/\s+/).filter(w => !NAMES.has(w) && !AMBIG.has(w)));
   const isPlain = w => NOTNAME.has(tl(w)) || NOTNAME.has(w.toLowerCase()) || isStop(w);
+  /** Arkasından kişi gelen söz: "TESLİM ALAN ER, İBRAHİM", "Sonra SU, Ebru aradı". "Bölge", "Marka", "Sıra" gibi arkasından başka şey de gelen söz sayılmaz. */
+  const BEFORE_NAME = new Set('alan eden veren onaylayan hazırlayan imzalayan şahit tanık müşteri personel çalışan yetkili sorumlu katılanlar katılımcılar gönderen alıcı kimden kime sayın merhaba selam sonra önce dün bugün yarın ayrıca ancak customer employee attendees present witness from to dear hello hi by then'.split(' '));
+  const introduces = w => BEFORE_NAME.has(tl(w)) || BEFORE_NAME.has(w.toLowerCase()) || (ROLE_END.test(tl(w)) && !nameish(w));
   const ROLE_END = /^(?:uzmanı|müdürü|yöneticisi|şefi|amiri|lideri|operatörü|elemanı|koordinatörü|direktörü|temsilcisi|asistanı|mühendisi|teknisyeni|danışmanı|başkanı|yardımcısı|memuru|görevlisi|sorumlusu|analisti|teknikeri|ustabaşı|formeni|bakıcısı|hemşiresi|öğretmeni|şoförü|sekreteri|satınalmacı|manager|analyst|planner|inspector|clerk|secretary|administrator|driver|specialist|supervisor|officer|coordinator|director|engineer|assistant|operator|technician|consultant|representative)$/;
   /** "Ad olabilir" diye sorulmayacak ikili ya da üçlü: bütün sözcükleri sıradan ya da son sözcüğü unvan ("Satın Alma Uzmanı"); içinde bilinen ad varsa yine sorulur. */
   const notName = v => { const w = v.split(/\s+/); return w.every(isPlain) || (!v.includes('\t') && ROLE_END.test(tl(w[w.length - 1])) && !w.some(nameish)) || (!v.includes('\t') && ROLE_END.test(w[w.length - 1].toLowerCase()) && !w.some(nameish)); };
