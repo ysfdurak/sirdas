@@ -163,12 +163,14 @@ test('MCP: gizlenen adın açıkta kalan parçası Word’de ve düz metinde say
 
 test('MCP: ters yazılmış ad bütünüyle gizlenir; gizlenemeyen parça supheli ve bakilacak alanlarında söylenir (sirdas-4-01, 4-02)', async () => {
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'sirdas-')), dir = path.join(tmp, 'd'), home = path.join(tmp, 'ev'); mkdirSync(dir); mkdirSync(home);
-  writeFileSync(path.join(dir, 'a.txt'), "Koç, Elif Su geldi.\nO'Brien, Sean aradı."); writeFileSync(path.join(dir, 'b.txt'), 'KOÇ Elif Su geldi.');
+  writeFileSync(path.join(dir, 'a.txt'), "Koç, Elif Su geldi.\nO'Brien, Sean aradı."); writeFileSync(path.join(dir, 'b.txt'), 'KOÇ Elif Su geldi.'); writeFileSync(path.join(dir, 'c.txt'), 'Kapı 3 dolu.');
   const client = new Client({ name: 'test', version: '1' });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(import.meta.dirname, 'sunucu.mjs'), dir], env: { ...process.env, SIRDAS_DIZIN: home }, stderr: 'pipe' }));
   try {
+    // Kullanıcı ad vermediyse özet "temiz" görünmez: yalnız otomatik bulunanların gizlendiği söylenir; ad verilince söylenmez.
+    const ilk = await client.callTool({ name: 'maskele_dosya', arguments: { dosya: path.join(dir, 'c.txt') } }); assert.match(ilk.content[0].text, /Yalnız otomatik bulunanlar gizlendi; kişi adlarını kontrol edin\./);
     const cagir = async f => { const r = await client.callTool({ name: 'maskele_dosya', arguments: { dosya: path.join(dir, f), terimler: ['Elif Su Koç', "Sean O'Brien"] } }), t = r.content.map(c => c.text).join(''); assert.ok(!r.isError, t); return JSON.parse(t); };
-    const a = await cagir('a.txt'); assert.match(a.onizleme, /^\[OZEL_1_SON\], \[OZEL_1_ILK\] geldi\.\n\[OZEL_2_SON\], \[OZEL_2_ILK\] aradı\.$/); assert.equal(a.ozet.supheli, 0);
+    const a = await cagir('a.txt'); assert.match(a.onizleme, /^\[OZEL_1_SON\], \[OZEL_1_ILK\] geldi\.\n\[OZEL_2_SON\], \[OZEL_2_ILK\] aradı\.$/); assert.equal(a.ozet.supheli, 0); assert.equal(a.ozet.uyari, undefined);
     // "KOÇ Elif Su" kesin değil: "Elif Su" ayrı ad diye gizlenir, açıkta kalan KOÇ sessiz geçilmez.
     const b = await cagir('b.txt'); assert.match(b.onizleme, /^KOÇ \[OZEL_1_ILK\] geldi\.$/); assert.equal(b.ozet.supheli, 1); assert.match(JSON.stringify(b.ozet.bakilacak), /KOÇ/);
   } finally { await client.close(); }

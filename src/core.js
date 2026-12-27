@@ -353,7 +353,6 @@
     function exactName(str, ws, i, j, b, x) {
       const upAt = p => /\p{Lu}/u.test(str[p]), a = ws[i].a, pre = str.slice(Math.max(0, a - 40), a), post = str.slice(b, b + 40);
       if (/[\p{L}\p{N}_@]$|[\p{L}\p{N}][-‐-―'’./\\]$|(?<!\p{L})\p{Lu}\p{M}*\.[ \u00a0]*$/u.test(pre) || /^(?:[@_/\\‐-―-]|\.[\p{L}\p{N}])/u.test(post)) return false;
-      if (x.cut && HITAP_PRE.test(pre) && HITAP_POST.test(post)) return false;
       if (/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{M}'’-]*[ \u00a0]+$/u.test(pre) && x.units > 1 && !/(?<!\p{L})(?:Sayın|Bay|Bayan|Doktor|Mr|Mrs|Ms)[ \u00a0]+$/u.test(pre) && !introduces(pre.match(/([\p{L}\p{M}'’-]+)[ \u00a0]+$/u)[1])) return false;
       // Soyadının hemen önünde bilinen bir ilk ad var: "ali Koç, Elif Su", 'Fatma "Fato" Koç, Elif Su'. Soyadı o kişinindir; gizlenmez, bildirilir.
       const before = x.cut && pre.match(/(?<![\p{L}\p{N}'’-])(\p{L}{3,})[ \u00a0]+(?:["“(][\p{L} .]{1,20}["”)][ \u00a0]+)?$/u); if (before && NAMES.has(tl(before[1]))) return false;
@@ -411,8 +410,6 @@
             if (x.order) { // "köprü mavi" iki ayrı sözcük olabilir; "Köprü, Mavi" ve "ÖZTÜRK Mehmet" addır
               if (sfx === 2) continue;
               for (let q = i; q <= j; q++) if (!upAt(ws[q].a)) sure = false;
-              // "Pınar Karabulut, Elif Keskinel": virgülün solundaki soyadının önünde bilinen bir ilk ad var, soyadı onundur. Gizli "Elif Karabulut"un numarası verilmez.
-              if (sure && /[,\t]/.test(str.slice(a, b))) { const once = str.slice(Math.max(0, a - 30), a).match(/(?<![\p{L}'’-])(\p{Lu}\p{L}+) $/u); if (once && nameish(once[1]) && !isPlain(once[1])) sure = false; if (HITAP_PRE.test(str.slice(Math.max(0, a - 12), a)) && HITAP_POST.test(str.slice(b, b + 8))) sure = false; }
               if (!sure && !str.slice(a, b).includes(',') && x.len < 8) continue;
             }
             if (!x.variant && cs !== x.cs.replace(SKIPMARK, '') && x.n < 2 && x.len < 5 && !soft) { sure = false; kind = 'spell'; }
