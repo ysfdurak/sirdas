@@ -34,6 +34,10 @@ test('ilk adı paylaşan, yanında başka soyadı olan ya da yan hücrede duran 
   }
 });
 
+test('tireli soyadının parçası gizli kişiye bağlanmaz', () => {
+  for (const soy of ['Tosun', 'Berker', 'Sezgin']) { const t = `Ayşe ${soy} geldi. ${soy}-Kaya ailesi aradı.`, x = metin([`Ayşe ${soy}`], t); assert.ok(!x.out.split('.')[1].includes(x.out.match(/^\[(AD_\d+)\]/)[1] + '_'), x.out); assert.equal(x.geri, t); }
+});
+
 const SOR = t => metin([], t).sor;
 test('sütun başlığı ve unvan "bu ad olabilir" diye sorulmaz (36 girdi)', () => {
   for (const t of ['Satın Alma Uzmanı', 'Kalite Kontrol Şefi', 'Bölge Satış Müdürü', 'Vardiya Amiri Yardımcısı', 'İnsan Kaynakları Temsilcisi', 'Üretim Planlama Sorumlusu', 'Depo Vardiya Amiri', 'Bakım Onarım Teknisyeni', 'Forklift Operatörü', 'Lojistik Operasyon Müdürü', 'Teslim Alan', 'Kontrol Eden', 'Warehouse Shift Supervisor', 'Quality Control Manager', 'Regional Sales Director', 'Senior Logistics Coordinator', 'Human Resources Specialist', 'Inventory Planning Analyst Assistant'])

@@ -1196,6 +1196,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     const f = foldText(v), x = foldText(s.value); if ((all.fulls || []).some(n => { const q = foldText(n); return q !== f && q !== x && (h.side === 'ILK' ? q.startsWith(x + ' ') : q.endsWith(' ' + x)); })) return null;
     const pre = text.slice(Math.max(0, s.a - 40), s.a).match(/(\p{Lu}[\p{L}'’-]*)[ \t\u00a0]+$/u), post = text.slice(s.b, s.b + 40).match(/^[ \t\u00a0]+(\p{Lu}[\p{L}'’-]*)/u);
     if (besideName(text, s.a, s.b, ctx.own)) return null;
+    if (/[-‐-―]/.test((text[s.a - 1] || '') + (text[s.b] || ''))) return null; // "Yılmaz-Kaya" başka bir soyadıdır
     // Aynı ilk adlar metinde başka bir soyadıyla da geçiyorsa ("Ilgaz Naz Yılmaz aradı") hangisi olduğu bilinmez.
     if (h.side === 'ILK') for (let i = text.indexOf(s.value); i >= 0; i = text.indexOf(s.value, i + 1)) { const m = text.slice(i + s.value.length, i + s.value.length + 40).match(/^[ \u00a0]+(\p{Lu}\p{L}*)/u); if (m && !isPlain(m[1]) && !f.startsWith(x + ' ' + foldText(m[1]))) return null; }
     // "KOÇ Elif Su": yanındaki sözcük kişinin kendi soyadıysa (önünde başka ad yoksa) bağ kurulur.
