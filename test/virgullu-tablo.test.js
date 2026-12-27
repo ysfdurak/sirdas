@@ -19,7 +19,7 @@ test('sirdas-5-01: ayrı Soyad ve Ad sütunu olan virgüllü metinde sütun kaym
   assert.equal(metin(['Elif Demir'], 'Elif Demir geldi. Demir, Elif gitti.').out, '[AD_1] geldi. [AD_1_SON], [AD_1_ILK] gitti.');
   for (const ad of ['Elif Su Koç', 'Elif Demir', 'Ferhat Er', "Sean O'Brien", 'Ayşe Nur Kaya Demir', 'Kerem Koç-Demir']) {
     const w = ad.split(' '), n = ad === 'Ayşe Nur Kaya Demir' ? 2 : 1, soy = w.slice(-n).join(' '), ilk = w.slice(0, -n).join(' '), B = x => x.toLocaleUpperCase('tr');
-    for (const c of [',', ', ', '\t']) for (const [s, i] of [[soy, ilk], [B(soy), ilk], [B(soy), B(ilk)], [soy.replace("'", '’'), ilk]]) {
+    for (const c of [',', ', ', '\t']) for (const [s, i] of [[soy, ilk], [B(soy), ilk], [B(soy), B(ilk)], [soy.replaceAll("'", '’'), ilk]]) {
       const t = `Soyad${c}Ad${c}Birim\n${s}${c}${i}${c}Depo\n${soy}${c}${ilk}${c}Ofis\nKara${c}Ali${c}Ofis`;
       for (const [x, oto] of [[metin([ad], t)], [metin([ad], t, { auto: true }), 1], [hucre([ad], t)]]) {
         assert.equal(ayrac(x.out, c[0]), ayrac(t, c[0]), `maskeli metinde sütun kaydı: ${JSON.stringify(x.out)}`);

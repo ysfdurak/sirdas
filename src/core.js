@@ -1065,8 +1065,13 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
    * yapıştırılmış tabloda sütun kaymaz, geri açılan metin girdinin yazılışına döner. Dönüş: parçalar ya da null (kullanıcı açık bıraktı).
    */
   const BREAKS = /([ \u00a0]*[,\t\r\n][\s,]*)/;
-  /** Eşleşmenin içindeki ayraç korunacak mı: virgül ve sekme her zaman; yalnız satır sonu varsa ancak iki satır da tablo satırı gibiyse (düz yazıda alt satıra geçen ad tek etikettir). */
-  const keepsBreak = (m, str) => /[,\t]/.test(m.text) || (/[\r\n]/.test(m.text) && [str.slice(0, m.index + m.text.search(/[\r\n]/)).split('\n').pop(), str.slice(m.index + m.text.lastIndexOf('\n') + 1).split('\n')[0]].every(l => /[,;\t|]/.test(l)));
+  /** Eşleşmenin içindeki ayraç korunacak mı: virgül her zaman; sekme satırda başka sekme varsa, satır sonu iki satır da tablo satırı gibiyse (düz yazıda sekmeyle ya da alt satıra bölünen ad tek etikettir). */
+  const keepsBreak = (m, str) => {
+    if (m.text.includes(',')) return true; if (!/[\t\r\n]/.test(m.text)) return false;
+    const pre = str.slice(0, m.index).split('\n').pop(), post = str.slice(endOf(m)).split('\n')[0];
+    if (!/[\r\n]/.test(m.text)) return /\t/.test(pre + post);
+    const inner = m.text.split(/\r?\n/); return /[,;\t|]/.test(pre + inner[0]) && /[,;\t|]/.test(inner[inner.length - 1] + post);
+  };
   function tagsFor(led, m, excluded, str) {
     const e = entryFor(led, m); if (excluded.has(e.key) || (e.parent && excluded.has(e.parent))) return null;
     if (m.own || e.part || /\d/.test(m.text) || !keepsBreak(m, str) || BREAKS.test(e.value)) return [{ t: e.token, v: m.text }];
