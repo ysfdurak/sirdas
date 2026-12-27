@@ -24,6 +24,9 @@ test('Türkçe harfsiz yazılan aynı ad tek numara alır; ikisi de verilmiş ik
   const x = calis('Ali Kıl geldi. Ali Kil gitti.', ['Ali Kıl', 'Ali Kil']), n = x.parts.filter(z => z.t).map(z => z.t); assert.notEqual(n[0], n[1], x.masked);
 });
 test('taban: harfsiz ya da bitişik ikinci yazılışta eskinin gizlediği açılmaz', () => {
+  assert.doesNotMatch(calis('James Koç-a@b.test geldi', ['James Koç']).masked, /a@b/); assert.doesNotMatch(calis('yazan: ayşe kaya-a@b.test', ['Ayşe Kaya']).masked, /a@b/);
+  assert.doesNotMatch(S.maskTexts(['James Koç-a@b.test/James', 'Koç’James KOÇ'], S.newKey(), { lang: 'tr', auto: true, manual: [] }).parts.map(S.partsToText).join('\n'), /a@b/);
+  assert.doesNotMatch(calis('Not: İsmail Yeşilyurt geldi. İsmail\tYeşilyurt'.replace('Yeşilyurt geldi', 'Yeşilyurt'.normalize('NFD') + ' geldi')).masked, /smail|ilyurt/);
   for (const [t, acik] of [['Incekara Elif\tİncekara', /[Iİ]ncekara|Elif/], ['Yesilyurt İsmail\tYeşilyurt', /Ye[sş]ilyurt|İsmail/], ['Yaman SuYamanSu', /Yaman|Su/], ["Rapor Demir'Hüseyin\tDemir", /Demir|Hüseyin/], ['Karahan Yesilyurt yok. İsmail\tYeşilyurt', /İsmail|Yeşilyurt/]]) assert.doesNotMatch(calis(t).masked, acik, t);
 });
 test('addan sonraki "T.C. No" ve İngilizce iyelik "s" gizlenmez', () => {

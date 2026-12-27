@@ -1472,7 +1472,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     const all = findCandidates(text, ctx), byPrio = (x, y) => x.prio - y.prio || x.a - y.a || (y.b - y.a) - (x.b - x.a);
     /** Öncelik sırasıyla çakışmayan adaylar; dolu: gizlenen harflerin haritası. */
     const sec = list => { const dolu = new Uint8Array(text.length), kabul = []; for (const c of list.sort(byPrio)) { if (c.b <= c.a) continue; let i = c.a; while (i < c.b && !dolu[i]) i++; if (i < c.b) continue; dolu.fill(1, c.a, c.b); kabul.push(c); } return { dolu, kabul }; };
-    const taban = all.taban && all.taban.length ? all.filter(c => (c.entity ? c.prio < 2 : c.cat !== 'AD')).concat(all.taban) : null, { dolu: taken, kabul: accepted } = sec(all);
+    const tb = all.taban || [], taban = ctx.auto && (tb.length || all.some(c => !c.entity && c.cat !== 'AD')) ? all.filter(c => (c.entity ? c.prio < 2 : c.cat !== 'AD')).concat(tb) : null, { dolu: taken, kabul: accepted } = sec(all);
     const hits0 = Object.assign(all.near.slice(), { reversed: (all.reversed || []).filter(m => !excluded.has(m.item.key)), whole: all.whole }), rev = placeReversed(hits0, accepted.map(c => ({ index: c.a, text: text.slice(c.a, c.b), c, solid: !!c.part })));
     for (const m of rev.put) {
       const a = m.index, b = endOf(m), inside = x => x.a < b && x.b > a;
@@ -1483,8 +1483,8 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     const free = (a, b) => { for (let i = Math.max(0, a); i < b; i++) if (taken[i]) return false; return true; };
     // DEĞİŞMEZ KURAL (yapısal): gizlenen = yeni ∪ taban. Taban kuralının gizleyip yeni kuralın açık bıraktığı her parça burada kapanır ve kendi numarasını alır.
     const ekler = new Set(taban ? taban.filter(c => c.prio === 39 && HARF.test(text[c.b - 1]) && HARF.test(text[c.b] || '')).map(c => c.b) : []);
-    // Ad adayları arasında eleme yapılmaz: biri ötekiyle çakıştı diye harfi açık kalmaz. Öteki türlerde (firma, adres) 1.3.11'in seçtiği parça geçerlidir.
-    if (taban) for (const c of sec(taban.slice()).kabul.filter(c => c.cat !== 'AD').concat(taban.filter(c => c.cat === 'AD')).sort((x, y) => x.a - y.a || y.b - x.b)) {
+    // Ad adayları arasında eleme yapılmaz: biri ötekiyle çakıştı diye harfi açık kalmaz. E-postanın ucu da gizli bir adla çakıştı diye açılmaz ("James Koç-a@b.test"). Öteki türlerde (firma, adres) 1.3.11'in seçtiği parça geçerlidir.
+    if (taban) for (const c of sec(taban.slice()).kabul.filter(c => c.cat !== 'AD' && c.cat !== 'EPOSTA').concat(taban.filter(c => c.cat === 'EPOSTA'), taban.filter(c => c.cat === 'AD')).sort((x, y) => x.a - y.a || y.b - x.b)) {
       if (!c.entity && c.cat === 'AD' && c.prio !== 41 && /\s/.test(c.value)) led.tabanAd.add(normValue(c.value));
       if (excluded.has(c.entity ? c.entity.item.key : c.key || keyOf(c.cat, c.value))) continue;
       for (let i = c.a; i < c.b; i++) if (!taken[i]) {
