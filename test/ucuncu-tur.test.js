@@ -27,7 +27,8 @@ test('sirdas-3-01: alt alta "Soyad, Ad" listesinde satır sonunu aşan eşleşme
     [G, 'Şahin, Mehmet\tKorkmaz, Mehmet', '<Şahin, Mehmet>\t<Korkmaz, Mehmet>'],
     [G, 'Şahin, Mehmet; Korkmaz, Mehmet', '<Şahin, Mehmet>; <Korkmaz, Mehmet>'],
     [G, 'ŞAHİN Mehmet\nKORKMAZ Mehmet', '<ŞAHİN Mehmet>\n<KORKMAZ Mehmet>'],
-    [G, 'Şahin, Mehmet Korkmaz, Mehmet', '<Şahin, Mehmet> <Korkmaz, Mehmet>'],
+    // Ayraçsız yan yana: "Mehmet Korkmaz" da okunabilir. Bütün harfler gizli kalır, yarılar kimsenin numarasını almaz (iki kişi aynı numarayı almaz kuralı).
+    [G, 'Şahin, Mehmet Korkmaz, Mehmet', '<Şahin>, <Mehmet> <Korkmaz>, <Mehmet>'],
     [['Necati Yıldız'], 'Yıldız, Necati\nYıldız, Necati', '<Yıldız, Necati>\n<Yıldız, Necati>'],
     [['Necati Yıldız'], 'Yıldız, Necati\nYıldız, Ali', '<Yıldız, Necati>\nYıldız, Ali'],
     [['John Brown', 'John Hill'], 'Brown, John / Hill, Rose', '<Brown, John> / Hill, Rose']]) for (const y of ['metinKapali', 'hucre', 'word']) assert.equal(goster(YOL[y](g, t)), b, y + ': ' + JSON.stringify(t));

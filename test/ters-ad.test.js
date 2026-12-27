@@ -82,9 +82,9 @@ test('çakışan kesin eşleşmelerin seçimi: çok sözcük açan ya da başka 
   // Kayıp sınırı: "Kaya, Ayşe Mehmet" gizli bir kişinin tam ters yazılışıdır (3 sözcük). "Mehmet Kaya"yı almak yalnız Kaya'yı kapatıp iki sözcüğü açardı. Arkasında bir soyadı daha durduğu için yarılar ayrı numara alır.
   assert.equal(bul(['Mehmet Kaya', 'Mehmet Yıldız', 'Mehmet Kaya Ayşe'], 'Kaya, Ayşe Mehmet Kaya'), '<Kaya>, <Ayşe Mehmet> Kaya');
   // Başka eşleşmenin sözcüğü: "Ayşe Nur Kaya Mehmet"i almak iki yeni sözcük kapatır ama gizli "Mehmet Yurt"un Yurt'unu açar.
-  assert.equal(bul(['Ayşe Demir', 'Ayşe Nur Kaya Mehmet', 'Mehmet Yurt'], 'Demir, Ayşe Nur Kaya Mehmet Yurt'), '<Demir, Ayşe> Nur Kaya <Mehmet Yurt>');
+  assert.equal(bul(['Ayşe Demir', 'Ayşe Nur Kaya Mehmet', 'Mehmet Yurt'], 'Demir, Ayşe Nur Kaya Mehmet Yurt'), '<Demir>, <Ayşe> Nur Kaya <Mehmet Yurt>');
   // İki adım: önce aynı kişinin ters yazılışı elenir. Metindeki düz ve tam "Kaya Demir Ayşe" bölünmez, 7 sözcüğün 6'sı gizlenir (tek adımda 5).
-  assert.equal(bul(['Kaya Demir Ayşe', 'Ayşe Demir'], 'Ayşe Kaya Demir Ayşe Demir Ayşe, Kaya'), 'Ayşe <Kaya Demir Ayşe> <Demir Ayşe, Kaya>');
+  assert.equal(bul(['Kaya Demir Ayşe', 'Ayşe Demir'], 'Ayşe Kaya Demir Ayşe Demir Ayşe, Kaya'), 'Ayşe <Kaya Demir Ayşe> <Demir Ayşe>, <Kaya>');
 });
 
 test('JSON alanı: sahibi aynı alanda gizlenen parça tek tek, sahibi başka alanda olan özet olarak bildirilir', () => {
