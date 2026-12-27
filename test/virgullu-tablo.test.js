@@ -37,11 +37,11 @@ test('parçalar doğru kişiye bağlanır, başka kişinin soyadını gizletmez'
   // Aynı soyadlı ve aynı sözcükleri taşıyan kişiler: her etiket anahtarda kendi yazısına ve kendi kişisine döner.
   const G = ['Ali Koç', 'Elif Su Koç', 'Su Elif Koç', 'Koç Ali'], t = 'Koç,Elif Su,1\nKoç,Su Elif,2\nKoç, Ali;\nKOÇ,Elif Su,3', x = metin(G.slice(0, 3), t);
   assert.equal(x.geri, t);
-  const E = Object.values(x.k.entries), kisi = tok => { const e = E.find(q => q.token === tok); return E.find(q => q.key === e.parent).value; }, L = x.out.split('\n').map(l => [...l.matchAll(/\[([A-Z_]+_\d+(?:_[A-Z]+)?)\]/g)].map(m => kisi(m[1])));
+  const E = Object.values(x.k.entries), kisi = tok => { const e = E.find(q => q.token === tok); return E.find(q => q.key === e.parent).value; }, L = x.out.split('\n').map(l => [...l.matchAll(/\[([A-Z_]+_\d+(?:_[A-Z]+(?:_\d+)?)?)\]/g)].map(m => kisi(m[1])));
   assert.deepEqual(L, [['Elif Su Koç', 'Elif Su Koç'], ['Su Elif Koç', 'Su Elif Koç'], ['Ali Koç', 'Ali Koç'], ['Elif Su Koç', 'Elif Su Koç']]);
   assert.equal(new Set(E.map(e => e.token)).size, E.length, 'aynı etiket iki değere verilmez');
   // Aynı ad iki ayrı yerden bölünmüş: "Kaya" ile "Nur Kaya" aynı _SON etiketini paylaşamaz.
-  const b = metin(['Ayşe Nur Kaya'], 'Kaya, Ayşe Nur;\nNur Kaya, Ayşe;'); assert.equal(b.geri, 'Kaya, Ayşe Nur;\nNur Kaya, Ayşe;'); assert.equal(new Set(b.out.match(/\[[A-Z]+_\d+(?:_[A-Z]+)?\]/g)).size, 4, b.out);
+  const b = metin(['Ayşe Nur Kaya'], 'Kaya, Ayşe Nur;\nNur Kaya, Ayşe;'); assert.equal(b.geri, 'Kaya, Ayşe Nur;\nNur Kaya, Ayşe;'); assert.equal(new Set(b.out.match(/\[[A-Z]+_\d+(?:_[A-Z]+(?:_\d+)?)?\]/g)).size, 4, b.out);
   // Aynı anahtarla sonraki metin: "Koç" parçası gizli değer sayılmaz, aynı kişi aynı etiketleri alır.
   const k = metin(['Elif Su Koç'], 'Koç, Elif Su').k, y = metin([], 'Mehmet Koç aradı\nKoç, Elif Su geldi', {}, k);
   assert.equal(y.out, 'Mehmet Koç aradı\n[AD_1_SON], [AD_1_ILK] geldi');
@@ -61,4 +61,54 @@ test('sirdas-5-05: telefonlu metin, JSON uyarısı, açık bırakılan sütun, k
   assert.deepEqual(S.toAOA(r.sheets[0])[1], ['[AD_1]', 'Koç, Elif Su izinli']);
   // "su" küçük harfliyse ad değildir: gizlenmez, sessiz de kalınmaz.
   const x = metin(['Elif Su Koç'], 'Koç, Elif su içti'); assert.equal(x.out, 'Koç, Elif su içti'); assert.ok(x.near.length);
+});
+
+/** Çıktıdaki kişi numaraları, satır satır: "[AD_1_SON_2], [AD_1_ILK]" → "AD_1". */
+const numaralar = out => out.split('\n').map(l => [...new Set([...l.matchAll(/\[([A-Z]+_\d+)(?:_(?:SON|ILK)(?:_\d+)?)?\]/g)].map(m => m[1]))].join('+'));
+
+test('sirdas-6-01: aynı kişinin bütün yazılışları aynı kişi numarasını taşır, yazılış aynen döner', () => {
+  const t = 'DEMİR, ELİF; 5 koli\nElif Demir; 3 koli\nYILMAZ, KEREM; 4 koli\nDEMİR, Elif; 2 koli\nDemir, Elif; 1 koli', G = ['Elif Demir', 'Kerem Yılmaz'], x = metin(G, t);
+  assert.equal(x.out, '[AD_1_SON_2], [AD_1_ILK_2]; 5 koli\n[AD_1]; 3 koli\n[AD_2_SON_2], [AD_2_ILK_2]; 4 koli\n[AD_1_SON_2], [AD_1_ILK]; 2 koli\n[AD_1_SON], [AD_1_ILK]; 1 koli'); assert.equal(x.geri, t);
+  // 300 kişi, dört yazılış karışık: satırdaki numara sayısı üreticideki kişi sayısına eşittir, iki kişi aynı numarayı almaz.
+  const AD = 'Elif Kerem Ali Suna Işıl İrem Can Ayşe Ömer Şule'.split(' '), SOY = "Demir Yılmaz Koç Er Kıl Kil O'Brien Kaya Şahin Öz Ilgaz İnce Taş Ak Yurt Çelik Ünlü Dağ Şen Toprak Uzun Aydın Güneş Işık Bulut Sarı Kurt Polat Avcı Tekin".split(' '), B = v => v.toLocaleUpperCase('tr');
+  const K = SOY.flatMap(s => AD.map(a => [a, s])), yaz = [([a, s]) => `${B(s)}, ${a}`, ([a, s]) => `${B(s)}, ${B(a)}`, ([a, s]) => `${s}, ${a}`, ([a, s]) => `${a} ${s}`];
+  const L = [0, 1, 2, 3].flatMap(j => K.map((k, i) => ({ i, t: yaz[(i + j) % 4](k) }))), y = metin(K.map(k => k.join(' ')), L.map(q => q.t + ';').join('\n')), no = numaralar(y.out), kim = new Map();
+  assert.equal(y.geri, L.map(q => q.t + ';').join('\n'));
+  L.forEach((q, n) => { if (!kim.has(q.i)) kim.set(q.i, no[n]); assert.equal(no[n], kim.get(q.i), `${q.t}: kişi iki numara aldı`); assert.match(no[n], /^AD_\d+$/); });
+  assert.equal(new Set(kim.values()).size, 300, 'iki kişi aynı numarayı aldı');
+});
+
+test('yalnız ı/i farkı olan iki kişi hiçbir yazılışta aynı numarayı almaz', () => {
+  const beklenen = ['KİL, Ali', 'KIL, Ali', 'Ali KIL', 'Ali KİL', 'Kil, Ali', 'Kıl, Ali'];
+  for (const G of [['Ali Kıl', 'Ali Kil'], ['Ali KIL', 'Ali KİL']]) for (const S1 of [G, G.slice().reverse()]) {
+    const x = metin(S1, beklenen.map(b => b + ';').join('\n')), n = numaralar(x.out); assert.equal(n[0], n[3]); assert.equal(n[0], n[4]); assert.equal(n[1], n[2]); assert.equal(n[1], n[5]); assert.notEqual(n[0], n[1]);
+  }
+  // "ALI KIL" ikisi de olabilir: birinin numarası verilmez.
+  const y = numaralar(metin(['Ali Kıl', 'Ali Kil'], 'Ali Kıl;\nAli Kil;\nALI KIL;\nKIL, ALI;').out); assert.equal(new Set(y).size, 3); assert.equal(y[2], y[3]);
+});
+
+test('sirdas-6-02: yazılış eki kısaltılmış ya da bozulmuş etiket açılır, açılamayan bildirilir', () => {
+  const { k } = metin(['Elif Demir'], 'DEMİR, ELİF geldi'), ac = t => { const r = S.restoreText(t, k, { lang: 'tr' }); return [S.restoredToText(r.parts), r.unknown]; };
+  for (const [t, b] of [['[AD_1]', 'Elif Demir'], ['[AD_1_SON]', 'Demir'], ['[AD_1_ILK]', 'Elif'], ['[AD_1_SON_2]', 'DEMİR'], ['[AD_1_SON_7]', 'Demir'], ['[AD_1_SOYAD]', 'Demir'], ['[AD_1_SOYADI]', 'Demir'], ['[AD_1_AD]', 'Elif'], ['[AD_1_LAST]', 'Demir'],
+    ['[ad_1_son_2]', 'DEMİR'], ['AD_1_SON_2', 'DEMİR'], ['[AD_1_ILK AD_1_SON]', 'Elif Demir'], ["[AD_1_SON_2]'in", "DEMİR'in"]]) assert.deepEqual(ac(t), [b, []], t);
+  for (const t of ['[AD_1_XYZ]', '[AD_1 ile görüşüldü]', '[AD_7_SOYAD]']) { const [m, u] = ac(t); assert.equal(m, t); if (t !== '[AD_7_SOYAD]') assert.equal(u.length, 1, t + ' sessiz kaldı'); }
+  assert.deepEqual(ac('[bir not] ve [2026]'), ['[bir not] ve [2026]', []]);
+});
+
+test('sirdas-6-03: çakışan anahtarlar birleşince bir kişinin parçası ötekinin numarasıyla karışmaz', () => {
+  const a = metin(['Ali Can Taş'], 'Taş, Ali Can').k, b = metin(['Elif Su Koç'], 'KOÇ, Elif Su').k, cakisan = S.keyClashes(a, b), k = S.mergeKeys(a, b);
+  assert.ok(cakisan.includes('AD_1_SON_2')); assert.ok(!Object.values(k.entries).some(e => /KOÇ|Elif/.test(e.value)));
+});
+
+test('sirdas-6-04: önceden duran etiket, açık bırakılan parça, yarı gizli sütun', () => {
+  // Girdide "[AD_1_SON]" zaten duruyorsa AD_1 numarası verilmez; duran söz olduğu gibi döner.
+  for (const t of ['[AD_1_SON] kolonu; Demir, Elif;', '[AD_1_SON_2] kolonu; DEMİR, Elif;']) { const x = metin(['Elif Demir'], t); assert.ok(!/\[AD_1[\]_]/.test(x.out.slice(x.out.indexOf(';'))), x.out); assert.equal(x.geri, t); }
+  // Kişinin numarası önceki metinde verilmişken aynı söz gelirse yazılış eki farklı olur, iki söz karışmaz.
+  const k0 = metin(['Elif Demir'], 'Elif Demir').k, z = metin([], '[AD_1_SON] kolonu; Demir, Elif;', {}, k0); assert.equal(z.geri, '[AD_1_SON] kolonu; Demir, Elif;'); assert.match(z.out, /; \[AD_1_SON_2\], /);
+  // Kullanıcının açık bıraktığı parça bir daha gizlenmez, kişinin öteki parçası gizli kalır.
+  const k1 = metin(['Elif Demir'], 'Demir, Elif').k; k1.excluded = [Object.values(k1.entries).find(e => e.token === 'AD_1_SON').key];
+  assert.equal(metin([], 'Demir, Elif geldi', {}, k1).out, 'Demir, [AD_1_ILK] geldi');
+  // Seçilmemiş sütunun yarısı "Demir, Elif" diye gizlendi, yarısı açık: sütun yarı gizli diye bildirilir.
+  const r = S.maskBook({ sheets: [S.makeSheet('S', [['Ad', 'Sorumlu'], ['Elif Demir', 'Demir, Elif'], ['Kerem Yılmaz', 'Yılmaz, Kerem'], ['z', 'Kaya, Ali'], ['z', 'Taş, Can']])] }, S.newKey(), CFG);
+  assert.deepEqual(r.near.half.map(h => [h.header, h.hidden, h.open]), [['Sorumlu', 2, 2]]);
 });

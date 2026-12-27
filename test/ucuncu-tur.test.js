@@ -15,7 +15,7 @@ const YOL = {
 /** Etiketleri kişi adıyla yazar ("<Şahin, Mehmet>"). Aynı kişinin virgülle ayrılmış iki parçası (soyadı, ad) tek kişi sayılır; ayrı kişilerinki birleşmez. */
 const goster = parts => {
   const o = []; for (let i = 0; i < parts.length; i++) { const p = parts[i], q = parts[i + 1], r = parts[i + 2]; if (typeof p === 'string') { o.push(p); continue; }
-    if (r && r.t && typeof q === 'string' && /^\s?,\s*$/.test(q) && /_SON$/.test(p.t) && r.t === p.t.replace(/_SON$/, '_ILK')) { o.push(`<${p.v}${q}${r.v}>`); i += 2; } else o.push(`<${p.v}>`); }
+    if (r && r.t && typeof q === 'string' && /^\s?,\s*$/.test(q) && /^(.*)_SON(?:_\d+)?$/.test(p.t) && r.t.replace(/_ILK(?:_\d+)?$/, '') === p.t.replace(/_SON(?:_\d+)?$/, '')) { o.push(`<${p.v}${q}${r.v}>`); i += 2; } else o.push(`<${p.v}>`); }
   return o.join('');
 };
 

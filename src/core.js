@@ -69,8 +69,15 @@
   /** Harf harf aynı mı? "BRIDGE" ile "Bridge" aynıdır; "kız" ile "kiz" ayrı değerdir. */
   function sameWriting(a, b) {
     a = normValue(a); b = normValue(b); if (a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) if (tl(a[i]) !== tl(b[i]) && !((a[i] === 'I' || b[i] === 'I') && lowCh(a[i]) === 'i' && lowCh(b[i]) === 'i')) return false;
+    for (let i = 0; i < a.length; i++) if (tl(a[i]) !== tl(b[i]) && !((a[i] === 'I' || b[i] === 'I') && a[i] !== 'İ' && b[i] !== 'İ' && lowCh(a[i]) === 'i' && lowCh(b[i]) === 'i')) return false;
     return true;
+  }
+  /** Yalnız ı/i farkını koruyan biçim: "KIL" kıl, "KİL" kil; aksan ve büyük harf farkı yok. İki ayrı kişinin adı buna göre ayrılır. */
+  const dotKey = x => evenApos(tl(x)).normalize('NFD').replace(/\p{M}/gu, '');
+  /** Yalnız ı/i farkı olan iki gizli addan (Ali Kıl, Ali Kil) metindeki hangisi: { item } ya da ayırt edilemiyorsa { vague }. */
+  function whichTwin(m) {
+    const ws = m.text.match(/\p{L}+/gu) || [], fit = it => { const v = it.v.match(/\p{L}+/gu) || [], d = new Set(v.map(dotKey)), f = new Set(v.map(foldText)); return ws.every(w => d.has(dotKey(w)) || !f.has(foldText(w))); };
+    const ok = [m.item, ...m.item.twins].filter(fit); return ok.length ? { ...m, item: ok[0] } : { ...m, vague: true };
   }
   const WORD = /[\p{L}\p{N}][\p{L}\p{N}\p{M}­​-‍⁠﻿]*/gu;
   const wordsOf = f => { const o = []; for (const m of f.matchAll(WORD)) o.push({ a: m.index, b: m.index + m[0].length, w: m[0].replace(SKIPMARK, '') }); return o; };
@@ -221,7 +228,7 @@
     const putDay = (d, it) => { if (!days.has(d)) days.set(d, it); const k = d.slice(d.indexOf('-') + 1); if (!monthDays.has(k)) monthDays.set(k, it); };
     const put = (ws, seps, o) => { let n = root; for (const w of ws) { let x = n.k.get(w); if (!x) n.k.set(w, x = { k: new Map(), t: null }); n = x; } n.t = n.t || [];
       // Aynı ilk sözcüğü paylaşan binlerce firma ("Firma 1 … A.Ş.") tek düğümde birikmesin: ad parçası için bir temsilci yeter.
-      const id = o.kind + (o.cap ? 'c' : '') + (o.order ? 'o' : '') + (o.strict ? 's' + o.cut : '') + (o.variant ? 'v' : o.cs + o.pre + o.post) + seps.join('|'); if (n.ids && n.ids.has(id)) return; (n.ids = n.ids || new Set()).add(id);
+      const id = o.kind + (o.cap ? 'c' : '') + (o.order ? 'o' : '') + (o.strict ? 's' + o.cut : '') + (o.variant ? 'v' : o.cs + o.pre + o.post) + seps.join('|'); const had = n.ids && n.ids.get(id); if (had) { const a = had.item, b = o.item; if (a !== b && a.v.length === b.v.length && dotKey(a.v) !== dotKey(b.v) && foldText(a.v) === foldText(b.v) && !(a.twins || []).includes(b)) (a.twins = a.twins || []).push(b); return; } (n.ids = n.ids || new Map()).set(id, o);
       n.t.push(Object.assign(o, { seps, n: ws.length })); size++; };
     const addNum = (n, it) => {
       if (!isFinite(n) || n === 0) return;
@@ -473,6 +480,7 @@
         }
         if (!inner && /%[0-9a-f]{2}/i.test(str)) findEncoded(this, str, out);
         if (!out.length) return out;
+        for (let i = 0; i < out.length; i++) if (out[i].item.twins && out[i].item.twins.length) out[i] = whichTwin(out[i]);
         const free = out.filter(m => !skip.some(([a, b]) => m.index < b && m.index + m.text.length > a));
         const pick = (list, taken) => { let last = -1, p = 0; return list.sort((x, y) => x.index - y.index || y.text.length - x.text.length).filter(m => { const e = m.index + m.text.length; while (p < taken.length && taken[p].index + taken[p].text.length <= m.index) p++; if (m.index < last || (p < taken.length && taken[p].index < e)) return false; last = e; return true; }); };
         const byPos = l => l.sort((x, y) => x.index - y.index), sure = settle(free.filter(m => m.sure && !m.strict), pick, str);
@@ -956,19 +964,20 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     return { total: own.length, list, left, piece: { rows: new Set(own.map(x => x.where.line)).size, n: own.length, words: sums.length, rest: sums.reduce((a, x) => a + x.n, 0) } };
   }
   /** Girdide maskelemeden önce duran köşesiz etiket benzeri metin (sütun adı AD_1, {AD_1}, <TEL_1>): yeni etiket bu adı almaz, geri açma buna dokunmaz. */
-  const BARE_TOKEN = /(?<![\p{L}\p{N}_[])([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST))?)(?![\p{L}\p{N}_])/gu;
+  const BARE_TOKEN = /(?<![\p{L}\p{N}_[])([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?)(?![\p{L}\p{N}_])/gu;
   const reserve = (set, v) => { v = String(v); if (v.indexOf('[') >= 0) for (const m of v.matchAll(TOKEN_IN_TEXT)) set.add(m[1]); if (/_\d/.test(v)) for (const m of v.matchAll(BARE_TOKEN)) set.add(m[1]); return set; };
-  const TOKEN_IN_TEXT = /\[\s*([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST))?)\s*\]/g;
+  const TOKEN_IN_TEXT = /\[\s*([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?)\s*\]/g;
 
   /** Bu hesaplama için defter: mevcut anahtarı okur, yenileri `fresh`e yazar. */
   /** İngilizce sayfada kendiliğinden bulunan türlerin etiketi de İngilizcedir: [NAME_1], [EMAIL_1]. Tür kodu (cat) değişmez. */
   const EN_TOKEN = { AD: 'NAME', EPOSTA: 'EMAIL', KART: 'CARD', TEL: 'PHONE', ADRES: 'ADDRESS', FIRMA: 'COMPANY', PLAKA: 'PLATE', TARIH: 'DATE', TUTAR: 'AMOUNT', TCKN: 'TURKISH_ID', VKN: 'TAX_NO', OZEL: 'CUSTOM', KAYIT_NO: 'RECORD_NO' };
-  const tokenType = token => token.replace(/_\d+(?:_(?:ILK|SON|FIRST|LAST))?$/, '');
+  const tokenType = token => token.replace(/_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?$/, '');
   function makeLedger(key, reservedTokens, lang) {
     const base = key.entries, fresh = {}, counts = {}, tokens = new Map(), partTokens = new Map(); // tokens: yalnız bu hesapta üretilenler
     const top = {};
-    for (const e of Object.values(base)) if (!e.part) { const p = tokenType(e.token); top[p] = Math.max(top[p] || 0, e.num); }
-    const alloc = cat => { let n = top[cat] || 0; do n++; while (reservedTokens && reservedTokens.has(cat + '_' + n)); top[cat] = n; return n; };
+    for (const e of Object.values(base)) if (!e.part) { const p = e.token.slice(0, -String(e.num).length - 1); top[p] = Math.max(top[p] || 0, e.num); }
+    const held = new Set([...(reservedTokens || [])].map(t => t.replace(/(_\d+)_(?:ILK|SON|FIRST|LAST)(?:_\d+)?$/, '$1'))); // metinde "[AD_1_SON]" duruyorsa AD_1 numarası da verilmez
+    const alloc = cat => { let n = top[cat] || 0; do n++; while ((reservedTokens && reservedTokens.has(cat + '_' + n)) || held.has(cat + '_' + n)); top[cat] = n; return n; };
     // "BRIDGE" ile "Bridge" Türkçe küçültmede ayrı düşer (brıdge/bridge); harf harf aynıysa aynı girdidir.
     let byFold = null;
     const index = e => { const f = foldText(e.value); if (!byFold.has(f)) byFold.set(f, []); byFold.get(f).push(e); };
@@ -992,17 +1001,20 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       count(k); return e;
     }
     /**
-     * Adın virgülle ya da satır sonuyla ayrılmış bir parçası ("Koç, Elif Su" → "Koç" ve "Elif Su"): kişinin etiketine bağlı [AD_1_SON], [AD_1_ILK].
-     * Yazılışı addakinden farklıysa ("KOÇ") ya da o etiket başka değere verilmişse kendi numarasını alır: her parça kendi yazılışına döner.
+     * Adın virgülle ya da satır sonuyla ayrılmış bir parçası ("Koç, Elif Su" → "Koç" ve "Elif Su"): [AD_1_SON], [AD_1_ILK].
+     * DEĞİŞMEZ KURAL: her parça kişinin kendi numarasını taşır. Yazılışı addakinden farklıysa ("KOÇ") sona yazılış eki gelir ([AD_1_SON_2]): kişi bağı
+     * kopmaz, yazılış aynen döner. canon: ek kısaltılırsa ([AD_1_SON]) açılacak asıl yazılış.
      * Anahtarı P| ile başlar: parça tek başına aranan bir değer olmaz, başka kişinin "Koç" soyadını gizletmez.
      */
-    function piece(e, text) {
-      const auto = !/^[VS]\|/.test(e.key), w = e.value.split(' '), side = (auto ? w[0] === text : e.value.startsWith(text + ' ')) ? 'ILK' : (auto ? w[w.length - 1] === text : e.value.endsWith(' ' + text)) ? 'SON' : null;
-      if (side) {
-        const token = e.token + '_' + (lang === 'en' ? { ILK: 'FIRST', SON: 'LAST' }[side] : side), old = byToken(token), k = auto ? e.key + '#' + side : 'P|' + e.key + '#' + side;
-        if (old ? old.key === k && old.value === text : !(reservedTokens && reservedTokens.has(token))) { if (!old) { fresh[k] = { key: k, cat: e.cat, value: text, num: e.num, part: side, parent: e.key, token }; partTokens.set(token, fresh[k]); } count(k); return old || fresh[k]; }
-      }
-      return get(e.cat, text, 'P|' + e.key + '=' + text, { value: text, parent: e.key });
+    function piece(e, text, first) {
+      const auto = !/^[VSP]\|/.test(e.key), w = e.value.split(' '), F = evenApos(foldText(text)), V = evenApos(foldText(e.value)), head = V.startsWith(F + ' '), tail = V.endsWith(' ' + F);
+      const side = head ? 'ILK' : tail || first ? 'SON' : 'ILK', canon = auto ? (side === 'ILK' ? w[0] : w[w.length - 1]) : head ? e.value.slice(0, text.length) : tail ? e.value.slice(-text.length) : null;
+      const token = e.token + '_' + (lang === 'en' ? { ILK: 'FIRST', SON: 'LAST' }[side] : side), taken = reservedTokens && reservedTokens.has(token), id = (auto ? '' : 'P|') + e.key + '#' + side;
+      const put = (key, tok, extra) => { const x = fresh[key] = Object.assign({ key, cat: e.cat, value: text, num: e.num, part: side, parent: e.key, token: tok }, extra); partTokens.set(tok, x); count(key); return x; };
+      if (canon === text) { const old = byToken(token); if (old && old.key === id && old.value === text) { count(id); return old; } if (!old && !taken) return put(id, token); }
+      const k = 'P|' + e.key + '#' + side + '=' + text, old = find(k); if (old) { count(k); return old; }
+      let n = 2; while (byToken(token + '_' + n) || (reservedTokens && reservedTokens.has(token + '_' + n))) n++;
+      return put(k, token + '_' + n, canon && !taken ? { canon } : {});
     }
     /** Metinden kalkan etiketin sayımını geri alır; hiç kullanılmayan yeni ad parçasını siler (etiketi doğru parçaya kalır). */
     function drop(token) {
@@ -1073,11 +1085,13 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     const inner = m.text.split(/\r?\n/); return /[,;\t|]/.test(pre + inner[0]) && /[,;\t|]/.test(inner[inner.length - 1] + post);
   };
   function tagsFor(led, m, excluded, str) {
-    const e = entryFor(led, m); if (excluded.has(e.key) || (e.parent && excluded.has(e.parent))) return null;
+    // Yalnız ı/i farkı olan iki kişiden hangisi olduğu anlaşılamıyor ("ALI KIL"): birinin numarası verilmez, kendi numarasını alır.
+    const name = m.vague ? normValue(m.text.split(BREAKS).filter((b, i) => !(i % 2)).reverse().join(' ')) : '', e = m.vague ? led.get(m.item.label, name, 'P|?=' + clean(name)) : entryFor(led, m);
+    if (excluded.has(e.key) || (e.parent && excluded.has(e.parent))) return null;
     if (m.own || e.part || /\d/.test(m.text) || !keepsBreak(m, str) || BREAKS.test(e.value)) return [{ t: e.token, v: m.text }];
     const bits = m.text.split(BREAKS); if (!bits.every((b, i) => i % 2 || /\p{L}/u.test(b))) return [{ t: e.token, v: m.text }];
     led.counts[e.key]--;
-    return bits.map((b, i) => { if (i % 2) return b; const p = led.piece(e, b); return excluded.has(p.key) ? b : { t: p.token, v: b }; });
+    return bits.map((b, i) => { if (i % 2) return b; const p = led.piece(e, b, !i); return excluded.has(p.key) ? b : { t: p.token, v: b }; });
   }
   function textCtx(key, led, opts) {
     const excluded = new Set(key.excluded), entries = allEntries(key, led.fresh);
@@ -2014,23 +2028,32 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   /* ---------------- 7. Geri açma ---------------- */
   const asciiUp = s => foldText(s).toUpperCase();
   /** Etiketin yapay zekânın bozduğu yazılışları: "[OPERASYON 1]", "[operasyon-1]", "[Müşteri1]" → OPERASYON_1 */
-  const tokenForm = s => asciiUp(s).replace(/[\s\\_‐-―-]+/g, '_').replace(/^_+|_+$/g, '').replace(/([A-Z])(\d+)((?:_(?:ILK|SON|FIRST|LAST))?)$/, '$1_$2$3');
+  const tokenForm = s => asciiUp(s).replace(/[\s\\_‐-―-]+/g, '_').replace(/^_+|_+$/g, '').replace(/_(ILK|SON|FIRST|LAST)(\d+)$/, '_$1_$2').replace(/([A-Z])(\d+)((?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?)$/, '$1_$2$3');
   /** Etiketten girdiye dizin. Çok hücreli işte bir kez kurulup opts.T ile verilir; her hücrede kurmak süreyi satır sayısının karesiyle büyütür. */
   function tokenIndex(key) {
-    const map = new Map(), cats = new Set();
-    for (const e of Object.values(key.entries)) { map.set(e.token, e); cats.add(e.cat); cats.add(tokenType(e.token)); }
-    return { map, cats };
+    const map = new Map(), cats = new Set(), base = [];
+    for (const e of Object.values(key.entries)) { map.set(e.token, e); cats.add(e.cat); cats.add(tokenType(e.token)); if (e.canon) base.push(e); }
+    // "[AD_1_SON_2]" yanıtta "[AD_1_SON]" diye kısaltılırsa addaki asıl yazılış açılır.
+    for (const e of base) { const token = e.token.replace(/_\d+$/, ''); if (!map.has(token)) map.set(token, { ...e, key: e.key + '#', token, value: e.canon }); }
+    /** Etiketin girdisi. Parça eki öteki dilde, uzun ([AD_1_SOYAD]) ya da olmayan yazılış numarasıyla yazılmışsa aynı kişinin o parçası. */
+    const get = tok => {
+      const e = map.get(tok), m = e ? null : tok.match(SIDE); if (!m || !map.has(m[1])) return e;
+      for (const x of SON_WORD.test(m[2]) ? ['SON', 'LAST'] : ['ILK', 'FIRST']) { const t = m[1] + '_' + x, y = (m[3] && map.get(t + m[3])) || map.get(t); if (y) return y; }
+      return undefined;
+    };
+    return { map, cats, get };
   }
-  const BRACKET = /\\?\[([^[\]\n]{1,160})\]|(?<![\p{L}\p{N}_[])([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST))?)(?![\p{L}\p{N}_])/gu;
+  const SON_WORD = /^(?:SON|LAST|SOY|SUR)/, SIDE = /^([A-Z][A-Z0-9_]*?_\d+)_(ILK|SON|FIRST|LAST|ILK_?ADI?|SON_?ADI?|SOY_?ADI?|SOY_?ISIM|ADI?|ISIM|FIRST_?NAME|LAST_?NAME|SURNAME|NAME)(_\d+)?$/;
+  const BRACKET = /\\?\[([^[\]\n]{1,160})\]|(?<![\p{L}\p{N}_[])([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?)(?![\p{L}\p{N}_])/gu;
   /** Köşeli parantezin içi: etiketler ve aralarındaki metin. "[OPERASYON_1, OPERASYON_2]" ve "[OPERASYON_1/2]" listedir. Dönüş: [{ e, tok, text } | metin] ya da null */
   function bracketParts(inner, T) {
-    const bits = inner.split(/(\s*(?:[,;/&+]|\s(?:ve|ile|veya|and|or)\s)\s*)/u), out = []; let cat = null, hit = 0;
+    const bits = inner.split(/(\s*(?:[,;/&+]|\s(?:ve|ile|veya|and|or)\s)\s*|\s+(?=\p{Lu}+_\d+))/u), out = []; let cat = null, hit = 0;
     for (let i = 0; i < bits.length; i++) {
       const b = bits[i]; if (i % 2) { out.push(b); continue; }
       let tok = tokenForm(b); if (/^\d+$/.test(tok) && cat) tok = cat + '_' + tok;
-      const ok = /^[A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST))?$/.test(tok), e = ok ? T.map.get(tok) : null, c = ok ? tok.replace(/_\d+(?:_(?:ILK|SON|FIRST|LAST))?$/, '') : null;
-      const strict = /^\s*\\?[A-Za-z][A-Za-z0-9\\]*(?:\\?_[A-Za-z0-9]+)*\\?_\d+(?:_(?:ILK|SON|FIRST|LAST))?\\?\s*$/i.test(b);
-      if (!e && !(ok && (strict || T.cats.has(c)))) return null;
+      const ok = /^[A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?$/.test(tok) || (SIDE.test(tok) && T.map.has(tok.match(SIDE)[1])), e = ok ? T.get(tok) : null, c = ok ? tokenType(tok.replace(SIDE, '$1')) : null;
+      const strict = /^\s*\\?[A-Za-z][A-Za-z0-9\\]*(?:\\?_[A-Za-z0-9]+)*\\?_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?\\?\s*$/i.test(b);
+      if (!e && !(ok && (strict || SIDE.test(tok) || T.cats.has(c)))) return null;
       if (c) cat = c; hit++; out.push({ e, tok, text: b });
     }
     return hit ? out : null;
@@ -2287,8 +2310,11 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     };
     for (const m of text.matchAll(BRACKET)) {
       if (m[2] && key.rec && key.rec.bare && key.rec.bare[m[2]] !== undefined) continue; // girdide zaten köşesiz duruyordu (sütun adı): dokunulmaz
-      const list = m[2] ? (T.map.get(m[2]) ? [{ e: T.map.get(m[2]), tok: m[2], text: m[2] }] : null) : bracketParts(m[1].replace(/\\$/, ''), T);
-      if (!list) continue;
+      const list = m[2] ? (T.get(m[2]) ? [{ e: T.get(m[2]), tok: m[2], text: m[2] }] : null) : bracketParts(m[1].replace(/\\$/, ''), T);
+      if (!list) { // "[AD_1 ile görüşüldü]": içinde bilinen etiket var ama açılamadı, sessiz kalınmaz
+        for (const x of asciiUp(m[1]).matchAll(/(?<![A-Z0-9_])[A-Z][A-Z0-9_]*?_\d+(?!\d)/g)) if (T.map.has(x[0]) && !(key.rec && key.rec.bare && key.rec.bare[x[0]] !== undefined)) { acc.unknown.add(m[1].trim()); break; }
+        continue;
+      }
       const toks = list.filter(x => typeof x !== 'string');
       for (const x of toks) if (!x.e) acc.unknown.add(x.tok); else if (off.has(x.e.cat)) acc.held.add(x.tok);
       const open = toks.filter(x => x.e && !off.has(x.e.cat)); if (!open.length) continue;
@@ -2372,7 +2398,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     const str = () => { TOK.lastIndex = i; const t = TOK.exec(src)[0], a = i; i += t.length; return { a, b: i, raw: t.slice(1, -1) }; };
     const text = ({ a, b, raw }, col) => {
       if (!/\d/.test(raw)) return;
-      const one = col && raw.match(/^\s*\[([^[\]\n]{1,80})\]\s*$/), e = one ? acc.T.map.get(tokenForm(one[1])) : null;
+      const one = col && raw.match(/^\s*\[([^[\]\n]{1,80})\]\s*$/), e = one ? acc.T.get(tokenForm(one[1])) : null;
       if (e && !acc.off.has(e.cat) && (e.n != null || e.lit)) { acc.done++; emit(a, b, [{ v: e.lit ? e.value : String(e.n), t: e.token, src: src.slice(a, b) }]); return; }
       const v = raw.includes('\\') ? JSON.parse('"' + raw + '"') : raw, sub = { ...acc, parts: [] }, whole = !!parseNumber(v, opts.lang) || !!parseDate(v);
       restorePlain(v, key, col ? { ...opts, place: { ...col, whole } } : { ...opts, numbers: false, dates: false, place: {} }, sub);
@@ -2442,7 +2468,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     if (typeof value !== 'string') return none;
     if (riskyLine(value)) return { value: neutralize(value), changed: 1, blocked: 1, unsure: [] };
     // Hücrenin tamamı tek etiketse ve değer Excel'de sayı ya da tarihse hücre yine sayı ya da tarih olur.
-    const one = (opts.typed || opts.at != null) && !(opts.off || []).length && value.match(/^\s*\\?\[([^[\]\n]{1,80})\]\s*$/), e1 = one ? (opts.T || tokenIndex(key)).map.get(tokenForm(one[1].replace(/\\$/, ''))) : null;
+    const one = (opts.typed || opts.at != null) && !(opts.off || []).length && value.match(/^\s*\\?\[([^[\]\n]{1,80})\]\s*$/), e1 = one ? (opts.T || tokenIndex(key)).get(tokenForm(one[1].replace(/\\$/, ''))) : null;
     const w = e1 ? writingAt(key, opts, e1.token, header) : undefined, [, lead, tail] = one ? value.match(/^(\s*)[\s\S]*?(\s*)$/) : [];
     if (w !== undefined) return { value: typeof w === 'string' ? lead + w.trim() + tail : w, changed: 1, entry: e1, unsure: [] };
     const form = opts.typed && e1 && formOf(key, e1, '', ''); if (form && form[0] !== TYPED) return { value: lead + form + tail, changed: 1, entry: e1, unsure: [] };
@@ -2589,7 +2615,9 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     return Object.assign(base, k, { scaled: heads(k.scaled), dated: heads(k.dated), sheetNames: k.sheetNames || {}, excluded: k.excluded || [] });
   }
   /** Yüklenen anahtarda bu oturumdakiyle aynı etiketi başka değere vermiş olanlar: [etiket]. Birleştirilince bu oturumun değeri geçerli kalır. */
-  function keyClashes(a, b) { const m = new Map(Object.values(a.entries).map(e => [e.token, e.key])); return Object.values(b.entries).filter(e => m.has(e.token) && m.get(e.token) !== e.key && !a.entries[e.key]).map(e => e.token); }
+  function keyClashes(a, b) { const other = clashOf(a); return Object.values(b.entries).filter(e => !a.entries[e.key] && other(e)).map(e => e.token); }
+  /** Girdinin etiketi, ya da ad parçasıysa kişisinin numarası, bu anahtarda başkasına mı ait? Parça yanlış kişinin numarasıyla girerse iki kişi karışırdı. */
+  function clashOf(key) { const m = new Map(Object.values(key.entries).map(e => [e.token, e.key])), is = (t, k) => m.has(t) && m.get(t) !== k; return e => is(e.token, e.key) || (!!e.parent && is(e.token.replace(/(_\d+)_(?:ILK|SON|FIRST|LAST)(?:_\d+)?$/, '$1'), e.parent)); }
   /** Birden çok anahtarı birleştirir (bu oturumda kullanıldıysa ilk anahtarın katsayısı ve kaydırması korunur). */
   function mergeKeys(into, other) {
     // Bu oturumda henüz sayı ölçeklenmediyse (tarih kaydırılmadıysa) yüklenen anahtarın katsayısı geçerli olur: eski dosyalar onunla açılır.
@@ -2598,10 +2626,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     if (!own('dated') && other.dated.headers.length) { into.dayShift = other.dayShift; into.dated.headers.push(...other.dated.headers); }
     for (const n in other.sheetNames) if (!into.sheetNames[n]) into.sheetNames[n] = other.sheetNames[n];
     if (other.rec) mergeRec(into, other.rec); else if (other.scaled.headers.length || other.dated.headers.length) mergeRec(into, { ...newRec(), partial: true });
-    for (const [k, e] of Object.entries(other.entries)) if (!into.entries[k]) {
-      const clash = Object.values(into.entries).some(x => x.token === e.token && x.key !== k);
-      if (!clash) into.entries[k] = e;
-    }
+    const other1 = clashOf(into), add = Object.entries(other.entries).filter(([k, e]) => !into.entries[k] && !other1(e)); for (const [k, e] of add) into.entries[k] = e;
     for (const k of other.excluded) if (!into.excluded.includes(k)) into.excluded.push(k);
     return into;
   }
