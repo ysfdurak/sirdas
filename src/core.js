@@ -987,8 +987,8 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
         const tabStop = (take, next) => m[0].includes('\t') && (() => { const q = text.slice(off).match(new RegExp('^' + take.map(escLit).join('[ \\t]+') + '([ \\t]+)' + escLit(next), 'u')); return !!q && q[1].includes('\t'); })();
         const skipSpace = () => { off += text.slice(off).match(/^[ \t\u00a0]*/)[0].length; };
         if (/(?<!\p{L})\p{Lu}['’]$/u.test(text.slice(Math.max(0, off - 3), off))) { off += w[0].length; i = 1; skipSpace(); } // "O'Connor": soyadının içindeki Connor ayrı ad değildir
-        // Hücre sınırında ad biter; arkadaki hücre kendi başına okunur. Eskiden iki hücre tek ad sanılıp gizleniyordu: o sözcükler listede olmasa da gizli kalır (zorla).
-        let zorla = false;
+        // Hücre sınırında ad biter; arkadaki hücre kendi başına okunur. Eskiden iki hücre tek ad sanılıp gizleniyordu: gizli kişinin o sözcüğü listede olmasa da gizli kalır (zorla).
+        let zorla = false; const gizliSoz = () => ctx.soz || (ctx.soz = new Set((ctx.gizli || ctx.finder.items).flatMap(it => [...wordSet(it.v)]))); // yalnız gizli kişilerin sözcükleri: "Bulut⇥Kapıda ödeme" açık kalır
         while (i < w.length) {
           const lw = tl(w[i]);
           const ascii = !nameish(w[i]) && plainAscii(w[i]) && NAMES_F.has(foldText(w[i]));
@@ -997,7 +997,7 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
             // Dört sözcük: "Mehmet Ali Can Yıldırım" üç ad bir soyaddır; ortadakiler ad değilse üçte durulur.
             while (j < w.length && (take.length < 3 || (take.length === 3 && (nameish(take[1]) || take[1].length < 5) && (nameish(take[2]) || (!w[j + 1] && !m[0].includes('\t') && !CITY_ONE.test(w[j]))))) && !isPlain(w[j]) && !titleWord(take, w[j], text) && !tabStop(take, w[j]) && !(take.length > 1 && KISALTMA.test(w[j]))) take.push(w[j++]);
             // "Burak Deniz Aktaş Doğan": iki ilk ad, iki soyadı. Üç sözcüklü okuyuşun soyadı da ("Aktaş") metnin başka yerinde yine aranır.
-            const hucre = j < w.length && take.length < 3 && !isStop(w[j]) && !(j - i > 1 && tabStop(take.slice(0, 1), take[1])), yan = hucre && tabStop(take, w[j]), tek = zorla || (hucre && take.length === 1);
+            const hucre = j < w.length && take.length < 3 && !isStop(w[j]) && !(j - i > 1 && tabStop(take.slice(0, 1), take[1])), yan = hucre && tabStop(take, w[j]), tek = zorla || (hucre && take.length === 1 && (gizliSoz().has(foldText(take[0])) || (yan && nameish(w[j]))));
             if (take.length === 4 && j === w.length - 1 && nameish(w[j]) && !isPlain(w[j]) && !m[0].includes('\t')) take.push(w[j++]);
             if (take.length > 3) fulls.push(take.slice(0, 3).join(' '));
             const real = text.slice(off).match(new RegExp('^' + take.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[ \\t\\u00a0]+'), 'u'));
@@ -1008,7 +1008,7 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
               if (sol && /[\p{Ll}\p{N},;:(]["“ ]*$/u.test(text.slice(Math.max(0, off - on1.length - 6), off - on1.length - 1))) { off -= on1.length + 1; real[0] = on1 + ' ' + real[0]; }
             }
             if (real && !icinde(off, off + real[0].length) && (take.length > 1 || tek || !(ascii || AMBIG.has(lw)))) name(off, real[0], take.length > 1);
-            zorla = yan && !isPlain(w[j]) && !CITY_ONE.test(w[j]); i = j; off += real ? real[0].length : take.join(' ').length; skipSpace(); continue;
+            zorla = yan && !isPlain(w[j]) && !CITY_ONE.test(w[j]) && gizliSoz().has(foldText(w[j])); i = j; off += real ? real[0].length : take.join(' ').length; skipSpace(); continue;
           }
           zorla = false; off += w[i].length; skipSpace(); i++;
         }
@@ -2003,7 +2003,7 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
       return o;
     };
     const eachOpen = fn => { for (const os of outSheets) { const drop = new Set(os.dropped); os.out.forEach((row, r) => row.forEach((v, c) => { if (v == null || v === '' || typeof v === 'boolean' || drop.has(c) || os.x.holes.has(`${r},${c}`)) return; fn(os, row, r, c, v); })); } };
-    const autoCtx = cfg.auto ? { excluded, auto: true, cats: new Set(cfg.cats || DEFAULT_CATS), finder: makeFinder([]), fullNames: allEntries(key).filter(e => e.cat === 'AD' && !e.part && e.value.includes(' ') && e.key.startsWith('AD|')).map(e => e.value) } : null;
+    const autoCtx = cfg.auto ? { excluded, auto: true, cats: new Set(cfg.cats || DEFAULT_CATS), finder: makeFinder([]), gizli: checkFinder.items, fullNames: allEntries(key).filter(e => e.cat === 'AD' && !e.part && e.value.includes(' ') && e.key.startsWith('AD|')).map(e => e.value) } : null;
     const wants = m => m.sure || (hideNear && !m.piece); // parça "belirsizleri de gizle" ile toptan gizlenmez: çoğu başka kişi, il ya da kurumdur
     // Adet sütunundaki 2000, gizlenen 2000 TL ile rastlantı olarak aynı olabilir: kendiliğinden etiketlenmez (miktarlar toplanabilsin), listelenir.
     const qtyCol = (os, c) => { os.qty = os.qty || {}; return c in os.qty ? os.qty[c] : (os.qty[c] = !os.sc.cols[c] && headKind(cellText(os.x.head[c])) === 'qty'); };
@@ -3189,7 +3189,7 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
       else if (r.action === 'drop') return undefined;
       return tag();
     }
-    const ctx = cfg.auto ? { excluded, auto: true, cats: new Set(cfg.cats || DEFAULT_CATS), finder: makeFinder([]), fullNames: allEntries(key).filter(e => e.cat === 'AD' && !e.part && e.value.includes(' ') && e.key.startsWith('AD|')).map(e => e.value) } : null;
+    const ctx = cfg.auto ? { excluded, auto: true, cats: new Set(cfg.cats || DEFAULT_CATS), finder: makeFinder([]), gizli: checkFinder.items, fullNames: allEntries(key).filter(e => e.cat === 'AD' && !e.part && e.value.includes(' ') && e.key.startsWith('AD|')).map(e => e.value) } : null;
     const wants = m => m.sure || (hideNear && !m.piece); // parça "belirsizleri de gizle" ile toptan gizlenmez: çoğu başka kişi, il ya da kurumdur
     const torn = []; // beş birimli adın açıkta kalan sözcükleri
     /** Seçilmemiş bir metni tarar: gizlenen değerler ve (istenirse) kişisel veriler. Dönüş: parçalar ya da null. */
