@@ -93,6 +93,7 @@ Aynı anahtar bütün biçimlerde geçerlidir: Excel'de `[OPERASYON_1]` olan de�
 
 ## Sınırlar
 - **Seçmediğin hücreler olduğu gibi gider.** Bağlam da ele verebilir: ad gizlense de bölge, tarih ve tutar birlikte bir operasyonu tanıtabilir.
+- **13 iş sözcüğü kişi adı sayılmaz.** Kişisel veriler kendiliğinden aranırken `Nakliye`, `Ofis`, `Depo`, `AŞ`, `Raf`, `Sevkiyat`, `Kat`, `Kalite`, `Rampa`, `Paket`, `Öğle`, `Belediye`, `Hasarlı` tek başına geçtiğinde açık kalır. Listeye yazdığın ya da belgede tam adıyla bulunan bir kişinin adında geçiyorsa gizlenir. Bedeli: soyadı bu sözcüklerden biri olan kişi belgede yalnız soyadıyla geçiyorsa açık kalabilir; adını listeye yaz.
 - **Gizlediğin adın tek sözcüğü başka yerde geçiyorsa gizlenmez, bildirilir.** `Ayşe Demir` gizliyken metindeki `Fatma Demir` olduğu gibi kalır (başka biri olabilir); kontrol adımı "Demir: adın bir parçası" diye kaç yerde ve hangi hücrede geçtiğini yazar, karar senindir. Böyle bir sözcük açıkta durduğu sürece "açık kalan yok" yazısı çıkmaz. Küçük harfli yaygın sözcükler (`demir kapı`) bildirilmez.
 - **Ölçekleme şifreleme değildir.** Oranlar korunduğu için tek bir gerçek değeri bilen biri katsayıyı bulabilir. Rakamın kendisi hassassa aralığa çevir ya da sütunu çıkar.
 - **Bu, takma adlandırmadır.** Anahtar var oldukça veri geri çevrilebilir, yani anonim sayılmaz. Kurum verisinde şirket kuralların ve KVKK yükümlülüklerin geçerliliğini korur.

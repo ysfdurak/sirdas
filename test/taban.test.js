@@ -17,6 +17,27 @@ test("1.3.11'in gizlediği yazılışlar gizli kalır (elle)", () => {
     ['Halil Hoca geldi. Hoca, Halil imzaladı.', /Halil|Hoca/], ['Halil Tezcan\tYork\t4', /Halil|Tezcan|York/], ['Sayın Oya Tezcan Rapor', /Oya|Tezcan|Rapor/], ['Sinem Koray İSG sınavı', /Sinem|Koray|İSG/]]) { const x = calis(t); assert.doesNotMatch(x.masked, acik, t); assert.equal(x.geri.replace(/\s+/g, ' '), t.replace(/\s+/g, ' ')); }
 });
 
+// Tek istisna: kullanıcının onayladığı 13 iş sözcüğü (27 Aralık 2026). Liste burada elle yazılıdır; koddaki liste büyürse aşağıdaki test kırmızı olur.
+const ONUC = 'nakliye ofis depo aş raf sevkiyat kat kalite rampa paket öğle belediye hasarlı'.split(' ');
+const istisna = (t, i) => { let a = i, b = i; while (a && /\p{L}/u.test(t[a - 1])) a--; while (b < t.length && /\p{L}/u.test(t[b])) b++; return ONUC.includes(t.slice(a, b).toLocaleLowerCase('tr')); };
+test('istisna listesi yalnız 13 sözcüktür', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/core.js'), 'utf8'); assert.deepEqual(src.match(/const ACIK_SOZ = new Set\('([^']+)'\.split/)[1].split(' '), ONUC);
+});
+const buyuk = x => x.toLocaleUpperCase('tr'), bas = x => (x === 'aş' ? 'AŞ' : x[0].toLocaleUpperCase('tr') + x.slice(1));
+test('13 iş sözcüğü tek başına kişi sanılınca açılır: ad arkasında, sütunda, etikette, büyük harfle ve ekle (13 sözcük)', () => {
+  for (const x of ONUC) for (const w of new Set([bas(x), buyuk(x)])) for (const [t, b] of [[`Ali Çelikel ${w} çıkışında`, `# ${w} çıkışında`], [`Ali Yılmaz ${w} tarafında`, `# ${w} tarafında`], [`Ali Çelikel\t${w}\t4\nOya Tezcan\t${w}\t5`, `#\t${w}\t4\n#\t${w}\t5`], [`Sorumlu: ${w}\nTel yok`, `Sorumlu: ${w}\nTel yok`], [`Ali Çelikel ${w}'da bekliyor`, `# ${w}'da bekliyor`]]) {
+    if (x === 'aş' && /^Ali .*AŞ/.test(t)) continue; // "Ali Çelikel AŞ" şirket adıdır, firma kuralı gizler
+    const y = calis(t); assert.equal(y.masked.replace(/\[AD_\d+\]/g, '#'), b, t); assert.equal(y.geri, t); }
+  for (const w of ['Depoda', 'Rampadan', 'Raflar', 'Ofiste', 'Pakette']) assert.equal(calis(`Ali Çelikel ${w} bekliyor`).masked, `[AD_1] ${w} bekliyor`);
+});
+test('sözcük kişi adıysa gizli kalır: listeye yazılmış, tam adın parçası, unvanlı, soyadı sütununda (13 sözcük)', () => {
+  for (const x of ONUC) { const w = bas(x), W = buyuk(x);
+    for (const [t, G] of [[`${w} Demir geldi. Dün Ali Yılmaz ${w} için aradı.`, [`${w} Demir`]], [`Ali Yılmaz ${w} geldi.`, [w]], [`Hakan ${w} geldi.`, []], [`Hakan ${W} imzaladı.`, []], [`Hakan\t${w}\t5`, []], [`Ayşe ${w} geldi. Müşteri: Ayşe ${w}`, [`Ayşe ${w}`]], [`Sayın ${w}, iyi günler`, []], [`Soyad;Ad\n${w};Ali\n${W};Oya`, []]]) { const y = calis(t, G); assert.doesNotMatch(y.masked, new RegExp(`(?<!\\p{L})(?:${w}|${W})(?!\\p{L})`, 'u'), `${t} → ${y.masked}`); assert.equal(y.geri.toLocaleLowerCase('tr'), t.toLocaleLowerCase('tr')); } }
+  for (const w of ['Paket', 'Kat', 'Rampa', 'Nakliye']) assert.doesNotMatch(calis(`Hakan ${w} geldi. ${w} imzaladı.`).masked, new RegExp(w)); // belgede bulunan kişinin soyadı tek başına da gizli
+  const k = S.newKey(), r = S.maskBook({ sheets: [S.makeSheet('S', [['Müşteri', 'Not'], ['Kat Demir', 'x'], ['Oya Tezcan', 'Ali Yılmaz Kat aldı']])] }, k, { auto: true, propagate: true, lang: 'tr', sheets: [{ hdr: true, include: true, cols: { 0: { action: 'tag' } }, cells: [], holes: [] }] }); assert.doesNotMatch(JSON.stringify(S.toAOA(r.sheets[0])), /Kat/);
+});
+test('listede olmayan iş sözcüğü ve ad olabilen sözcük gizli kalır', () => { for (const w of ['Usta', 'Kaya', 'Sabah', 'Kumaşçı', 'York', 'Vezne', 'Hangar', 'Katya', 'Rafet', 'Depocu']) assert.doesNotMatch(calis(`Ali Çelikel ${w} geldi`).masked, new RegExp(w), w); });
+
 let z = 271226; const R = () => { z = (z + 0x6D2B79F5) | 0; let q = Math.imul(z ^ z >>> 15, 1 | z); q = q + Math.imul(q ^ q >>> 7, 61 | q) ^ q; return ((q ^ q >>> 14) >>> 0) / 4294967296; }, sec = l => l[Math.floor(R() * l.length)];
 const AD = 'Ayşe Mehmet Zeynep Hasan Dilek Deniz Su Can Emre Jean Kaya Umut SELİN ŞEN Ozgur Zorbey Tiana Nurcan'.split(' '), SOY = "Demir Kılıç Usta Hoca Bey Öz Er Kaya Yıldız-Can O'Brien ÇELİK Toprak York Şahin Tosun Ay".split(' '), ARA = [' ', ' ', '  ', '\t', '\u00a0', ', ', ',', '\n', '; ', ' - ', "'"],
   SOZ = 'Anahtar Depo Raf Kapıda Müşteri: Teslim alan: Sayın * - • 1. Bey Hanım Usta geldi aradı ile İK Ankara 12 formu Soyad Ad Not (İade) yarın'.split(' ');
@@ -27,7 +48,7 @@ test('tabanın gizlediği her harf metin, Word paragrafı ve tablo hücresinde g
     const yerler = f => { const o = []; for (const m of t.matchAll(/[\p{L}\p{N}]+/gu)) if (m[0] === f) o.push(m.index); return o; }, ver = n % 2 ? G : [];
     const T = S.tabanAdlari(t, [], yerler, l => S.makeFinder(l.map(v => ({ v, label: 'AD', key: 'AD|' + v }))).find(t).kesin || []);
     const bak = (parts, yol) => { const g = new Uint8Array(t.length); let at = 0; for (const p of parts) { const v = typeof p === 'string' ? p : String(p.v); if (typeof p !== 'string') g.fill(1, at, at + v.length); at += v.length; } assert.equal(at, t.length, yol);
-      for (const c of T) for (let i = c.a; i < c.b; i++) if (/[\p{L}\p{N}]/u.test(t[i])) { harf++; assert.ok(g[i], `${yol}: ${JSON.stringify(t)} içinde "${c.value}" açık → ${S.partsToText(parts)}`); } };
+      for (const c of T) for (let i = c.a; i < c.b; i++) if (/[\p{L}\p{N}]/u.test(t[i]) && (g[i] || !istisna(t, i))) { harf++; assert.ok(g[i], `${yol}: ${JSON.stringify(t)} içinde "${c.value}" açık → ${S.partsToText(parts)}`); } };
     bak(calis(t, ver).parts, 'metin'); bak(S.maskTexts([t], S.newKey(), { auto: true, manual: ver.map(term => ({ term, label: 'AD' })) }).parts[0], 'word');
     if (!ver.length) { const r = S.maskBook({ sheets: [S.makeSheet('S', [['Kod', 'Not'], ['a', t]])] }, S.newKey(), { auto: true, lang: 'tr', sheets: [{ hdr: true, include: true, cols: {}, cells: [], holes: [] }] }).sheets[0].rows[1][1]; bak(r && r.p ? r.p : [String(r)], 'tablo'); }
   }
