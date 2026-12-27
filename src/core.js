@@ -134,14 +134,14 @@
   const canonNum = n => String(Number(Math.abs(n).toPrecision(12)));
   /** Bir sayı yazımının olası değerleri: "412.345" hem 412345 hem 412,345 olabilir. */
   function numReadings(body) {
-    const s = body.replace(/[   '’]/g, '');
+    const s = body.replace(/[ \u00a0\u2009\u202f'’]/g, '');
     if (/^\d+$/.test(s)) return [Number(s)];
-    const seps = s.match(/[.,]/g), last = seps[seps.length - 1], out = [];
+    const seps = s.match(/[.,]/g); if (!seps) return []; const last = seps[seps.length - 1], out = [];
     if (/^[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*$/.test(s)) out.push(Number(s.replace(/[.,]/g, '')));
     if (seps.filter(x => x === last).length === 1) { const i = s.lastIndexOf(last); out.push(Number(s.slice(0, i).replace(/[.,]/g, '') + '.' + s.slice(i + 1))); }
     return out;
   }
-  const NUM_RE = /(?<![\d.,])(?:\d{1,3}(?:[   '’]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)*)/g;
+  const NUM_RE = /(?<![\d.,])(?:\d{1,3}(?:[ \u00a0\u2009\u202f'’]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)*)/g;
   /** Metindeki sayılar: [{ index, text, ns:[olası değer], cur, odd }] (odd: kodun, tarihin ya da yüzdenin parçası olabilir) */
   function numbersIn(str) {
     const out = [];
@@ -158,7 +158,7 @@
     };
     for (const m of str.matchAll(NUM_RE)) {
       push(m.index, m[0]);
-      if (/[   '’]/.test(m[0])) for (const x of m[0].matchAll(/\d+(?:[.,]\d+)?/g)) push(m.index + x.index, x[0]);
+      if (/[ \u00a0\u2009\u202f'’]/.test(m[0])) for (const x of m[0].matchAll(/\d+(?:[.,]\d+)?/g)) push(m.index + x.index, x[0]);
     }
     return out;
   }
@@ -1269,16 +1269,34 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
   function allEntries(key, extra) { return Object.values(Object.assign({}, key.entries, extra || {})); }
 
   /* ---------------- Metin maskeleme ---------------- */
+  /** Beklenmedik hatada güvenli yön: incelenemeyen parça (satır, paragraf, hücre, alan) açık kalmaz, bütünüyle gizlenir; belgenin geri kalanı maskelenir. */
+  function gizliParca(led, str, lang) {
+    str = String(str); const v = str.trim(); if (!v) return [str]; const a = str.indexOf(v), e = led.get(lang === 'en' ? EN_TOKEN.OZEL : 'OZEL', v, 'P|!' + v, { value: v });
+    return [str.slice(0, a), { t: e.token, v }, str.slice(a + v.length)].filter(p => p !== '');
+  }
   /**
    * opts: { auto, cats:[], manual:[{term,label}] }
    * Dönüş: { parts:[string|{t,v}], masked, added, counts, suggestions }
    */
   function maskText(text, key, opts = {}) {
     const reserved = reserve(new Set(), text);
-    const led = makeLedger(key, reserved, opts.lang);
-    const res = analyzeString(text, key, led, opts, true);
+    let led = makeLedger(key, reserved, opts.lang), res;
+    try { res = analyzeString(text, key, led, opts, true); } catch { led = makeLedger(key, reserved, opts.lang); res = satirSatir(text, key, led, opts); }
     const log = recorder(led); log.parts(res.parts); log.end();
     return { ...res, masked: partsToText(res.parts), added: led.fresh, counts: led.counts, keyUpdates: { rec: log.rec } };
+  }
+  /** Metnin bütünü incelenemediyse satır satır: hata veren satır bütünüyle gizlenir. */
+  function satirSatir(text, key, led, opts) {
+    const out = { parts: [], near: [], maybe: [], suggestions: [] }; let ctx = null, at = 0;
+    try { ctx = textCtx(key, led, opts); if (ctx.auto) { ctx.own = ownParts(ctx.finder.items); ctx.allText = text; } } catch { ctx = null; }
+    text.split('\n').forEach((l, i) => {
+      if (i) out.parts.push('\n');
+      let r = null; if (ctx) try { r = analyzeString(l, key, led, opts, true, ctx); } catch { r = null; }
+      if (r) { const kay = x => ({ ...x, index: x.index + at }); out.parts.push(...r.parts); out.near.push(...r.near.map(kay)); out.maybe.push(...r.maybe.map(kay)); out.suggestions.push(...r.suggestions.filter(x => !out.suggestions.some(y => y.value === x.value))); }
+      else out.parts.push(...gizliParca(led, l, opts.lang));
+      at += l.length + 1;
+    });
+    out.suggestions = out.suggestions.slice(0, 8); return out;
   }
   /** Anahtardaki seçilmiş değerler (V|…), kullanıcının açtıkları hariç. */
   const numReadings0 = v => /^[-−]?\d+(?:\.\d+)?$/.test(v);
@@ -1722,7 +1740,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
         const A = amountsIn(str, [], undefined, days); for (const a of A.list) for (const r of a.rs) put('open', canonNum(r.n));
         for (const d of days) for (const x of d.days) put('openDays', x);
       },
-      parts(ps) { for (const p of ps) if (typeof p === 'string') this.text(p); this.forms(ps); },
+      parts(ps) { for (const p of ps) if (typeof p === 'string') try { this.text(p); } catch { rec.more = true; } this.forms(ps); }, // okunamayan açık metin kaydı eksik bırakır, maskelemeyi durdurmaz
       /** Aynı etiketin farklı yazılışları: "Ara: [TEL_1]" yerinde "+90 532 …" yazıyordu. Aynı yerde iki yazılış görülürse hangisi olduğu bilinemez, kaydedilmez. */
       forms(ps) {
         if (!led) return;
@@ -1761,9 +1779,10 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
   const RANGE = /[-−]?\d[\d.,]*(?:\s?(?:bin|milyon|milyar|k|m|bn))?\s?[-–—]\s?[-−]?\d[\d.,]*(?:\s?(?:bin|milyon|milyar|k|m|bn)(?!\p{L}))?/giu;
   /** Bir sayı yazımının okumaları, biçimiyle: [{ n, k (ondalık), grp, dec }]. "26,813" hem 26813 hem 26,813 olabilir. */
   function readNumber(body, lang) {
-    const sp = (body.match(/[   '’]/) || [''])[0], s = sp ? body.replace(/[   '’]/g, '') : body, tr = lang !== 'en';
+    const sp = (body.match(/[ \u00a0\u2009\u202f'’]/) || [''])[0], s = body.replace(/[ \u00a0\u2009\u202f'’]/g, ''), tr = lang !== 'en';
     if (/^\d+$/.test(s)) return [{ n: Number(s), k: 0, grp: sp, dec: tr ? ',' : '.' }];
-    const seps = s.match(/[.,]/g), last = seps[seps.length - 1], out = [];
+    const seps = s.match(/[.,]/g); if (!seps) return []; // okunamayan yazı sayı sayılmaz
+    const last = seps[seps.length - 1], out = [];
     if (!sp && /^[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*$/.test(s)) out.push({ n: Number(s.replace(/[.,]/g, '')), k: 0, grp: last, dec: last === '.' ? ',' : '.' });
     if (seps.filter(x => x === last).length === 1) { const i = s.lastIndexOf(last); out.push({ n: Number(s.slice(0, i).replace(/[.,]/g, '') + '.' + s.slice(i + 1)), k: s.length - i - 1, grp: sp || (seps.length > 1 ? seps[0] : ''), dec: last }); }
     return out;
@@ -2127,7 +2146,8 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
       return o;
     };
     const belki = []; // hücrelerdeki "aynı adı taşıyan başka biri olabilir" anmaları
-    const eachOpen = fn => { for (const os of outSheets) { const drop = new Set(os.dropped); os.out.forEach((row, r) => row.forEach((v, c) => { if (v == null || v === '' || typeof v === 'boolean' || drop.has(c) || os.x.holes.has(`${r},${c}`)) return; fn(os, row, r, c, v); })); } };
+    const eachOpen = fn => { for (const os of outSheets) { const drop = new Set(os.dropped); os.out.forEach((row, r) => row.forEach((v, c) => { if (v == null || v === '' || typeof v === 'boolean' || drop.has(c) || os.x.holes.has(`${r},${c}`)) return;
+      try { fn(os, row, r, c, v); } catch { const t = v.p ? v.p.map(p => (typeof p === 'string' ? p : String(p.v))).join('') : typeof v === 'string' ? v : cellText(os.x.sh.rows[r][c]); row[c] = { p: gizliParca(led, t, lang) }; os.changed++; } })); } }; // incelenemeyen hücre bütünüyle gizlenir
     if (cfg.auto) { led.tamAd = new Set(); eachOpen((os, row, r, c, v) => { if (typeof v === 'string' && v.length < 60 && /^[^\d]+ [^\d]+$/.test(v)) led.tamAd.add(clean(v)); }); for (const e of checkFinder.items) if (typeof e.v === 'string' && e.v.length < 60) led.tamAd.add(clean(e.v)); }
     const autoCtx = cfg.auto ? { excluded, hucre: true, tamAd: led.tamAd, auto: true, cats: new Set(cfg.cats || DEFAULT_CATS), finder: makeFinder([]), gizli: checkFinder.items, own: hitapSahibi(checkFinder.items), fullNames: allEntries(key).filter(e => e.cat === 'AD' && !e.part && e.value.includes(' ') && e.key.startsWith('AD|')).map(e => e.value) } : null;
     const wants = m => m.sure || (hideNear && !m.piece); // parça "belirsizleri de gizle" ile toptan gizlenmez: çoğu başka kişi, il ya da kurumdur
@@ -3098,7 +3118,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     const reserved = new Set();
     for (const t of texts) reserve(reserved, t);
     const led = makeLedger(key, reserved, opts.lang);
-    const run = () => { const ctx = textCtx(key, led, opts); if (ctx.auto) { ctx.own = ownParts(ctx.finder.items); ctx.allText = texts.join('\n'); } led.metin = ctx.allText || ''; return { ctx, rows: texts.map(t => (t && /[\p{L}\p{N}]/u.test(t)) ? analyzeString(t, key, led, opts, false, ctx) : { parts: [t], near: [] }) }; };
+    const run = () => { const ctx = textCtx(key, led, opts); if (ctx.auto) { ctx.own = ownParts(ctx.finder.items); ctx.allText = texts.join('\n'); } led.metin = ctx.allText || ''; return { ctx, rows: texts.map(t => { if (!t || !/[\p{L}\p{N}]/u.test(t)) return { parts: [t], near: [] }; try { return analyzeString(t, key, led, opts, false, ctx); } catch { return { parts: gizliParca(led, t, opts.lang), near: [] }; } }) }; };
     run();
     for (const k in led.counts) led.counts[k] = 0;
     const { ctx, rows } = run(), parts = rows.map(r => r.parts);
@@ -3331,7 +3351,8 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     const wants = m => m.sure || (hideNear && !m.piece); // parça "belirsizleri de gizle" ile toptan gizlenmez: çoğu başka kişi, il ya da kurumdur
     const torn = []; // beş birimli adın açıkta kalan sözcükleri
     /** Seçilmemiş bir metni tarar: gizlenen değerler ve (istenirse) kişisel veriler. Dönüş: parçalar ya da null. */
-    const spreadParts = (s, auto = true) => {
+    const spreadParts = (s, auto = true) => { if (typeof s !== 'string' || !s) return null; try { return spreadParts0(s, auto); } catch { stats.spread++; return gizliParca(led, s, lang); } }; // incelenemeyen alan bütünüyle gizlenir
+    const spreadParts0 = (s, auto) => {
       if (typeof s !== 'string' || !s) return null;
       let parts = [s], hit = false; const o = []; let last = 0;
       for (const m of finder.find(s)) {
