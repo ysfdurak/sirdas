@@ -101,7 +101,7 @@ test('yalnız ı/i farkı olan iki kişi hiçbir yazılışta aynı numarayı al
 test('sirdas-6-02: yazılış eki kısaltılmış ya da bozulmuş etiket açılır, açılamayan bildirilir', () => {
   const { k } = metin(['Elif Demir'], 'DEMİR, ELİF geldi'), ac = t => { const r = S.restoreText(t, k, { lang: 'tr' }); return [S.restoredToText(r.parts), r.unknown]; };
   for (const [t, b] of [['[AD_1]', 'Elif Demir'], ['[AD_1_SON]', 'Demir'], ['[AD_1_ILK]', 'Elif'], ['[AD_1_SON_2]', 'DEMİR'], ['[AD_1_SON_7]', 'Demir'], ['[AD_1_SOYAD]', 'Demir'], ['[AD_1_SOYADI]', 'Demir'], ['[AD_1_AD]', 'Elif'], ['[AD_1_LAST]', 'Demir'],
-    ['[ad_1_son_2]', 'DEMİR'], ['AD_1_SON_2', 'DEMİR'], ['[AD_1_ILK AD_1_SON]', 'Elif Demir'], ["[AD_1_SON_2]'in", "DEMİR'in"]]) assert.deepEqual(ac(t), [b, []], t);
+    ['[ad_1_son_2]', 'DEMİR'], ['AD_1_SON_2', 'DEMİR'], ['[AD_1_ILK AD_1_SON]', 'Elif Demir'], ['[ AD_1_SON ]', 'Demir'], ["[AD_1_SON_2]'in", "DEMİR'in"]]) assert.deepEqual(ac(t), [b, []], t);
   for (const t of ['[AD_1_XYZ]', '[AD_1 ile görüşüldü]', '[AD_7_SOYAD]']) { const [m, u] = ac(t); assert.equal(m, t); if (t !== '[AD_7_SOYAD]') assert.equal(u.length, 1, t + ' sessiz kaldı'); }
   assert.deepEqual(ac('[bir not] ve [2026]'), ['[bir not] ve [2026]', []]);
 });

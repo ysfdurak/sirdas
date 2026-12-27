@@ -2068,7 +2068,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   const BRACKET = /\\?\[([^[\]\n]{1,160})\]|(?<![\p{L}\p{N}_[])([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?)(?![\p{L}\p{N}_])/gu;
   /** Köşeli parantezin içi: etiketler ve aralarındaki metin. "[OPERASYON_1, OPERASYON_2]" ve "[OPERASYON_1/2]" listedir. Dönüş: [{ e, tok, text } | metin] ya da null */
   function bracketParts(inner, T) {
-    const bits = inner.split(/(\s*(?:[,;/&+]|\s(?:ve|ile|veya|and|or)\s)\s*|\s+(?=\p{Lu}+_\d+))/u), out = []; let cat = null, hit = 0;
+    const bits = inner.split(/(\s*(?:[,;/&+]|\s(?:ve|ile|veya|and|or)\s)\s*|(?<=\S)\s+(?=\p{L}+_\d+))/u), out = []; let cat = null, hit = 0;
     for (let i = 0; i < bits.length; i++) {
       const b = bits[i]; if (i % 2) { out.push(b); continue; }
       let tok = tokenForm(b); if (/^\d+$/.test(tok) && cat) tok = cat + '_' + tok;
