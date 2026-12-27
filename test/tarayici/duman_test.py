@@ -152,6 +152,41 @@ with sync_playwright() as p:
         ok(f'biri gizlenir, öteki bilerek açık kalır ({yol or "tr"})', '0532' not in x.inner_text('#outTable' if x.locator('#outTable').count() else '#preview') if x.locator('#outTable, #preview').count() else x.evaluate("true"))
         ok(f'ikisi de cevaplanınca yeşil yazı ({yol or "tr"})', x.locator('#checkBody .notice.ok').count() == 1)
         x.close()
+    # 27 Aralık 2026, üçüncü tur: ad parçası açıktayken yeşil yazı çıkmaz; bu türden tek satır görünür, ayrıntısı kapalıdır.
+    parca = lambda x: x.locator('#checkBody [data-rid="piece"]')
+    def sec(x, ad):
+        x.evaluate("a => { const t = document.getElementById('source'), k = t.value.indexOf(a); t.focus(); t.setSelectionRange(k, k + a.length); }", ad); x.click('#maskSel'); x.wait_for_timeout(1500)
+    def metinSayfasi(t, ad, yol=''):
+        x = b.new_page(locale='en-US' if yol else 'tr-TR', viewport={'width': 1280, 'height': 900}); x.on('pageerror', lambda q: hatalar.append('parça: ' + str(q)))
+        x.goto(URL + yol); x.wait_for_selector('table.grid td'); x.wait_for_timeout(400); x.click('#tabText')
+        if x.is_checked('#autoChk'): x.evaluate("document.getElementById('autoChk').click()")
+        x.fill('#source', t); x.wait_for_timeout(400); sec(x, ad); return x
+    for yol, soz, satir in (('', 'Demir: gizlediğin 1 adın parçası, başka satırlarda 2 kez', 'satır 1'), ('en/', 'Demir: part of 1 name you hid, appears 2 times in other rows', 'line 1')):
+        x = metinSayfasi('Ayşe Demir aradı.\nFatma Demir ve Demir ailesi gelecek.', 'Ayşe Demir', yol)
+        ok(f'metin: başka satırdaki parça tek satırla görünür, yeşil yazı yok ({yol or "tr"})', parca(x).count() == 1 and x.locator('#checkBody .notice').count() == 1 and x.locator('#checkBody .notice.ok').count() == 0)
+        ok(f'metin: ayrıntı kapalı gelir, sayısı doğru ({yol or "tr"})', not parca(x).locator('ul').is_visible() and soz in (parca(x).text_content() or ''))
+        x.fill('#source', 'Ayşe Demir aradı, Demir ailesi gelecek.'); x.wait_for_timeout(600)
+        ok(f'metin: aynı satırdaki parça da tek satır, satır numarasıyla ({yol or "tr"})', x.locator('#checkBody .notice').count() == 1 and satir in (parca(x).text_content() or '') and x.locator('#checkBody .notice.ok').count() == 0)
+        x.locator('#suggestBox button').last.click(); x.wait_for_timeout(600)
+        ok(f'metin: bilerek bırakınca söylenir, yeşil yazı yok ({yol or "tr"})', parca(x).count() == 0 and x.locator('#checkBody .notice.info').count() == 1 and x.locator('#checkBody .notice.ok').count() == 0)
+        x.fill('#source', 'Ayşe Demir aradı.'); x.wait_for_timeout(600)
+        ok(f'metin: açık parça yoksa yeşil yazı ({yol or "tr"})', x.locator('#checkBody .notice.ok').count() == 1)
+        x.close()
+    yapistir('Müşteri|Not\nAyşe Demir|tamam\nAli Kaya|Demir Hanım aradı', 0)
+    ok('tablo: parça başka satırdaysa da yeşil yazı yok, tek satır', yesil() == 0 and parca(pg).count() == 1)
+    kisi = os.path.join(tmp, 'kisi.docx')
+    with zipfile.ZipFile(kisi, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('word/document.xml', '<w:document><w:body>' + ''.join(f'<w:p><w:r><w:t>{t}</w:t></w:r></w:p>' for t in ('Ayşe Demir ile görüşüldü.', 'Demirin kapısı değişti.', 'Toplam 3 kapı.', 'Demirin faturası kesildi, Ayşenin onayı bekleniyor.')) + '</w:body></w:document>')
+    x = b.new_page(locale='tr-TR', viewport={'width': 1280, 'height': 900}); x.on('pageerror', lambda q: hatalar.append('belge: ' + str(q)))
+    x.goto(URL); x.wait_for_selector('table.grid td'); x.set_input_files('#file', kisi); x.wait_for_timeout(1500); sec(x, 'Ayşe Demir'); x.wait_for_timeout(1000)
+    ok('Word: kontrol paneli çizilir, parça tek satır, yeşil yazı yok', parca(x).count() == 1 and 'Demir: gizlediğin 1 adın parçası, başka satırlarda 2 kez' in (parca(x).text_content() or '') and x.locator('#checkBody .notice.ok').count() == 0)
+    ok('Word: indirme açık', x.is_enabled('#saveDoc') and x.is_enabled('#copyOut'))
+    # Panel herhangi bir nedenle çizilemezse: hata görünür, kopyalama ve indirme kapanır; neden geçince yeniden açılır.
+    x.evaluate("window.__tn = Sirdas.textNear; Sirdas.textNear = () => { throw new Error('deneme'); }; 0"); x.evaluate("document.getElementById('autoChk').click()"); x.wait_for_timeout(1500)
+    ok('panel çizilemezse hata yazar, indirme ve kopyalama kapalı', 'işlenemedi' in x.inner_text('#checkBody') and x.is_disabled('#saveDoc') and x.is_disabled('#copyOut'))
+    x.evaluate("Sirdas.textNear = window.__tn; 0"); x.evaluate("document.getElementById('autoChk').click()"); x.wait_for_timeout(1500)
+    ok('neden geçince panel ve indirme geri gelir', parca(x).count() == 1 and x.is_enabled('#saveDoc'))
+    x.close()
     # Excel eklentisi, sahte Excel'le: aynı çekirdek, hücre hücre geri açma ve seçim.
     e = b.new_page(locale='tr-TR'); e.on('pageerror', lambda q: hatalar.append('eklenti: ' + str(q)))
     e.route('https://appsforoffice.microsoft.com/**', lambda r: r.fulfill(path=os.path.join(REPO, 'test/eklenti/office-mock.js'), content_type='text/javascript'))

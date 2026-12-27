@@ -498,11 +498,26 @@
   /** Belirsiz eşleşmeler: değer, yeri ve nedeniyle listelenir; kullanıcı gizler ya da bakıp açık bırakır. Dönüş: yeşil yazıyı engeller mi */
   function renderNear(body, near) {
     if (state.hideNear && state.view !== 'text') body.append(notice('info', t('ck_nearOn'), null, [[t('undo'), () => { state.hideNear = false; refresh(); }]]));
-    if (!near || !near.total) return false;
-    const calc = near.calc || [], sig = JSON.stringify([near.total, near.list, (near.cols || []).map(c => [c.si, c.c]), calc.map(c => [c.si, c.c]), (near.half || []).map(c => [c.si, c.c, c.hidden, c.open])]);
+    if (!near) return false;
+    // Gizlenen adın açıkta kalan parçası: tek satır. Ayrıntı kapalı gelir; açılınca sözcük başına gruplu, kesilmeden.
+    const pcs = near.list.filter(x => x.kind === 'piece'), sums = near.list.filter(x => x.kind === 'pieceSum');
+    if (pcs.length || sums.length) {
+      const P = near.piece || { rows: pcs.length, rest: 0 }, n = notice(pcs.length ? '' : 'info', pcs.length ? t('ck_piece', { r: nf(P.rows), n: nf(pcs.length) }) : t('ck_pieceRest', { n: nf(sums.length) }));
+      n.dataset.rid = 'piece';
+      const d = document.createElement('details'), sm = document.createElement('summary'); sm.textContent = t('ck_pieceDet', { n: nf(pcs.length), w: nf(sums.length) }); d.append(sm);
+      const by = new Map(); for (const x of pcs) { const k = x.value.toLocaleLowerCase(LANG); if (!by.has(k)) by.set(k, { v: x.value, at: [] }); by.get(k).at.push(whereText(x.where)); }
+      const ul = document.createElement('ul');
+      for (const g of by.values()) { const li = document.createElement('li'); li.textContent = `${g.v} (${nf(g.at.length)}): ${[...new Set(g.at)].join(', ')}`; ul.append(li); }
+      if (sums.length) { const li = document.createElement('li'); li.textContent = t('ck_pieceOther'); ul.append(li); }
+      for (const x of sums) { const li = document.createElement('li'); li.textContent = t('ck_pieceSum', { w: x.value, k: nf(x.owners), n: nf(x.n) }); ul.append(li); }
+      d.append(ul); n.append(d); body.append(n);
+    } else if (near.left) body.append(notice('info', t('ck_nearLeft', { n: nf(near.left) })));
+    // Açıkta ad parçası varken (başka satırda olsa da) "açık kalan yok" denmez: özet satırı durur, yeşil yazı çıkmaz.
+    if (!near.total) return !!(pcs.length || sums.length || near.left);
+    const calc = near.calc || [], sig = JSON.stringify([near.total, near.list.filter(x => x.kind !== 'pieceSum'), (near.cols || []).map(c => [c.si, c.c]), calc.map(c => [c.si, c.c]), (near.half || []).map(c => [c.si, c.c, c.hidden, c.open])]);
     if (state.nearOk === sig) { body.append(notice('info', t('ck_nearLeft', { n: nf(near.total) }))); return true; }
     const hide = () => (state.propagate ? [[t('ck_fixNear'), () => { state.hideNear = true; refresh(); }], ok] : [ok]);
-    const ok = [t('ck_nearOk'), () => { state.nearOk = sig; renderAll(); }], cols = near.cols || [], half = near.half || [], cells = near.total - cols.length - calc.length - half.length;
+    const ok = [t('ck_nearOk'), () => { state.nearOk = sig; renderAll(); }], cols = near.cols || [], half = near.half || [], cells = near.total - cols.length - calc.length - half.length - pcs.length;
     // Sütunun bir kısmı gizli, bir kısmı açık (ilçe adı mahalle olarak da gizlenmiş): ya tamamı gizlenir ya tamamı açık kalır.
     for (const h of half) {
       const sh = state.book.sheets[h.si], sc = state.sheetCfg[h.si];
@@ -514,7 +529,7 @@
       const der = near.list.filter(x => x.kind === 'formula');
       if (der.length) body.append(notice('', t('ck_derived', { n: nf(der.length) }), der.slice(0, 25).map(x => `${x.value} (${whereText(x.where)})`), der.length === cells ? hide() : []));
       const by = new Map();
-      for (const x of near.list) if (x.kind !== 'formula') { const id = x.value + '\u0001' + x.kind; if (!by.has(id)) by.set(id, { x, at: [] }); by.get(id).at.push(whereText(x.where)); }
+      for (const x of near.list) if (x.kind !== 'formula' && x.kind !== 'piece' && x.kind !== 'pieceSum') { const id = x.value + '\u0001' + x.kind; if (!by.has(id)) by.set(id, { x, at: [] }); by.get(id).at.push(whereText(x.where)); }
       const items = [...by.values()].slice(0, 25).map(({ x, at }) => `${x.value} (${t('near_' + x.kind)}: ${at.slice(0, 4).join(', ')}${at.length > 4 ? ' ' + t('ck_nearMore', { n: nf(at.length - 4) }) : ''})`);
       const rest = cells - der.length - [...by.values()].slice(0, 25).reduce((a, b) => a + b.at.length, 0); if (rest > 0) items.push(t('ck_nearMore', { n: nf(rest) }));
       if (cells > der.length) body.append(notice('', t('ck_near', { n: nf(cells - der.length) }), items, state.view === 'text' ? [ok] : hide()));
@@ -530,10 +545,18 @@
     }
     return true;
   }
-  const whereText = w => w.label ? t('ck_leakLabel', { t: w.label }) : w.place ? w.place : w.path ? w.path : w.format ? t('ck_format') : w.cell ? t('ck_leakAt', { s: w.sheet, c: w.cell }) : t('ck_leakSheet', { s: w.sheet });
+  const whereText = w => w.line ? t('ck_line', { n: nf(w.line) }) : w.label ? t('ck_leakLabel', { t: w.label }) : w.place ? w.place : w.path ? w.path : w.format ? t('ck_format') : w.cell ? t('ck_leakAt', { s: w.sheet, c: w.cell }) : t('ck_leakSheet', { s: w.sheet });
   const leakItems = L => L.list.map(l => `${l.value} (${whereText(l.where)})`);
   const extrasText = x => ['charts', 'shapes', 'pivots', 'images'].filter(k => x && x[k]).map(k => t('rep_' + k, { n: nf(x[k]) })).join(', ');
+  /** Kontrol paneli çizilemezse çıktı denetlenmemiş demektir: kopyalama ve indirme kapanır, hata panelde yazar (27 Aralık 2026: panel boş kalmış, indirme açıktı). */
   function renderCheck() {
+    try { drawCheck(); } catch (e) {
+      console.error(e); $('facts').textContent = ''; $('checkBody').textContent = '';
+      $('copyOut').disabled = $('saveXlsx').disabled = $('saveDoc').disabled = true;
+      $('checkBody').append(notice('', t('ck_failed')));
+    }
+  }
+  function drawCheck() {
     const facts = $('facts'), body = $('checkBody'); facts.textContent = ''; body.textContent = '';
     const r = cur(), copyBtn = $('copyOut'), xl = $('saveXlsx'), sd = $('saveDoc');
     xl.hidden = state.view !== 'table' || !canSave();
@@ -598,8 +621,9 @@
       facts.append(fact(t('f_textSug'), nf(r.suggestions.length), t('f_textSugD')));
       if (!hidden) body.append(notice('', t('ck_nothing')));
       else {
-        const c = state.doc ? state.doc.check : { leaks: { total: 0 }, near: null }; // belgede son söz indirilecek dosyanın denetiminde
-        if (r.suggestions.length) body.append(notice('', t('ck_textSug')));
+        const tn = S.textNear(r.near, $('source').value, state.ignored), c = state.doc ? state.doc.check : { leaks: { total: 0 }, near: tn }; // belgede son söz indirilecek dosyanın denetiminde
+        const inPiece = new Set(tn.list.filter(x => x.kind === 'piece').map(x => S.clean(x.value))); // parçanın kendi satırı var, ikinci satır açılmaz
+        if (r.suggestions.some(x => !inPiece.has(S.clean(x.value)))) body.append(notice('', t('ck_textSug')));
         if (!c) { body.append(notice('info', t('ck_docChecking'))); return; }
         if (c.fail) { body.append(notice('', t('ck_docFail'))); return; }
         if (c.leaks.total) body.append(notice('', t('ck_leaks', { n: nf(c.leaks.total) }), leakItems(c.leaks)));

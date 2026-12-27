@@ -93,6 +93,7 @@ Aynı anahtar bütün biçimlerde geçerlidir: Excel'de `[OPERASYON_1]` olan de�
 
 ## Sınırlar
 - **Seçmediğin hücreler olduğu gibi gider.** Bağlam da ele verebilir: ad gizlense de bölge, tarih ve tutar birlikte bir operasyonu tanıtabilir.
+- **Gizlediğin adın tek sözcüğü başka yerde geçiyorsa gizlenmez, bildirilir.** `Ayşe Demir` gizliyken metindeki `Fatma Demir` olduğu gibi kalır (başka biri olabilir); kontrol adımı "Demir: adın bir parçası" diye kaç yerde ve hangi hücrede geçtiğini yazar, karar senindir. Böyle bir sözcük açıkta durduğu sürece "açık kalan yok" yazısı çıkmaz. Küçük harfli yaygın sözcükler (`demir kapı`) bildirilmez.
 - **Ölçekleme şifreleme değildir.** Oranlar korunduğu için tek bir gerçek değeri bilen biri katsayıyı bulabilir. Rakamın kendisi hassassa aralığa çevir ya da sütunu çıkar.
 - **Bu, takma adlandırmadır.** Anahtar var oldukça veri geri çevrilebilir, yani anonim sayılmaz. Kurum verisinde şirket kuralların ve KVKK yükümlülüklerin geçerliliğini korur.
 - **KVKK ne diyor?** Kurumun 5 Mart 2026 tarihli ["İş Yerlerinde Üretken Yapay Zekâ Araçlarının Kullanımı"](https://www.kvkk.gov.tr/Icerik/8674/is-yerlerinde-uretken-yapay-zeka-araclarinin-kullanimi) duyurusu, üretken yapay zekâya bilgi girerken "mümkünse anonimleştirilmiş, genelleştirilmiş, soyut anlatım" önerir ve kurumlara hangi araçların, hangi bilgilerle kullanılacağını yazan bir politika ve eğitim tavsiye eder. Sırdaş ham değeri yapay zekâya göndermeden maskeler; bu öneri yönünde bir adımdır. Ama sonuç takma adlıdır, anonim değildir ve kurum politikasının yerini tutmaz.

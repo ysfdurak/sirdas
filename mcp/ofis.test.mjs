@@ -371,3 +371,16 @@ test('yanıt dosyası: Excel ve Word’e hangi başlıkla eklenirse eklensin, t�
     bak(ek.map((_, i) => Number(hc[(i + 1) * 3 + 2].replace(/\./g, '').replace(',', '.'))), d, 'word');
   }
 });
+
+// Üçüncü tur (27 Aralık 2026, sirdas-3-02): özet satırı n ve owners olmadan aktarılınca kontrol paneli hata verip boş kalıyordu.
+test('Word: ad parçası özeti sayısıyla gelir; aynı biçim tabloda ve metinde de vardır', async () => {
+  // Elle sayım: 2. paragrafta "Demirin", 4. paragrafta "Demirin" ve "Ayşenin"; sahibi (1. paragraf) başka paragrafta. 5. paragrafta sahibi aynı yerde: "Demir ailesi".
+  const T = ['Ayşe Demir ile görüşüldü.', 'Demirin kapısı değişti.', 'Toplam 3 kapı.', 'Demirin faturası kesildi, Ayşenin onayı bekleniyor.', 'Ayşe Demir geldi, Demir ailesi bekliyor.'], opt = { manual: [{ term: 'Ayşe Demir', label: 'AD' }], auto: false, lang: 'tr' };
+  const m = await O.docMask(await word(T.map(t => P(R(t))).join('')), S.newKey(), opt), near = m.near;
+  assert.equal(m.leaks.total, 0); assert.equal(near.total, 1, 'yalnız sahibi aynı paragrafta olan sayılır');
+  assert.deepEqual(near.list.map(x => [x.value, x.kind, x.n, x.owners]), [['Demir', 'piece', undefined, undefined], ['Demir', 'pieceSum', 2, 1], ['Ayşe', 'pieceSum', 1, 1]]);
+  assert.ok(near.list.every(x => x.where && x.where.place), 'yer her satırda var'); assert.deepEqual(near.piece, { rows: 1, n: 1, words: 2, rest: 3 });
+  // Kullanıcının "açık kalsın" dediği sözcük listeden düşer, sayısı left'te kalır; toplam eksiye inmez.
+  const y = (await O.docMask(await word(T.map(t => P(R(t))).join('')), S.newKey(), { ...opt, ignored: ['demir', 'ayşe'], dry: true })).near;
+  assert.deepEqual([y.total, y.list.length, y.left], [0, 0, 4]);
+});
