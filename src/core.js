@@ -1008,14 +1008,15 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
       scan(new RegExp(`${L}(${CAP})(?=[ \\t]+(?:(?:Bey|Hanım)${R}|(?:Hn|Hnm|Bn)\\.))`, 'gu'), m => add(43, 'AD', m.index, m.index + m[1].length));
       // "Ahmet Yılmaz" bilindikten sonra tek başına "Yılmaz" açıkta kalmasın.
       const fullNames = new Set(fulls.concat(ctx.fullNames || []));
+      let dizin = null; // metindeki her sözcüğün yerleri: ad başına metni baştan taramak yerine bir kez kurulur
+      const yerler = f => { if (!/^[\p{L}\p{N}]+$/u.test(f)) { const o = []; scan(new RegExp(`${L}${escLit(f)}${R}`, 'gu'), m => o.push(m.index)); return o; } if (!dizin) { dizin = new Map(); for (const m of text.matchAll(/[\p{L}\p{N}]+/gu)) { const l = dizin.get(m[0]); if (l) l.push(m.index); else dizin.set(m[0], [m.index]); } } return dizin.get(f) || []; };
       for (const full of fullNames) {
         const w = words(full), parent = keyOf('AD', full);
         for (const [part, word] of [['ILK', w[0]], ['SON', w[w.length - 1]]]) {
           if (word.length < 3) continue;
-          const forms = [...new Set([word, word.toLocaleUpperCase('tr'), word[0].toLocaleUpperCase('tr') + word.slice(1).toLocaleLowerCase('tr')])].map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-          scan(new RegExp(`${L}(?:${forms.join('|')})${R}`, 'gu'), m => add(41, 'AD', m.index, m.index + m[0].length, { part, parent, parentValue: full }));
+          for (const f of new Set([word, word.toLocaleUpperCase('tr'), word[0].toLocaleUpperCase('tr') + word.slice(1).toLocaleLowerCase('tr')])) for (const a of yerler(f)) add(41, 'AD', a, a + f.length, { part, parent, parentValue: full });
           // Küçük harfli tek parça ("öztürk") sıradan sözcük de olabilir: gizlenmez, şüpheli listesine girer.
-          if (word.length >= 4 && !AMBIG.has(tl(word))) scan(new RegExp(`${L}${escLit(tl(word))}${R}`, 'gu'), m => cands.near.push({ index: m.index, text: m[0], item: { v: full, label: 'AD', key: parent }, sure: false, kind: 'name' }));
+          if (word.length >= 4 && !AMBIG.has(tl(word))) for (const a of yerler(tl(word))) cands.near.push({ index: a, text: tl(word), item: { v: full, label: 'AD', key: parent }, sure: false, kind: 'name' });
         }
       }
       // Bulunan ad metnin başka yerinde küçük harfle ya da ekli geçiyorsa ("ayşe yılmaz", "Mehmet Öztürkün") o da aynı kişidir.
