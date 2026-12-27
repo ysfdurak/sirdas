@@ -58,6 +58,7 @@ test('Türkçe harfsiz yazılan aynı ad tek numara alır; ikisi de verilmiş ik
   const x = calis('Ali Kıl geldi. Ali Kil gitti.', ['Ali Kıl', 'Ali Kil']), n = x.parts.filter(z => z.t).map(z => z.t); assert.notEqual(n[0], n[1], x.masked);
 });
 test('taban: harfsiz ya da bitişik ikinci yazılışta eskinin gizlediği açılmaz', () => {
+  assert.doesNotMatch(calis('Osman\tYeşilyurt kübra ığdır - HiOsman\tYeşilyurt\n* ').masked, /Osman|Yeşilyurt/);
   for (const t of ['Fatih\u00a0Çörekçi\n* Kaya KayaFatihÇörekçi\u200b', 'KayaFatihÇörekçi, Fatih\u00a0Çörekçi']) assert.doesNotMatch(JSON.stringify(tablo([['Kişi', 'Not'], ['Özlem Güneş', t], ['Fatih Çörekçi', 'yok']]).aoa), /Çörekçi|Fatih/);
   assert.doesNotMatch(calis('James Koç-a@b.test geldi', ['James Koç']).masked, /a@b/); assert.doesNotMatch(calis('yazan: ayşe kaya-a@b.test', ['Ayşe Kaya']).masked, /a@b/);
   assert.doesNotMatch(S.maskTexts(['James Koç-a@b.test/James', 'Koç’James KOÇ'], S.newKey(), { lang: 'tr', auto: true, manual: [] }).parts.map(S.partsToText).join('\n'), /a@b/);

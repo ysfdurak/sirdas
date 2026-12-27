@@ -1081,7 +1081,8 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
       // Adın ne ilk ne son sözcüğü bu yazılışın dışında geçiyorsa ekli, ters ya da harfsiz başka yazılışı yoktur, aranmaz.
       let duz = null; const kac = (t, x) => { let n = 0; for (let i = t.indexOf(x); i >= 0; i = t.indexOf(x, i + x.length)) n++; return n; };
       const ozel = /[\p{M}\u00ad\u200b-\u200d\u2060\ufeff]|%[0-9a-f]{2}/iu.test(text); // birleşen işaret, görünmez karakter ya da bağlantı kodu: sayım güvenilmez, hep aranır
-      const baskaYazilis = x => { if (ozel) return true; duz = duz || foldText(text); const w = x.split(/\s+/), n = kac(text, x); return kac(duz, foldText(w[0])) !== n || kac(duz, foldText(w[w.length - 1])) !== n; };
+      const sinirli = x => { let n = 0; for (let i = text.indexOf(x); i >= 0; i = text.indexOf(x, i + x.length)) if (!HARF.test(text[i - 1] || '') && !HARF.test(text[i + x.length] || '')) n++; return n; }; // "HiOsman Yeşilyurt" içindeki geçiş kendi başına değildir
+      const baskaYazilis = x => { if (ozel) return true; duz = duz || foldText(text); const w = x.split(/\s+/), n = sinirli(x); return kac(duz, foldText(w[0])) !== n || kac(duz, foldText(w[w.length - 1])) !== n; };
       let son = null; if (bare.length) { son = adAra(bare); const bul = son.find, tut = son; son.find = (x, y) => (tut.sonuc = bul.call(tut, x, y)); search(son, 39); }
       if (/\p{Lu}/u.test(text)) cands.taban = tabanAdlari(text, ctx.tabanAd ? [...ctx.tabanAd, ...(ctx.fullNames || [])] : ctx.fullNames || [], yerler, adlar => { const f = adlar.filter(x => !bare.includes(x) && baskaYazilis(x)), kesin = r => r.kesin || []; return (son ? kesin(son.sonuc) : []).concat(f.length ? kesin(adAra(f).find(text)) : []); }); // birbiriyle çakışan eşleşmeler elenmez: biri ötekini düşürüp harfini açmasın
     }
