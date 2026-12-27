@@ -407,6 +407,8 @@
             if (x.order) { // "köprü mavi" iki ayrı sözcük olabilir; "Köprü, Mavi" ve "ÖZTÜRK Mehmet" addır
               if (sfx === 2) continue;
               for (let q = i; q <= j; q++) if (!upAt(ws[q].a)) sure = false;
+              // "Pınar Karabulut, Elif Keskinel": virgülün solundaki soyadının önünde bilinen bir ilk ad var, soyadı onundur. Gizli "Elif Karabulut"un numarası verilmez.
+              if (sure && str.slice(a, b).includes(',')) { const once = str.slice(Math.max(0, a - 30), a).match(/(?<![\p{L}'’-])(\p{Lu}\p{L}+) $/u); if (once && nameish(once[1]) && !isPlain(once[1])) sure = false; }
               if (!sure && !str.slice(a, b).includes(',') && x.len < 8) continue;
             }
             if (!x.variant && cs !== x.cs.replace(SKIPMARK, '') && x.n < 2 && x.len < 5 && !soft) { sure = false; kind = 'spell'; }
@@ -558,7 +560,7 @@
   // Sık Türkçe ilk adlar (19 Aralık 2026: TÜİK'in il ve yıl bazında yayımladığı en sık 30 ad tabloları (genel ve yeni doğan)
   // ile yaygın adlardan derlendi). Sözcük anlamı da olan adlar AMBIG'de: yalnız arkasından büyük harfli bir sözcük gelince ad sayılır.
   // Ay ve gün adı olan adlar (Kasım, Eylül, Cuma, Şaban, Bayram) bilerek yok: "15 Kasım Pazartesi" ad sanılır.
-  const NAMES = new Set(`abdulbaki abdulkadir abdulkerim abdullah abdulsamet abdurrahim abdurrahman abdülkadir adem adnan ahmet akif aleyna ali almina alp alparslan alpaslan
+  const NAMES = new Set(`berker abdulbaki abdulkadir abdulkerim abdullah abdulsamet abdurrahim abdurrahman abdülkadir adem adnan ahmet akif aleyna ali almina alp alparslan alpaslan
 alper alperen alya anıl arda asaf asel aslı atakan aybars aygül aykut aylin aynur aysel aysu aysun aytaç ayten ayşe ayşegül ayşen azade azize azra
 bahadır baran bartu batuhan batın bedriye bekir belgin belma berat berfin beril berk berkan berkay berke berna berrin betül beyza bilal birkan birol
 burak burcu burhan buse bülent bünyamin büşra cafer cahit canan caner cansu celal celalettin cem cemal cemil cemile cengiz cenk ceren cevdet ceyda
@@ -585,13 +587,32 @@ tuncay turgay turgut tuğba tuğrul tuğçe tülay tülin tümer türkan türker
 yakup yalçın yaren yasemin yasin yasir yağız yeliz yener yeşim yiğitcan yunus yurdagül yurdakul yusuf yücel zahide zakire zarife zehra zekai zekeriya
 zeki zekiye zeliha zerda zerrin zeynep zihni ziya zuhal zübeyde zübeyir zülal zülfikar zülfiye zümra çağatay ömer önder özcan özden özge özgül özkan
 özlem öznur ümmü ümmühan ümran ünal ünsal ünzile şakir şaziye şefika şehriban şemsettin şenay şener şengül şenol şerife şermin şevket şeyhmus şeyma
-şule şükriye şükrü yılmaz`.split(/\s+/));
-  const AMBIG = new Set(`akın aras arslan arzu aslan atlas ay ayaz ayla aziz bahar barış bilge bora buket can cemre cennet ceylan cihan damla defne demir deniz dilek doruk
+şule şükriye şükrü yılmaz
+abidin afra ahsen akgün alaattin arif asena asiye aslıhan asude asuman atıf atilla avni ayfer aytekin bahattin bahriye balkan bariş bedia bedirhan bedri begüm behçet
+behiye belkıs bengisu beren berfu bergen berkant berkin beste binnur birsen buğra burçak burçin cahide cankat cansel celil cevat ceyhun cihangir davut dilruba edanur ediz
+efekan elifnur eltaf emrullah enis enver ersoy ethem fahrettin fehmi feray feridun füsun göksel gülden gülenay gülfem halide halis hamdi hasibe haşim haydar hıdır ilkcan
+iskender kamuran korhan latif latife lütfi macide mahmure mecit melda memduh merih mete mihriban mirac müberra müjgan mükerrem müslüm nadire naile naim naime naki namık
+nazif nezahat nezih nigar nisanur nizamettin olcay onat pelinsu raşit reşit rıfat rümeysa saadettin sadi salim saniha seçil selman serhan sermin sertaç sevcan seyfi seyhan
+seyit sezai sezen sezin sıdıka simay suat sudenaz süheyla sümeyye şaban şadiye şerafettin şerif şevval şeyda şinasi teoman timuçin tolunay tuğberk tuncer turhan umutcan
+vahap vahide vasfi vecihi veysel veysi yıldıray zeynel ziynet zülküf tuana arya ecem ılgın tunay tunahan alpay altan altay ayberk aybüke aykan ayşenur bengü bennu bican
+birgül cengizhan james john robert william richard joseph thomas charles christopher daniel matthew anthony donald steven stephen andrew paul joshua kenneth kevin brian
+george timothy ronald jason edward jeffrey ryan jacob gary nicholas eric jonathan larry justin brandon benjamin samuel gregory alexander patrick raymond dennis jerry tyler
+aaron jose adam nathan henry zachary douglas peter kyle noah ethan jeremy walter christian keith roger terry sean gerald carl harold dylan arthur lawrence jesse bryan
+billy bruce gabriel joe albert willie elijah randy vincent ralph bobby russell bradley philip eugene oscar liam oliver theo archie alfie finn callum connor declan ian neil
+nigel simon stuart graham trevor hugh martin colin derek mary patricia jennifer linda elizabeth barbara susan jessica karen sarah lisa nancy sandra betty ashley emily
+kimberly margaret donna michelle amanda melissa deborah stephanie rebecca laura helen sharon cynthia kathleen amy angela shirley brenda emma anna pamela nicole samantha
+katherine christine debra rachel carolyn janet maria olivia heather diane julie joyce ruth lauren kelly christina joan evelyn judith andrea hannah megan cheryl jacqueline
+martha teresa gloria sara janice abigail alice sophia sophie isabella charlotte amelia mia chloe lucy ella zoe wendy fiona gemma claire louise nora naomi molly eleanor
+harriet imogen paige michael david luke lewis owen fatima omar maya priya ravi anita sanjay`.split(/\s+/));
+  const AMBIG = new Set(`han ada akın aras arslan arzu aslan atlas ay ayaz ayla aziz bahar barış bilge bora buket can cemre cennet ceylan cihan damla defne demir deniz dilek doruk
 doğan dursun duru ela emel emin emir ender esin ezgi fidan fırat gönül görkem gül güneş güven hacı hakkı hatun hayati hediye hikmet hilal ilkim inci
 kader kamil kaya kudret kumsal kuzey kıymet mahir mehtap meltem mesut metin mine mutlu nail nazlı nehir neşe nilüfer nimet nur onur oya pembe polat
 poyraz reyhan rüya saadet sadık safa savaş sedef sefa serap sevgi sevinç simge su sultan tayfun temel toprak tufan tuna ufuk ulaş umut veli yalın
 yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldırım yıldız zümrüt çağlar çağrı çiğdem çınar ömür öykü özgür ülkü ümit ırmak
-ışıl şafak şahin şebnem şeref şirin şükran`.split(/\s+/));
+ışıl şafak şahin şebnem şeref şirin şükran
+adalet adil alev baki bayram coşkun çetin derin doğa ekin elmas eser evren evrim ferah gözde günay hale inan kamer medine memnune müjde nadir naz nazik nil okay satılmış
+seçkin server servet sıla tansu turan umay zafer tuğ irmak    ilgaz ılgaz rüzgar aydan scott frank jack austin jordan logan juan wayne mason roy leo harry
+carol victoria virginia madison mark chen wei`.split(/\s+/));
   const STOP = new Set('mah mahallesi cad caddesi sok sokak sokağı bulvarı apt apartmanı bey hanım efendi bankası bank üniversitesi hastanesi holding şirketi lojistik teknoloji yazılım sigorta ticaret sanayi yetkili ilgili müşterimiz müdürüm müdür hocam ad soyad adı soyadı telefon şehir adres tarih türkiye istanbul ankara izmir'.split(' '));
   // Türkçe harf kullanılmadan yazılan ad ("SUKRU CELIK", "Ozgur Ozturk"): yalnız tam ad biçiminde (arkasında soyadı varken) ad sayılır.
   const AMBIG_F = new Set([...AMBIG, ...STOP].map(foldText)), NAMES_F = new Set([...NAMES, ...AMBIG].map(foldText).filter(x => x.length >= 4)), STOP_F = new Set([...STOP].map(foldText));
@@ -603,9 +624,10 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
    * Yalnız "bu ad olabilir" sorusunu ve komşu sözcüğün ad sanılmasını azaltır; hiçbir gizlemeyi kaldırmaz. İçinde ad listesindeki bir sözcük bulunmaz.
    */
   const NOTNAME = new Set(`adedi adet miktar miktarı toplam tutar tutarı fiyat fiyatı birim bölüm departman depo operasyon sevkiyat lojistik üretim kalite kontrol planlama satın alma satış pazarlama muhasebe finans insan kaynakları bilgi işlem
-    vardiya mesai fazla saat saati gün günü hafta ay yıl tarih tarihi süre süresi başlangıç bitiş pazartesi salı çarşamba perşembe cumartesi pazar şubat mart mayıs haziran ağustos aralık gündüz gece akşam sabah öğle
+    vardiya mesai fazla saat saati gün günü hafta ay yıl tarih tarihi süre süresi başlangıç bitiş pazartesi salı çarşamba perşembe cumartesi pazar şubat mart mayıs haziran ağustos aralık gece akşam sabah öğle
     müşteri çalışan personel şikâyet şikayet eden alan veren teslim teslimat onay onaylayan hazırlayan imza imzalayan şahit tanık sorumlu sorumlusu yetkili yetkilisi kayıt kaydı sipariş siparişi ürün kodu kod no numara numarası sıra konu açıklama açıklaması not notu notlar durum durumu sonuç adres adresi telefon telefonu eposta posta şehir il ilçe bölge ülke şube proje görev görevi iş işi
     izin rapor raporu tutanak tutanağı form formu liste listesi toplantı katılan katılanlar katılımcı katılımcılar gönderen alıcı kimden kime ilgili bilgi fatura irsaliye iade sevk giriş çıkış raf koridor palet koli araç plaka hat makine ekip takım vardiyası
+    termin eğitmen kurye devreden devralan bildiren şoför sürücü kazazede gönderici olay önlem kök neden oturum puan prim yoklama devir hasar tespit uygun evet hayır tamam maalesef sayım mola
     merhaba merhabalar selam günaydın sayın sevgili saygılar saygılarımla teşekkürler sonra önce dün bugün yarın ayrıca ancak ama ve ile için bay bayan
     uzman uzmanı uzmanları müdür müdürü yönetici yöneticisi şef şefi amir amiri lider lideri operatör operatörü eleman elemanı koordinatör koordinatörü direktör direktörü temsilci temsilcisi asistan asistanı mühendis mühendisi teknisyen teknisyeni danışman danışmanı başkan başkanı yardımcısı memuru görevlisi genel bölge
     last first name full names surname customer customers client city town country region zone area orders order quantity qty amount total unit department dept office dock shift shifts days night week month year hours hour overtime date time start end monday tuesday wednesday thursday friday saturday sunday january february july september october november december
@@ -640,6 +662,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     FIRMA: 'firma|firma adı|şirket|şirket adı|tedarikçi|company', PLAKA: 'plaka|araç plakası',
     TUTAR: 'maaş|ücret|gelir|salary'
   };
+  const TEXT_COLS = new Set('kurye|kurye adı|şoför|şoför adı|sürücü|katılımcı|katılımcı adı|eğitmen|kazazede|gönderici|teslim alan|teslim eden|hazırlayan|onaylayan|kontrol eden|şahit|devreden|devralan|görüşülen|görüşülen kişi|şikâyet eden|şikayet eden|bildiren|sicil ad|personel adı soyadı|courier|driver|participant|attendee|trainer|witness|sender|recipient|customer|employee|employee name|last name|first name|surname|complainant|reported by|received by|signed by|owner'.split('|'));
   const COL_MAP = new Map();
   for (const c in COLS) COLS[c].split('|').forEach(h => COL_MAP.set(normHeader(h), c)); // başlıkla aynı anahtar biçimi
 
@@ -754,21 +777,28 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     return out;
   }
 
-  function tableCandidates(text, add, on) {
+  const TEXT_NORM = new Set([...TEXT_COLS].map(normHeader));
+  function tableCandidates(text, add, on, addName) {
     let pos = 0, block = [];
     const flush = () => {
       if (block.length >= 2) {
         const head = block[0].s;
         const delim = ['\t', ';', '|', ','].map(d => [d, splitCells(head, d).length]).sort((a, b) => b[1] - a[1])[0];
         if (delim[1] >= 2) {
-          const cols = splitCells(head, delim[0]).map(c => COL_MAP.get(normHeader(c.t.replace(/["']/g, ''))) || null);
+          const cols = splitCells(head, delim[0]).map(c => COL_MAP.get(normHeader(c.t.replace(/["']/g, ''))) || (TEXT_NORM.has(normHeader(c.t.replace(/["']/g, ''))) ? 'AD' : null));
+          // Başlığı tanınmayan sütun: hücrelerinin çoğu bilinen bir adla başlayan ad yazılışıysa kişi sütunudur (vardiya çizelgesi, imza tablosu).
+          const sat = block.slice(1).map(row => ({ o: row.o, c: splitCells(row.s, delim[0]) })), adlar = new Map();
+          if (on('AD') && delim[1] < 40) for (let i = 0; i < cols.length; i++) if (cols[i] === 'AD' || !cols[i]) {
+            let n = 0, ad = 0; const h = sat.map(x => { const c = x.c[i]; if (!c || x.c.length !== cols.length) return null; const q = c.t.match(/^[\s"]*/)[0].length, v = c.t.slice(q).replace(/[\s"]+$/, ''); if (!v) return null; n++; const a = x.o + c.a + q, m = nameAt(text, a), tam = m && m.b === a + v.length; if (tam && m.own && m.n > 1) ad++; return tam ? m : null; });
+            if (cols[i] ? n > 0 : n > 2 && ad * 10 >= n * 6) { if (!cols[i]) cols[i] = 'KISI'; for (const m of h) if (m && (m.soy || (cols[i] === 'KISI' && m.n > 1))) adlar.set(m.a, m); }
+          }
           if (cols.some(Boolean)) for (const row of block.slice(1)) {
             for (const [i, c] of splitCells(row.s, delim[0]).entries()) {
-              if (!cols[i] || !on(cols[i])) continue;
+              if (!cols[i] || (cols[i] !== 'KISI' && !on(cols[i]))) continue;
               let a = c.a, b = c.b;
               while (a < b && /[\s"]/.test(row.s[a])) a++;
               while (b > a && /[\s"]/.test(row.s[b - 1])) b--;
-              if (b > a) add(10, cols[i], row.o + a, row.o + b);
+              const kisi = adlar.get(row.o + a); if (kisi) addName(kisi); else if (b > a && cols[i] !== 'KISI') add(10, cols[i], row.o + a, row.o + b);
             }
           }
         }
@@ -820,6 +850,52 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   const ID_CATS = new Set(['IBAN', 'KART', 'TCKN', 'VKN', 'TEL']);
   const insideId = (ids, a, b, v) => /^[\d\s.,-]+$/.test(v) && ids.some(x => a >= x.a && b <= x.b && b - a < x.b - x.a);
   const ID_CTX = { auto: true, cats: ID_CATS, manual: [], fullNames: [], finder: { find: () => [] } };
+  /*
+   * Belgenin düzeninden bulunan adlar (27 Aralık 2026, rövanş): ad listesinde olmayan kişi de "Teslim alan: …", "[tarih] Ad: ileti", "1. Soyad, Ad - geldi"
+   * yerinde kişidir. Değer bir firma, birim ya da şehirse alınmaz; tek sözcük ancak bilinen adsa ya da ileti gönderenindeyse alınır.
+   */
+  const NW = "(?:\\p{Lu}['’])?\\p{Lu}[\\p{L}\\p{M}]*(?:-\\p{Lu}[\\p{L}\\p{M}]*)*", NAME_AT = new RegExp(`${NW}(?:[ \\u00a0]${NW}){0,4}`, 'uy');
+  const PERSON_LABEL = new RegExp('(?<![\\p{L}\\p{N}])(?:(?:teslim|kaydı|kayıt|siparişi|talebi|malı|formu)[ ](?:alan|eden|almayan|veren|açan|dolduran)(?:[ ](?:kurye|personel|kişi))?|gönderici|gönderen|alıcı|kurye|şoför|sürücü|şahit(?:ler)?|tanık(?:lar)?|eğitmen|eğitimi veren|bildiren|kazazede|yaralanan|mağdur|hazırlayan|onaylayan|düzenleyen|kontrol eden|inceleyen|denetleyen|görüşülen(?: kişi)?|görüşen|arayan|başvuran|talep eden|devreden|devralan|sorumlu|imza(?:layan)?|vekili|yerine bakan|katılımcı(?:lar)?|katılan(?:lar)?|kimden|kime|bilgi|ad[ıi]?(?:[ ]?(?:ve[ ])?[/-]?[ ]?soyad[ıi]?)?|soyad[ıi]?[ ]?[,/-]?[ ]?ad[ıi]?|sicil[ ]?[/-][ ]?ad[ıi]?(?:[ ]soyad[ıi]?)?|isim|müşteri(?:[ ]ad[ıi])?|personel(?:[ ]ad[ıi])?|çalışan|yetkili(?:[ ]kişi)?|ilgili(?:[ ]kişi)?|(?:\\p{L}+[ ]){0,2}(?:uzmanı|müdürü|yöneticisi|şefi|amiri|lideri|operatörü|elemanı|koordinatörü|direktörü|temsilcisi|sorumlusu|görevlisi|hekimi)|sender|recipient|courier|driver|trainer|instructor|witness(?:es)?|owner|customer|(?:full |last |first )?name|contact|participants?|attendees?|present|from|to|cc|(?:reported|prepared|approved|received|signed|checked|delivered|taken|submitted|requested|issued|written)[ ]by|injured(?: person)?|employee|supervisor|manager|(?:safety|quality|shift|site)[ ](?:officer|manager|supervisor|lead))[ ]*(?::|：)[ \\t\\u00a0]*', 'giu');
+  const LIST_LABEL = /^(?:katıl|şahitler|tanıklar|kime|bilgi|to\b|cc|participants|attendees|present|witnesses)/iu;
+  const COMPANY = /(?<!\p{L})(?:a\.? ?ş|ltd|şti|tic|san|inş|holding|lojistik|market|mağaza\p{L}*|kargo|firma\p{L}*|şirket\p{L}*|gıda|tekstil|otomotiv|ticaret|inşaat|mobilya|nakliyat|sanayi|depo\p{L}*|merkez\p{L}*|müdürlüğü|departmanı|ekibi|birimi|servisi|belediyesi|hastanesi|bankası|üniversitesi|inc|llc|gmbh|company|store|stores|group|team|department|services|logistics|foods)(?!\p{L})/iu;
+  const CHAT_LINE = /^[\u200e\u200f ]*(?:\[[^\]\n]{4,28}\]|\d{1,4}[./-]\d{1,2}[./-]\d{2,4},? ?\d{1,2}[:.]\d{2}(?:[:.]\d{2})?(?: ?[ap]m)?|\d{1,2}[:.]\d{2}(?:[:.]\d{2})?)[ ]*[-–—]?[ ]*(?=\p{Lu})/iu;
+  const LIST_ROW = /^[ \t]*(?:\d{1,3}[ ]?[.)-]|[-•*▪])[ \t]+(?=\p{Lu})/u;
+  /** text[a]'dan başlayan ad: { a, b, soy: [a,b], ad: [a,b] } ("SOYAD, Ad" ise) ya da null. Sıradan sözcükte ("Termin", "Depo") durur. */
+  function nameAt(text, a, list, row) {
+    const seq = from => { NAME_AT.lastIndex = from; const m = NAME_AT.exec(text); if (!m) return null; const w = m[0].split(/[ \u00a0]/); let n = 0, len = 0; for (const x of w) { if (isPlain(x) || /^[A-ZÇĞİÖŞÜ]{1}$/u.test(x) && n === 0) break; len += x.length + (n ? 1 : 0); n++; } return n ? { a: from, b: from + len, w: w.slice(0, n), cut: n < w.length } : null; };
+    const p = seq(a); if (!p) return null; const own = q => q.w.some(nameish), bas = q => q.w.every(x => x.length > 1 && x === x.toLocaleUpperCase('tr'));
+    if (!p.cut && p.w.length < 3) { const m = text.slice(p.b, p.b + 3).match(/^,[ \u00a0]?(?=\p{Lu})/u), q = m && seq(p.b + m[0].length); // "KAPLAN, Ali", "Koç,Elif Su"
+      if (q && !q.cut && q.w.length < 4 && !(list && p.w.length > 1 && q.w.length > 1) && (row || nameish(q.w[0]) || (bas(p) && !bas(q))) && (row || !nameish(p.w[0]) || p.w.length === 1 && (bas(p) && !bas(q) || !NAMES.has(tl(p.w[0])))) && !COMPANY.test(text.slice(p.a, q.b + 12).split('\n')[0])) return { a: p.a, b: q.b, soy: p, ad: q, n: p.w.length + q.w.length, own: own(q) || own(p) }; }
+    return { a: p.a, b: p.b, n: p.w.length, own: own(p), w: p.w };
+  }
+  /** Belge düzeninden adlar; hits: [{ a, b, soy?, ad? }], ask: tek başına duran bilinmeyen sözcükler (sorulur). */
+  function layoutNames(text) {
+    const hits = [], ask = [], put = (h, one) => {
+      if (!h) return false; const line = text.slice(h.a, (i => (i < 0 ? text.length : i))(text.indexOf('\n', h.a))), sonra = line.slice(h.b - h.a);
+      if (COMPANY.test(line.slice(0, h.b - h.a + 14).replace(/[:;].*/su, '')) && !/^[ ]*[-–—,.;(]/.test(sonra) || CITY_ONE.test(text.slice(h.a, h.b))) return false;
+      if (h.n < 2 && !h.own && !one) { ask.push({ a: h.a, b: h.b }); return false; } hits.push(h); return true; };
+    for (const m of text.matchAll(PERSON_LABEL)) { let at = m.index + m[0].length; const list = LIST_LABEL.test(m[0]);
+      for (let k = 0; k < (list ? 40 : 1); k++) { const h = nameAt(text, at, list); if (!h) break; put(h); const e = list && text.slice(h.b, h.b + 12).match(/^[ ]*(?:<[^>\n]*>)?[ ]*(?:[,;][ ]*|[ ](?:ve|and|&)[ ])(?=\p{Lu})/u); if (!e) break; at = h.b + e[0].length; } }
+    let pos = 0, rows = [];
+    const flush = () => { if (rows.length > 1 && rows.filter(x => x.h && x.h.own).length * 2 >= rows.length) for (const x of rows) if (x.h && x.h.n > 1) put(x.h); rows = []; };
+    for (const line of text.split('\n')) {
+      const c = line.match(CHAT_LINE); if (c) { const h = nameAt(text, pos + c[0].length); if (h && /^[ ]?:/.test(text.slice(h.b, h.b + 2)) && !COMPANY.test(text.slice(h.a, h.b))) put(h, true); }
+      const l = !c && line.match(LIST_ROW); if (l) { const h = nameAt(text, pos + l[0].length, false, true), e = h && text.slice(h.b, pos + line.length); rows.push({ h: h && /^\s*(?:$|[-–—:;|(\t,])/.test(e) && !COMPANY.test(line) ? h : null }); } else if (line.trim()) flush();
+      pos += line.length + 1;
+    }
+    flush();
+    // Noktalı virgülle ya da eğik çizgiyle ayrılmış "Soyad, Ad" dizisi: "Gök, Songül; Bayram, Bilge".
+    for (const m of text.matchAll(new RegExp(`${L}${NW}(?: ${NW})?, ${NW}(?: ${NW}){0,2}(?:[ ]*[;/][ ]*${NW}(?: ${NW})?, ${NW}(?: ${NW}){0,2})+(?![\\p{L}])`, 'gu'))) { let at = m.index; const l = []; for (const x of m[0].split(/[ ]*[;/][ ]*/)) { at = text.indexOf(x, at); const h = nameAt(text, at, false, true); if (h && h.soy && h.b === at + x.length) l.push(h); at += x.length; } if (l.length > 1 && l.filter(h => h.own).length * 2 >= l.length) l.forEach(h => put(h)); }
+    // Cümle içinde "işlerini Bal, Damla yürütecek", satır başında "ÖZDEMİR, Ramazan söyledi". Virgülün solu da ilk ad olabiliyorsa ("Deniz, Ayşe") iki ayrı numara alır.
+    for (const m of text.matchAll(new RegExp(`(?<=^|[.!?:\\n][ ]*|[-•*][ ]|(?<![\\p{L}'’])[\\p{Ll}\\d]+ )(${NW}(?: ${NW})?), (${NW}(?: ${NW}){0,2})(?=['’]\\p{Ll}|[ ]\\p{Ll}|[.;)]?[ ]*(?:\\n|$)|[.;)])`, 'gu'))) {
+      const s = m[1].split(' '), g = m[2].split(' '), a = m.index, c = a + m[0].length - m[2].length; if (s.some(isPlain) || g.some(isPlain) || !nameish(g[0]) || CITY_ONE.test(m[1]) || COMPANY.test(m[1])) continue;
+      const orta = /[\p{Ll}\d] $/u.test(text.slice(Math.max(0, a - 2), a)), buyuk = m[1].length > 1 && m[1] === m[1].toLocaleUpperCase('tr') && /\p{Ll}/u.test(m[2]), soy = { a, b: a + m[1].length, w: s }, ad = { a: c, b: c + m[2].length, w: g };
+      if (buyuk && (m[1].length > 3 || orta || nameish(s[0]))) put({ a, b: ad.b, soy, ad, n: 3 }); else if (nameish(s[0])) { if (s.length === 1 && g.length < 4) hits.push({ a, b: soy.b, n: 1, own: true }, { a: c, b: ad.b, n: g.length, own: true }); } else if (orta) put({ a, b: ad.b, soy, ad, n: 3 }); else ask.push(soy);
+    }
+    // "Kadir Hanım da (Küçükali) imzaladı": ayraçtaki soyadı.
+    for (const m of text.matchAll(new RegExp(`(?:Bey|Hanım)(?: d[ae])? \\((${NW})\\)`, 'gu'))) { const a = m.index + m[0].length - m[1].length - 1, x = { a, b: a + m[1].length, n: 1, own: true }; if (!isPlain(m[1]) && !CITY_ONE.test(m[1]) && !COMPANY.test(m[1])) (nameish(m[1]) ? hits : ask).push(x); }
+    return { hits, ask };
+  }
   const GROUP_RE = new RegExp(`${L}${CAP}(?: ${CAP}){1,4}`, 'gu');
   function findCandidates(text, ctx) {
     const cands = [];
@@ -833,7 +909,11 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     search(ctx.finder, 1);
     if (!ctx.auto) return cands;
 
-    tableCandidates(text, add, on);
+    // "SOYAD, Ad" yazılışı kişinin düz adına bağlanır: "KAPLAN, Ali" ile "Ali Kaplan" aynı numara, virgül yerinde kalır.
+    const yapi = [], addName = h => { if (ctx.excluded.has('V|' + clean(text.slice(h.a, h.b)))) return; const v = h.soy ? text.slice(h.ad.a, h.ad.b) + ' ' + text.slice(h.soy.a, h.soy.b) : text.slice(h.a, h.b); yapi.push({ v, a: h.a, b: h.b, n: h.n });
+      if (h.soy) add(39.5, 'AD', h.a, h.b, { entity: { index: h.a, text: text.slice(h.a, h.b), item: { v, label: 'AD', key: keyOf('AD', v), auto: true }, sure: true, kind: 'order' } }); else add(39.5, 'AD', h.a, h.b); };
+    tableCandidates(text, add, on, addName);
+    if (on('AD') && /\p{Lu}/u.test(text)) { const y = layoutNames(text); y.hits.forEach(addName); cands.ask = y.ask; }
     const num = /\d{2}/.test(text); // sayı taşımayan hücrede numara kalıpları aranmaz
     if (on('IBAN') && num) {
       scan(/(?<![A-Za-z0-9])[Tt][Rr][\s.-]{0,2}\d{2}(?:[\s.-]{0,2}\d{4}){5}[\s.-]{0,2}\d{2}(?!\d)|(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,6}(?:\s?[A-Z0-9]{1,3})?(?![A-Za-z0-9])/g, m => { if (/^tr/i.test(m[0]) || validIBAN(m[0])) add(20, 'IBAN', m.index, m.index + m[0].length); });
@@ -886,7 +966,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     }
 
     if (on('AD')) {
-      const fulls = [];
+      const fulls = [...new Set(yapi.filter(h => h.n > 1).map(h => h.v))], icinde = (a, b) => yapi.some(h => a < h.b && b > h.a);
       const name = (a, value, isFull) => { add(isFull ? 40 : 42, 'AD', a, a + value.length); if (isFull) fulls.push(value); };
       const words = s => s.split(/\s+/);
       const trimStop = s => { const keep = []; for (const x of words(s)) { if (isStop(x)) break; keep.push(x); } return keep.join(' '); };
@@ -894,6 +974,8 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       scan(labelRe, m => { const v = trimStop(m[1]); if (v) name(m.index + m[0].length - m[1].length, v, v.includes(' ')); });
       scan(new RegExp(`${L}${CAP}(?:[ \\t]+${CAP}){0,5}`, 'gu'), m => {
         const w = words(m[0]); let off = m.index, i = 0;
+        // Sekme hücre sınırıdır: yalnız "Ad⇥Soyad" (tek sözcük, sonra soyadı) aşılır; "James Baker⇥York" içindeki York ad değildir.
+        const tabStop = (take, next) => m[0].includes('\t') && (() => { const q = text.slice(off).match(new RegExp('^' + take.map(escLit).join('[ \\t]+') + '([ \\t]+)' + escLit(next), 'u')); return !!q && q[1].includes('\t') && (take.length > 1 || CITY_ONE.test(next)); })();
         const skipSpace = () => { off += text.slice(off).match(/^[ \t]*/)[0].length; };
         while (i < w.length) {
           const lw = tl(w[i]);
@@ -901,11 +983,16 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
           if (ascii || nameish(w[i])) {
             const take = [w[i]]; let j = i + 1;
             // Dört sözcük: "Mehmet Ali Can Yıldırım" üç ad bir soyaddır; ortadakiler ad değilse üçte durulur.
-            while (j < w.length && (take.length < 3 || (take.length === 3 && nameish(take[1]) && (nameish(take[2]) || (nameish(w[j]) && !w[j + 1] && !m[0].includes('\t'))))) && !isStop(w[j])) take.push(w[j++]);
+            while (j < w.length && (take.length < 3 || (take.length === 3 && (nameish(take[1]) || take[1].length < 5) && (nameish(take[2]) || (!w[j + 1] && !m[0].includes('\t') && !CITY_ONE.test(w[j]))))) && !isPlain(w[j]) && !tabStop(take, w[j]) && !(take.length > 1 && w[j].length < 4 && /^\p{Lu}{2,}$/u.test(w[j]) && /\p{Ll}/u.test(take[take.length - 1]) && !nameish(w[j]))) take.push(w[j++]);
             // "Burak Deniz Aktaş Doğan": iki ilk ad, iki soyadı. Üç sözcüklü okuyuşun soyadı da ("Aktaş") metnin başka yerinde yine aranır.
             if (take.length === 4 && !nameish(take[2])) fulls.push(take.slice(0, 3).join(' '));
             const real = text.slice(off).match(new RegExp('^' + take.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[ \\t]+'), 'u'));
-            if (real && (take.length > 1 || !(ascii || AMBIG.has(lw)))) name(off, real[0], take.length > 1);
+            if (real) { // "Oscar O'Connor", "Jack Lloyd-Webb", "Wendy MacLeod": büyük harfle süren soyadı adın parçasıdır; cümle ortasında listede olmayan ön ad da ("yerine Umay Han Ateş")
+              const son = text.slice(off + real[0].length).match(/^(?:[ ]\p{Lu}['’]\p{Lu}\p{L}+|-\p{Lu}\p{L}+|\p{Lu}\p{Ll}+)(?:-\p{Lu}\p{L}+)?/u); if (son && !isPlain(son[0].slice(1))) { real[0] += son[0]; if (son[0][0] === ' ') take.push(son[0].slice(1)); }
+              const on1 = i > 0 && w[i - 1], sol = on1 && !isPlain(on1) && !nameish(on1) && !CITY_ONE.test(on1) && take.length > 1 && text.slice(0, off).endsWith(on1 + ' ') && !(on1 === on1.toLocaleUpperCase('tr') && take[0] === take[0].toLocaleUpperCase('tr'));
+              if (sol && /[\p{Ll}\p{N},;:(]["“ ]*$/u.test(text.slice(Math.max(0, off - on1.length - 6), off - on1.length - 1))) { off -= on1.length + 1; real[0] = on1 + ' ' + real[0]; }
+            }
+            if (real && !icinde(off, off + real[0].length) && (take.length > 1 || !(ascii || AMBIG.has(lw)))) name(off, real[0], take.length > 1);
             i = j; off += real ? real[0].length : take.join(' ').length; skipSpace(); continue;
           }
           off += w[i].length; skipSpace(); i++;
@@ -934,7 +1021,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     }
     // Gizlenen bir sayı (Adet 1005) IBAN'ın ya da telefonun içindeki dört haneyle aynıysa numarayı bölmez: numaranın bütünü gizlenir.
     const ids = cands.filter(c => !c.entity && ID_CATS.has(c.cat));
-    if (ids.length) { const near = cands.near, keep = cands.filter(c => !(c.entity && insideId(ids, c.a, c.b, c.value))); keep.near = near; keep.reversed = cands.reversed; keep.whole = cands.whole; keep.fulls = cands.fulls; return keep; }
+    if (ids.length) { const near = cands.near, keep = cands.filter(c => !(c.entity && insideId(ids, c.a, c.b, c.value))); keep.near = near; keep.reversed = cands.reversed; keep.whole = cands.whole; keep.fulls = cands.fulls; keep.ask = cands.ask; return keep; }
     return cands;
   }
   /** "0532 123 45 67", "+90 532 123 45 67" ve "532.123.45.67" aynı numaradır. */
@@ -1202,7 +1289,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     // "KOÇ Elif Su": yanındaki sözcük kişinin kendi soyadıysa (önünde başka ad yoksa) bağ kurulur.
     const w = f.split(' '), once = pre && text.slice(Math.max(0, s.a - 80), s.a - pre[0].length).match(/(\p{Lu}[\p{L}'’-]*)[ \u00a0]+$/u);
     const kendi = h.side === 'ILK' ? pre && !post && foldText(pre[1]) === w[w.length - 1] && !(once && !isPlain(once[1])) && w.slice(0, -1).join(' ') === x : post && !pre && w[0] === foldText(post[1]);
-    return !kendi && ((pre && !isPlain(pre[1])) || (post && !isPlain(post[1]))) ? null : h.item;
+    return kendi ? h.item : null;
   }
   function analyzeString(text, key, led, opts, withSuggestions, preCtx) {
     const ctx = preCtx || textCtx(key, led, opts), excluded = ctx.excluded;
@@ -1234,7 +1321,9 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
         if (s.a > last) parts.push(text.slice(last, s.a)); parts.push(p && !excluded.has(p.key) ? { t: p.token, v: s.value } : s.value); last = s.b; continue;
       }
       if (s.entity) { const p = tagsFor(led, s.entity, excluded, text); if (s.a > last) parts.push(text.slice(last, s.a)); parts.push(...(p || [text.slice(s.a, s.b)])); last = s.b; continue; }
-      const e = s.part ? led.part(s.parent, s.parentValue, s.part, s.value) : led.get(s.cat, s.value, keyOf(s.cat, s.value));
+      // DEĞİŞMEZ KURAL: tek başına geçen "Esra Emir Hanım" ya da "Yılmaz" aynı adı taşıyan başka biri olabilir ("Komşu depodan Esra Emir Hanım"). Kişinin numarasını
+      // almaz, kendi numarasını alır: yapay zekâ etiketi [AD_1] diye kısaltsa da başkasının adı açılmaz. Eski anahtarda bu parça kişiye bağlıysa o etiket sürer.
+      const old = s.part && led.find(s.parent + '#' + s.part), e = old && old.value === s.value ? led.part(s.parent, s.parentValue, s.part, s.value) : led.get(s.cat, s.value, keyOf(s.cat, s.value));
       if (s.a > last) parts.push(text.slice(last, s.a));
       if (excluded.has(e.key) || (e.parent && excluded.has(e.parent))) parts.push(text.slice(s.a, s.b));
       else parts.push({ t: e.token, v: s.value });
@@ -1268,6 +1357,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       // Küçük harfli tam ad ("ahmet yılmaz"): sıradan sözcük olmayan bilinen bir ad, arkasında bir sözcük daha. Kendiliğinden gizlenmez, sorulur.
       if (ctx.cats.has('AD')) for (const m of text.matchAll(new RegExp(`${L}(\\p{Ll}{4,})[ \\t]+\\p{Ll}{3,}${R}`, 'gu'))) if (NAMES.has(m[1]) && !all.near.some(x => x.index < m.index + m[0].length && x.index + x.text.length > m.index) && free(m.index, m.index + m[0].length)) addSug(m[0], 'AD', 'name');
       // "Şule Şimşek ile Ilgın Şimşek": soyadı gizlendi, listede olmayan "Ilgın" açık kaldı. Cümle ortasında büyük harfle yazılmışsa sorulur.
+      if (ctx.cats.has('AD')) for (const q of all.ask || []) if (free(q.a, q.b)) addSug(text.slice(q.a, q.b), 'AD', 'name');
       if (ctx.cats.has('AD')) for (const s of accepted) if (s.part === 'SON') { const m = text.slice(Math.max(0, s.a - 60), s.a).match(/[^\s.!?:;,"“(•*-][ ]+(\p{Lu}\p{Ll}{2,})[ ]$/u); if (m && !isPlain(m[1]) && !nameish(m[1])) addSug(m[1], 'AD', 'name'); }
       let heads = null; const pairRe = new RegExp(`${L}\\p{Lu}\\p{Ll}{2,}[ \\t]+\\p{Lu}\\p{Ll}{2,}(?:[ \\t]+\\p{Lu}\\p{Ll}{2,})?${R}`, 'gu');
       for (const m of text.matchAll(pairRe)) { const w = m[0].split(/\s+/); if (free(m.index, m.index + m[0].length) && !w.some(x => STOP.has(tl(x))) && !notName(m[0]) && !(heads || (heads = headerLines(text))).some(([a, b]) => m.index >= a && m.index < b)) addSug(m[0], 'AD', 'name'); }
