@@ -630,7 +630,7 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
     vardiya mesai fazla saat saati gün günü hafta ay yıl tarih tarihi süre süresi başlangıç bitiş pazartesi salı çarşamba perşembe cumartesi pazar şubat mart mayıs haziran ağustos aralık gece akşam sabah öğle
     müşteri çalışan personel şikâyet şikayet eden alan veren teslim teslimat onay onaylayan hazırlayan imza imzalayan şahit tanık sorumlu sorumlusu yetkili yetkilisi kayıt kaydı sipariş siparişi ürün kodu kod no numara numarası sıra konu açıklama açıklaması not notu notlar durum durumu sonuç adres adresi telefon telefonu eposta posta şehir il ilçe bölge ülke şube proje görev görevi iş işi
     izin rapor raporu tutanak tutanağı form formu liste listesi toplantı katılan katılanlar katılımcı katılımcılar gönderen alıcı kimden kime ilgili bilgi fatura irsaliye iade sevk giriş çıkış raf koridor palet koli araç plaka hat makine ekip takım vardiyası
-    termin eğitmen kurye devreden devralan bildiren şoför sürücü kazazede gönderici olay önlem kök neden oturum puan prim yoklama devir hasar tespit uygun evet hayır tamam maalesef sayım mola
+    termin eğitmen kurye devreden devralan bildiren şoför sürücü kazazede gönderici olay önlem kök neden oturum puan prim yoklama devir hasar tespit uygun evet hayır tamam maalesef sayım mola ofis
     mr mrs ms miss dr prof doç uzm
     merhaba merhabalar selam günaydın sayın sevgili saygılar saygılarımla teşekkürler sonra önce dün bugün yarın ayrıca ancak ama ve ile için bay bayan
     uzman uzmanı uzmanları müdür müdürü yönetici yöneticisi şef şefi amir amiri lider lideri operatör operatörü eleman elemanı koordinatör koordinatörü direktör direktörü temsilci temsilcisi asistan asistanı mühendis mühendisi teknisyen teknisyeni danışman danışmanı başkan başkanı yardımcısı memuru görevlisi genel bölge
@@ -902,6 +902,7 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
     for (const m of text.matchAll(new RegExp(`(?:Bey|Hanım)(?: d[ae])? \\((${NW})\\)`, 'gu'))) { const a = m.index + m[0].length - m[1].length - 1, x = { a, b: a + m[1].length, n: 1, own: true }; if (!isPlain(m[1]) && !CITY_ONE.test(m[1]) && !COMPANY.test(m[1])) (nameish(m[1]) ? hits : ask).push(x); }
     return { hits, ask };
   }
+  const KISALTMA = /^(?:İK|İSG|BT|IT|HR|HSE|PDF|CSV|WMS|ERP|SAP|KVKK|SGK|KDV|OSB|AVM|KPI|TIR)$/; // "Hasan Su Bulut İK'ya iletecek"
   const GROUP_RE = new RegExp(`${L}${CAP}(?: ${CAP}){1,4}`, 'gu');
   function findCandidates(text, ctx) {
     const cands = [];
@@ -983,17 +984,20 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
       scan(new RegExp(`${L}${CAP}(?:[ \\t\\u00a0]+${CAP}){0,5}`, 'gu'), m => {
         const w = words(m[0]); let off = m.index, i = 0;
         // Sekme hücre sınırıdır: yalnız "Ad⇥Soyad" (tek sözcük, sonra soyadı) aşılır; "James Baker⇥York" içindeki York ad değildir.
-        const tabStop = (take, next) => m[0].includes('\t') && (() => { const q = text.slice(off).match(new RegExp('^' + take.map(escLit).join('[ \\t]+') + '([ \\t]+)' + escLit(next), 'u')); return !!q && q[1].includes('\t') && (take.length > 1 || CITY_ONE.test(next)); })();
+        const tabStop = (take, next) => m[0].includes('\t') && (() => { const q = text.slice(off).match(new RegExp('^' + take.map(escLit).join('[ \\t]+') + '([ \\t]+)' + escLit(next), 'u')); return !!q && q[1].includes('\t'); })();
         const skipSpace = () => { off += text.slice(off).match(/^[ \t\u00a0]*/)[0].length; };
         if (/(?<!\p{L})\p{Lu}['’]$/u.test(text.slice(Math.max(0, off - 3), off))) { off += w[0].length; i = 1; skipSpace(); } // "O'Connor": soyadının içindeki Connor ayrı ad değildir
+        // Hücre sınırında ad biter; arkadaki hücre kendi başına okunur. Eskiden iki hücre tek ad sanılıp gizleniyordu: o sözcükler listede olmasa da gizli kalır (zorla).
+        let zorla = false;
         while (i < w.length) {
           const lw = tl(w[i]);
           const ascii = !nameish(w[i]) && plainAscii(w[i]) && NAMES_F.has(foldText(w[i]));
-          if (ascii || nameish(w[i])) {
+          if (ascii || nameish(w[i]) || zorla) {
             const take = [w[i]]; let j = i + 1;
             // Dört sözcük: "Mehmet Ali Can Yıldırım" üç ad bir soyaddır; ortadakiler ad değilse üçte durulur.
-            while (j < w.length && (take.length < 3 || (take.length === 3 && (nameish(take[1]) || take[1].length < 5) && (nameish(take[2]) || (!w[j + 1] && !m[0].includes('\t') && !CITY_ONE.test(w[j]))))) && !isPlain(w[j]) && !titleWord(take, w[j], text) && !tabStop(take, w[j]) && !(take.length > 1 && w[j].length < 4 && /^\p{Lu}{2,}$/u.test(w[j]) && /\p{Ll}/u.test(take[take.length - 1]) && !nameish(w[j]))) take.push(w[j++]);
+            while (j < w.length && (take.length < 3 || (take.length === 3 && (nameish(take[1]) || take[1].length < 5) && (nameish(take[2]) || (!w[j + 1] && !m[0].includes('\t') && !CITY_ONE.test(w[j]))))) && !isPlain(w[j]) && !titleWord(take, w[j], text) && !tabStop(take, w[j]) && !(take.length > 1 && KISALTMA.test(w[j]))) take.push(w[j++]);
             // "Burak Deniz Aktaş Doğan": iki ilk ad, iki soyadı. Üç sözcüklü okuyuşun soyadı da ("Aktaş") metnin başka yerinde yine aranır.
+            const hucre = j < w.length && take.length < 3 && !isStop(w[j]) && !(j - i > 1 && tabStop(take.slice(0, 1), take[1])), yan = hucre && tabStop(take, w[j]), tek = zorla || (hucre && take.length === 1);
             if (take.length === 4 && j === w.length - 1 && nameish(w[j]) && !isPlain(w[j]) && !m[0].includes('\t')) take.push(w[j++]);
             if (take.length > 3) fulls.push(take.slice(0, 3).join(' '));
             const real = text.slice(off).match(new RegExp('^' + take.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[ \\t\\u00a0]+'), 'u'));
@@ -1003,10 +1007,10 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
               const on1 = !bag && i > 0 && w[i - 1], sol = on1 && !isPlain(on1) && !nameish(on1) && !CITY_ONE.test(on1) && take.length > 1 && text.slice(0, off).endsWith(on1 + ' ') && !(on1 === on1.toLocaleUpperCase('tr') && take[0] === take[0].toLocaleUpperCase('tr'));
               if (sol && /[\p{Ll}\p{N},;:(]["“ ]*$/u.test(text.slice(Math.max(0, off - on1.length - 6), off - on1.length - 1))) { off -= on1.length + 1; real[0] = on1 + ' ' + real[0]; }
             }
-            if (real && !icinde(off, off + real[0].length) && (take.length > 1 || !(ascii || AMBIG.has(lw)))) name(off, real[0], take.length > 1);
-            i = j; off += real ? real[0].length : take.join(' ').length; skipSpace(); continue;
+            if (real && !icinde(off, off + real[0].length) && (take.length > 1 || tek || !(ascii || AMBIG.has(lw)))) name(off, real[0], take.length > 1);
+            zorla = yan && !isPlain(w[j]) && !CITY_ONE.test(w[j]); i = j; off += real ? real[0].length : take.join(' ').length; skipSpace(); continue;
           }
-          off += w[i].length; skipSpace(); i++;
+          zorla = false; off += w[i].length; skipSpace(); i++;
         }
       });
       scan(new RegExp(`${L}(${CAP})(?=[ \\t]+(?:(?:Bey|Hanım)${R}|(?:Hn|Hnm|Bn)\\.))`, 'gu'), m => add(43, 'AD', m.index, m.index + m[1].length));
