@@ -280,17 +280,12 @@
       // (aynı soyadı taşıyan başka biri olabilir), ama açıkta kaldığı her yer sayısıyla ve yeriyle "bak" listesine düşer; karar kullanıcınındır.
       // Kesmeli ve tireli soyadı tek birimdir: "Sean O'Brien" iki, "Mehmet Ali Can Er-Yurt" dört birim. Kesmeden önceki tek harf (O', D') tek başına aranmaz.
       const apos = i => key[i].length === 1 && /^['’‘ʼ`´]$/.test(seps[i] || ''), starts = [...key.keys()].filter(i => !i || seps[i - 1] === ' ');
-      // "D’Arcy, Emily", "O'Brien⇥Rachel": kesmeli soyadı tek sözcük sayılır, ters sıra kuralı ötekilerle aynıdır.
-      if (starts.length > 1 && starts.length < 4 && key.length > starts.length && key.length <= 6 && key.every((w, i) => /^\p{L}+$/u.test(w) && !LEGAL.has(w) && (w.length > 1 || apos(i))) && seps.every(x => x === ' ' || evenApos(x) === "'")) {
-        const all = [...key.keys()], size = starts.map((s, q) => (starts[q + 1] || key.length) - s), whole = starts.every((s, q) => all.slice(s, s + size[q]).reduce((a, i) => a + key[i].length, 0) >= 3);
-        for (const s of starts.slice(1)) put(all.slice(s).concat(all.slice(0, s)).map(i => key[i]), seps.slice(s).concat(' ', seps.slice(0, s - 1)), Object.assign({}, base, { pre: '', post: '', variant: true, sure: whole, kind: 'order', order: true, listed: true }));
-      }
       const nameLike = key.length <= 8 && starts.length <= 5 && key.every((w, i) => /^\p{L}+$/u.test(w) && !LEGAL.has(w) && (w.length > 1 || apos(i))) && seps.every(x => /^(?: |[-‐-―]|['’‘ʼ`´])$/.test(x));
       if (nameLike) {
         // Tam "Soyad, Ad" yazılışı ("Koç, Elif Su", "O'Brien, Sean", "Kaya Demir, Mehmet Ali"): bütün sözcükler yerinde, virgül tam soyadının arkasında (cut).
         // Kesme işareti başka yazılmış tam ad ("Sean O’Brien") da böyle aranır (cut 0). İkisi de find'ın sonucuna karışmaz, "reversed" listesinde ayrı döner.
-        const n = key.length, up = ws.map(w => /\p{Lu}/u.test(v[w.a])), long = n < 4 && key.every(w => w.length > 2), all = [...key.keys()], units = starts.length;
-        for (const s of starts.slice(1)) put(all.slice(s).concat(all.slice(0, s)).map(i => key[i]), seps.slice(s).concat(' ', seps.slice(0, s - 1)), Object.assign({}, base, { pre: '', post: '', variant: true, sure: true, kind: 'order', strict: true, cut: n - s, units, long, front: starts.filter(i => i >= s).length, up: up.slice(s).concat(up.slice(0, s)) }));
+        const n = key.length, up = ws.map(w => /\p{Lu}/u.test(v[w.a])), long = n < 4 && key.every(w => w.length > 2), kesme = starts.length === 2 && seps.some(x => evenApos(x) === "'") && starts.every((s, q) => key.slice(s, starts[q + 1]).join('').length > 2), all = [...key.keys()], units = starts.length;
+        for (const s of starts.slice(1)) put(all.slice(s).concat(all.slice(0, s)).map(i => key[i]), seps.slice(s).concat(' ', seps.slice(0, s - 1)), Object.assign({}, base, { pre: '', post: '', variant: true, sure: true, kind: 'order', strict: true, cut: n - s, units, long, kesme, front: starts.filter(i => i >= s).length, up: up.slice(s).concat(up.slice(0, s)) }));
         if (units === 5 || seps.some(x => evenApos(x) === "'")) put(key, seps, Object.assign({}, base, { pre: '', post: '', variant: true, sure: true, kind: 'name', strict: true, cut: 0, units, front: 0, up, last: key[n - 1] }));
       }
       if (key.length >= 2 && ((key.length <= 4 && key.every(w => /^\p{L}{2,}$/u.test(w) && !LEGAL.has(w))) || (nameLike && starts.length >= 2 && starts.length <= 4))) {
@@ -360,13 +355,17 @@
       const before = x.cut && pre.match(/(?<![\p{L}\p{N}'’-])(\p{L}{3,})[ \u00a0]+(?:["“(][\p{L} .]{1,20}["”)][ \u00a0]+)?$/u); if (before && NAMES.has(tl(before[1]))) return false;
       if (!x.cut) return !(ws[i - 1] && ws[i - 1].w === x.last && /^\s*,/.test(str.slice(ws[i - 1].b, a))); // "Taş, Su D’Arcy Taş, Ali": ortadaki "Su D’Arcy Taş" iki ayrı kişinin parçası olabilir
       const group = (p, q) => { let any = false; for (let k = p; k < q; k++) { const u = upAt(ws[k].a); any = any || u; if (x.up[k - i] && !u) return false; } return any; };
-      if (!group(i, i + x.cut) || !group(i + x.cut, j + 1) || /^[ \u00a0]+\p{Lu}/u.test(post) || /,[^\S\n]*$/.test(pre)) return false;
+      if (!group(i, i + x.cut) || !group(i + x.cut, j + 1) || /^[ \u00a0]+\p{Lu}/u.test(post) || (/,[^\S\n]*$/.test(pre) && !(x.kesme && !otherName(pre)))) return false;
+      if (x.kesme) return true; // "onayladı, D’Arcy, Emily imzaladı", "O'Brien,Rachel,Depo": kesmeli soyadı iki ilk ad olarak okunamaz
       const caps = str.slice(a, ws[i + x.cut - 1].b), given = str.slice(ws[i + x.cut].a, b), soyad = caps.length > 1 && caps === caps.toLocaleUpperCase('tr') && /\p{Ll}/u.test(given); // "DEMİR, Su": soyadı büyük yazılmış, iki ilk ad değildir
       const first = !x.long && !soyad && !recordLine(str, a, b) && x.front === 1 && x.cut === 1 && (w => NAMES.has(w) || AMBIG.has(w))(tl(str.slice(a, ws[i].b)));
       if (x.units === 2 && first) return false; // "Deniz, Su aradı": iki ilk ad da olabilir. Bütün sözcükleri üç harf ve üstü olan ad (long) ters sıra kuralıyla zaten gizlenir
       return !((x.units === 2 || first) && /^(?:[^\S\n]*,\s*|[^\S\n]+(?:ve|ile|and|&)[^\S\n]+)\p{Lu}/u.test(post));
     }
+    /** Virgülden önceki sözcük başka birinin adı olabilir mi ("Elif Taylan, O'Brien, Taylan Can")? Küçük harfli ya da sıradan sözcük ("onayladı,", "Depo,") ad değildir. */
+    const otherName = pre => { const m = pre.match(/(\p{Lu}[\p{L}'’-]*)["” ]*,["“ \u00a0]*$/u); return !!m && !isPlain(m[1]); };
     /** "ER Seda": virgül yok ama soyadı bütünüyle büyük, ilk ad değil; resmî yazılışta soyadı önde demektir. */
+    const comma0 = q => /[,\t]/.test(q);
     const capsFirst = (str, ws, i, cut, b) => { const soy = str.slice(ws[i].a, ws[i + cut - 1].b), ad = str.slice(ws[i + cut].a, b); return soy.length > 1 && soy === soy.toLocaleUpperCase('tr') && /^\p{Lu}\p{M}*\p{Ll}/u.test(ad) && !/ \p{Lu}{2}/u.test(ad); };
     /** Alt alta "Soyad, Ad" listesinin satırı mı: satırda yalnız bu ad (arkasında ; | sekme ile başka alan) var ve komşu satır da aynı biçimde. */
     function recordLine(str, a, b) {
@@ -385,16 +384,16 @@
             if (x.strict) {
               if (glue || (cut != null && (sfx !== 1 || cut < 3))) continue;
               const b = cut == null ? ws[j].b : ws[j].a + cut, text = str.slice(ws[i].a, b);
-              let loose = false; const sep = q => str.slice(ws[i + q].b, ws[i + q + 1].a), comma = x.cut && (/^[ \u00a0]?,[ \u00a0]{0,3}$/.test(sep(x.cut - 1)) || (x.units === 2 && /^[ \u00a0]$/.test(sep(x.cut - 1)) && capsFirst(str, ws, i, x.cut, b)));
+              let loose = false; const sep = q => str.slice(ws[i + q].b, ws[i + q + 1].a), comma = x.cut && (/^[ \u00a0]?,[ \u00a0]{0,3}$/.test(sep(x.cut - 1)) || (x.kesme && sep(x.cut - 1) === '\t') || (x.units === 2 && /^[ \u00a0]$/.test(sep(x.cut - 1)) && capsFirst(str, ws, i, x.cut, b)));
               if (!x.seps.every((sp, q) => (q === x.cut - 1 && comma) || joins(sep(q), sp) || (x.units === 5 && (loose = /^[ ,\u00a0]{1,3}$/.test(sep(q)))))) continue;
               const sure = !loose && !!(comma || !x.cut) && exactName(str, ws, i, j, b, x);
               if ((!sure && x.units < 5) || (strict && strict.sure && (!sure || strict.text.length >= text.length))) continue; // öteki kurallar sözcüklerini zaten bildirir
               // Beş birimli adın sözcükleri tek tek aranmaz (uzun kurum adlarında gürültü olurdu): gizlenemiyorsa açıkta kalan sözcükleri bildirilir (whole).
-              strict = { index: ws[i].a, text, item: x.item, sure, kind: x.kind, variant: true, strict: true, words: x.units < 5 ? null : ws.slice(i, j + 1).map(w => ({ index: w.a, text: str.slice(w.a, Math.min(w.b, b)) })), word: sfx ? str.slice(ws[i].a, ws[j].b) : undefined };
+              strict = { index: ws[i].a, text, item: x.item, sure, kind: x.kind, variant: true, strict: true, caps: x.cut && !comma0(sep(x.cut - 1)) && / |\u00a0/.test(sep(x.cut - 1)) ? ws[i + x.cut - 1].b - ws[i].a : 0, words: x.units < 5 ? null : ws.slice(i, j + 1).map(w => ({ index: w.a, text: str.slice(w.a, Math.min(w.b, b)) })), word: sfx ? str.slice(ws[i].a, ws[j].b) : undefined };
               continue;
             }
             let gap = 0;
-            for (let q = 0; q < x.seps.length && gap < 3; q++) { const st = f.slice(ws[i + q].b, ws[i + q + 1].a).replace(/\s+/g, ' '); gap = Math.max(gap, (x.order && /^,\s?$/.test(st)) || (x.init && /^\.\s?$/.test(st)) || ((x.order || x.piece) && evenApos(x.seps[q]) === "'" && evenApos(st) === "'") ? 0 : gapClass(st, x.seps[q])); }
+            for (let q = 0; q < x.seps.length && gap < 3; q++) { const st = f.slice(ws[i + q].b, ws[i + q + 1].a).replace(/\s+/g, ' '); gap = Math.max(gap, (x.order && /^,\s?$/.test(st)) || (x.init && /^\.\s?$/.test(st)) || (x.piece && evenApos(x.seps[q]) === "'" && evenApos(st) === "'") ? 0 : gapClass(st, x.seps[q])); }
             if (gap === 3) continue;
             const soft = gap > 0; let a = ws[i].a, b = cut == null ? ws[j].b : ws[j].a + cut;
             if (!x.letters && x.n === 1 && (/\d[.,:]$/.test(str.slice(Math.max(0, a - 2), a)) || /^[.,:]\d/.test(str.slice(b, b + 2)))) continue; // "7,5 kg" içindeki 7 ayrı sayı değildir
@@ -408,7 +407,6 @@
             if (x.order) { // "köprü mavi" iki ayrı sözcük olabilir; "Köprü, Mavi" ve "ÖZTÜRK Mehmet" addır
               if (sfx === 2) continue;
               for (let q = i; q <= j; q++) if (!upAt(ws[q].a)) sure = false;
-              if (x.listed && sure) { const before = str.slice(Math.max(0, a - 40), a).match(/(\p{Lu}[\p{L}'’-]*)[ \u00a0]*,[ \u00a0]*$/u); if (before && !isPlain(before[1])) sure = false; } // "Elif Taylan, O'Brien, Taylan Can": ayrı kişiler olabilir, bildirilir
               if (!sure && !str.slice(a, b).includes(',') && x.len < 8) continue;
             }
             if (!x.variant && cs !== x.cs.replace(SKIPMARK, '') && x.n < 2 && x.len < 5 && !soft) { sure = false; kind = 'spell'; }
@@ -923,7 +921,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       // Bulunan ad metnin başka yerinde küçük harfle ya da ekli geçiyorsa ("ayşe yılmaz", "Mehmet Öztürkün") o da aynı kişidir.
       // "Mehmet Öztürkün" ayrı bir kişi sayılmaz: başka bir adın ekli hali listeden çıkar, aynı etiketi alır.
       // Gizli "Ilgın Naz Güneş"in ilk adları bir arada ("Ilgın Naz Bey"): listede olmayan "Ilgın" açıkta kalmasın.
-      if (ctx.own) scan(new RegExp(`${L}${CAP}(?: ${CAP}){1,4}`, 'gu'), m => { const w = m[0].split(' '); let a = m.index; while (w.length && isPlain(w[0])) a += w.shift().length + 1; while (w.length && isPlain(w[w.length - 1])) w.pop(); const v = w.join(' '), h = w.length > 1 && ctx.own.get(foldText(v)); if (h && h.side === 'ILK') add(38, 'AD', a, a + v.length); });
+      if (ctx.own) scan(new RegExp(`${L}${CAP}(?: ${CAP}){1,4}`, 'gu'), m => { const w = m[0].split(' '); let a = m.index; while (w.length && isPlain(w[0])) a += w.shift().length + 1; while (w.length && isPlain(w[w.length - 1])) w.pop(); const v = w.join(' '), h = w.length > 1 && ctx.own.get(foldText(v)); if (h && h.side === 'ILK' && !/[\p{L}\p{N}]['’"” ]*[,;|\t]["“ \u00a0]*$/u.test(text.slice(Math.max(0, a - 12), a)) && !/^["” ]*[,;|\t]["“ ]*\p{Lu}/u.test(text.slice(a + v.length, a + v.length + 12))) add(38, 'AD', a, a + v.length); });
       cands.fulls = [...fullNames];
       const list = [...fullNames], bare = list.filter(n => !list.some(o => o !== n && foldText(n).startsWith(foldText(o)) && SFX.test(foldText(n).slice(o.length))));
       if (bare.length) search(makeFinder(bare.map(v => ({ v, label: 'AD', key: keyOf('AD', v) }))), 39);
@@ -1151,6 +1149,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     // Yalnız ı/i farkı olan iki kişiden hangisi olduğu anlaşılamıyor ("ALI KIL"): birinin numarası verilmez, kendi numarasını alır.
     const name = m.vague ? normValue(m.text.split(BREAKS).filter((b, i) => !(i % 2)).reverse().join(' ')) : '', e = m.vague ? led.get(m.item.label, name, 'P|?=' + clean(name)) : entryFor(led, m);
     if (excluded.has(e.key) || (e.parent && excluded.has(e.parent))) return null;
+    if (m.caps && !m.own && !e.part) { led.counts[e.key]--; const soy = m.text.slice(0, m.caps), ad = m.text.slice(m.caps + 1); return [[soy, true], [ad, false]].flatMap(([v, ilk], i) => { const p = led.piece(e, v, ilk), q = excluded.has(p.key) ? v : { t: p.token, v }; return i ? [m.text[m.caps], q] : [q]; }); } // "ER Seda" → [AD_1_SON_2] [AD_1_ILK]: yazılış aynen döner
     if (m.own || e.part || /\d/.test(m.text) || !keepsBreak(m, str) || BREAKS.test(e.value)) return [{ t: e.token, v: m.text }];
     const bits = m.text.split(BREAKS); if (!bits.every((b, i) => i % 2 || /\p{L}/u.test(b))) return [{ t: e.token, v: m.text }];
     led.counts[e.key]--;
@@ -1175,7 +1174,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   }
   /** Bulunan ad parçasının gizli sahibi ya da null: tek kişide geçmeli, yazılışı aynı olmalı, yanında başka bir ad durmamalı. */
   function ownerOf(ctx, all, text, s) {
-    const h = ctx.own && s.cat === 'AD' && !s.entity && ctx.own.get(foldText(s.value)); if (!h) return null;
+    const h = ctx.own && s.cat === 'AD' && (!s.entity || (String(s.entity.item.key).startsWith('AD|') && !s.entity.item.known && foldText(s.entity.item.v) === foldText(s.value))) && ctx.own.get(foldText(s.value)); if (!h) return null;
     const v = h.item.v, own = h.side === 'ILK' ? v.slice(0, s.value.length) : v.slice(-s.value.length); if (!sameWriting(own, s.value)) return null;
     const f = foldText(v), x = foldText(s.value); if ((all.fulls || []).some(n => { const q = foldText(n); return q !== f && q !== x && (h.side === 'ILK' ? q.startsWith(x + ' ') : q.endsWith(' ' + x)); })) return null;
     const pre = text.slice(Math.max(0, s.a - 40), s.a).match(/(\p{Lu}[\p{L}'’-]*)[ \t\u00a0]+$/u), post = text.slice(s.b, s.b + 40).match(/^[ \t\u00a0]+(\p{Lu}[\p{L}'’-]*)/u);
@@ -1209,12 +1208,12 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
         const c = s.rest, e = c.entity ? entryFor(led, c.entity) : led.get(c.cat, c.value, keyOf(c.cat, c.value)); led.counts[e.key]--;
         if (s.a > last) parts.push(text.slice(last, s.a)); const p = excluded.has(e.key) ? null : e.part ? e : led.piece(e, s.value, false); parts.push(p && !excluded.has(p.key) ? { t: p.token, v: s.value } : s.value); last = s.b; continue;
       }
-      if (s.entity) { const p = tagsFor(led, s.entity, excluded, text); if (s.a > last) parts.push(text.slice(last, s.a)); parts.push(...(p || [text.slice(s.a, s.b)])); last = s.b; continue; }
       const own = ownerOf(ctx, all, text, s), k0 = own && (s.part ? s.parent : keyOf(s.cat, s.value));
       if (own && !led.find(k0)) { // anahtarda eski numarası varsa o kalır
         const e = led.get(own.label, own.v, own.key, rawProps(own.raw)); led.counts[e.key]--; const p = excluded.has(e.key) ? null : led.piece(e, s.value, false);
         if (s.a > last) parts.push(text.slice(last, s.a)); parts.push(p && !excluded.has(p.key) ? { t: p.token, v: s.value } : s.value); last = s.b; continue;
       }
+      if (s.entity) { const p = tagsFor(led, s.entity, excluded, text); if (s.a > last) parts.push(text.slice(last, s.a)); parts.push(...(p || [text.slice(s.a, s.b)])); last = s.b; continue; }
       const e = s.part ? led.part(s.parent, s.parentValue, s.part, s.value) : led.get(s.cat, s.value, keyOf(s.cat, s.value));
       if (s.a > last) parts.push(text.slice(last, s.a));
       if (excluded.has(e.key) || (e.parent && excluded.has(e.parent))) parts.push(text.slice(s.a, s.b));
