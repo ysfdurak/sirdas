@@ -631,7 +631,8 @@
         if (c.fail) { body.append(notice('', t('ck_docFail'))); return; }
         if (c.leaks.total) body.append(notice('', t('ck_leaks', { n: nf(c.leaks.total) }), leakItems(c.leaks)));
         const open = renderNear(body, c.near);
-        if (autoOnly()) body.prepend(notice('info', t('ck_autoOnly'))); else if (!c.leaks.total && !open && !r.suggestions.length) body.append(notice('ok', t('ck_ok')));
+        const belki = [...new Set((r.maybe || []).map(x => x.text))]; if (belki.length) body.append(notice('info', t('ck_maybe', { l: belki.slice(0, 5).join(', ') + (belki.length > 5 ? ' +' + nf(belki.length - 5) : '') })));
+        if (autoOnly()) body.prepend(notice('info', t('ck_autoOnly'))); else if (!c.leaks.total && !open && !belki.length && !r.suggestions.length) body.append(notice('ok', t('ck_ok')));
       }
     }
   }

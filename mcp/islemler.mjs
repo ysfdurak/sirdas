@@ -195,6 +195,7 @@ export async function maskeleDosya(cfg, a) {
   acilanDegil(cfg, file);
   const hedef = p => yazilabilir(m, p, file, 'maskeli', a.uzerine_yaz);
   const key = await anahtarYukle(cfg);
+  const belki = x => { const n = new Set((x.maybe || []).map(y => y.text)).size; return n ? m.ayriNumara(n) : undefined; }; // değer yazılmaz, yalnız kaç ad
   const adsiz = t => (S.onlyAuto(key, t) ? m.yalnizOtomatik : undefined); // terim verilmedi: yalnız otomatik bulunanlar gizli
   const base = { propagate: a.deger_yay !== false, auto: !!a.kisisel_veri, hideSheetNames: a.sayfa_adlarini_gizle !== false, lang: cfg.lang, hideNear: !!a.yakin_degerleri_gizle, manual: [] };
   if (OFFICE.test(file) || PDF.test(file) || STRUCT.test(file)) {
@@ -222,13 +223,13 @@ export async function maskeleDosya(cfg, a) {
       S.commit(key, r); await anahtarKaydet(cfg, key);
       const out = hedef(a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli').replace(/\.pdf$/i, '.txt'));
       writeFileSync(out, r.masked);
-      return { cikti: out, not: m.pdfNot, ozet: { uyari, sayfa: pt.pages, gizlenen: r.parts.filter(p => typeof p !== 'string').length, supheli: r.suggestions.length, bakilacak: bakilacak(m, S.textNear(r.near, pt.text)) }, onizleme: r.masked.slice(0, 60000) };
+      return { cikti: out, not: m.pdfNot, ozet: { uyari, ayri_numara: belki(r), sayfa: pt.pages, gizlenen: r.parts.filter(p => typeof p !== 'string').length, supheli: r.suggestions.length, bakilacak: bakilacak(m, S.textNear(r.near, pt.text)) }, onizleme: r.masked.slice(0, 60000) };
     }
     const uyari = adsiz(terms), r = await O.docMask(await zipOk(m, new Uint8Array(oku(m, file)), file), key, { auto: a.kisisel_veri !== false, manual: terms, lang: cfg.lang });
     S.commit(key, r.result); await anahtarKaydet(cfg, key);
     const out = hedef(a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli'));
     writeFileSync(out, r.bytes);
-    return { cikti: out, ozet: { uyari, tur: ext, gizlenen: r.result.hidden, onizlemede_olmayan_bolumler: r.sections.map(s => `${s.title} ${m.satir(s.lines)}`), temizlenen: r.report, acik_kalan: acikKalan(m, r.leaks), bakilacak: bakilacak(m, r.near) }, onizleme: r.preview.slice(0, 60000) };
+    return { cikti: out, ozet: { uyari, ayri_numara: belki(r.result), tur: ext, gizlenen: r.result.hidden, onizlemede_olmayan_bolumler: r.sections.map(s => `${s.title} ${m.satir(s.lines)}`), temizlenen: r.report, acik_kalan: acikKalan(m, r.leaks), bakilacak: bakilacak(m, r.near) }, onizleme: r.preview.slice(0, 60000) };
   }
   if (TEXT.test(file)) {
     const prof = sablonBul(cfg, a.sablon);
@@ -237,7 +238,7 @@ export async function maskeleDosya(cfg, a) {
     S.commit(key, r); await anahtarKaydet(cfg, key);
     const out = hedef(a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli'));
     writeFileSync(out, r.masked);
-    return { cikti: out, ozet: { uyari, gizlenen: r.parts.filter(p => typeof p !== 'string').length, supheli: r.suggestions.length, bakilacak: bakilacak(m, S.textNear(r.near, metin)) }, onizleme: r.masked.slice(0, 60000) };
+    return { cikti: out, ozet: { uyari, ayri_numara: belki(r), gizlenen: r.parts.filter(p => typeof p !== 'string').length, supheli: r.suggestions.length, bakilacak: bakilacak(m, S.textNear(r.near, metin)) }, onizleme: r.masked.slice(0, 60000) };
   }
   const book = await kitapOku(file, m);
   let applied = { cfg: Object.assign({ sheets: book.sheets.map(sh => ({ hdr: true, include: !sh.hidden, cols: {}, cells: [], holes: [] })) }, base), matched: [], missing: [] };
