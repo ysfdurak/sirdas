@@ -2049,7 +2049,9 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   /* ---------------- 7. Geri açma ---------------- */
   const asciiUp = s => foldText(s).toUpperCase();
   /** Etiketin yapay zekânın bozduğu yazılışları: "[OPERASYON 1]", "[operasyon-1]", "[Müşteri1]" → OPERASYON_1 */
-  const tokenForm = s => asciiUp(s).replace(/[\s\\_‐-―-]+/g, '_').replace(/^_+|_+$/g, '').replace(/_(ILK|SON|FIRST|LAST)(\d+)$/, '_$1_$2').replace(/([A-Z])(\d+)((?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?)$/, '$1_$2$3');
+  const tokenForm = s => asciiUp(s).replace(/[\s\\_‐-―-]+/g, '_').replace(/^_+|_+$/g, '').replace(/([A-Z])(\d+)((?:_(?:ILK|SON|FIRST|LAST))?)$/, '$1_$2$3');
+  /** "[AD1_SON_2]", "[AD_1_SON2]": yazılış ekli etiketin bitişik yazımı. */
+  const sideForm = tok => tok.replace(/_(ILK|SON|FIRST|LAST)(\d+)$/, '_$1_$2').replace(/([A-Z])(\d+)(_(?:ILK|SON|FIRST|LAST)_\d+)$/, '$1_$2$3');
   /** Etiketten girdiye dizin. Çok hücreli işte bir kez kurulup opts.T ile verilir; her hücrede kurmak süreyi satır sayısının karesiyle büyütür. */
   function tokenIndex(key) {
     const map = new Map(), cats = new Set(), base = [];
@@ -2057,8 +2059,8 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     // "[AD_1_SON_2]" yanıtta "[AD_1_SON]" diye kısaltılırsa addaki asıl yazılış açılır.
     for (const e of base) { const token = e.token.replace(/_\d+$/, ''); if (!map.has(token)) map.set(token, { ...e, key: e.key + '#', token, value: e.canon }); }
     /** Etiketin girdisi. Parça eki öteki dilde, uzun ([AD_1_SOYAD]) ya da olmayan yazılış numarasıyla yazılmışsa aynı kişinin o parçası. */
-    const get = tok => {
-      const e = map.get(tok), m = e ? null : tok.match(SIDE); if (!m || !map.has(m[1])) return e;
+    const get = tok0 => {
+      const tok = map.has(tok0) ? tok0 : sideForm(tok0), e = map.get(tok), m = e ? null : tok.match(SIDE); if (!m || !map.has(m[1])) return e;
       for (const x of SON_WORD.test(m[2]) ? ['SON', 'LAST'] : ['ILK', 'FIRST']) { const t = m[1] + '_' + x, y = (m[3] && map.get(t + m[3])) || map.get(t); if (y) return y; }
       return undefined;
     };
@@ -2067,17 +2069,33 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   const SON_WORD = /^(?:SON|LAST|SOY|SUR)/, SIDE = /^([A-Z][A-Z0-9_]*?_\d+)_(ILK|SON|FIRST|LAST|ILK_?ADI?|SON_?ADI?|SOY_?ADI?|SOY_?ISIM|ADI?|ISIM|FIRST_?NAME|LAST_?NAME|SURNAME|NAME)(_\d+)?$/;
   const BRACKET = /\\?\[([^[\]\n]{1,160})\]|(?<![\p{L}\p{N}_[])([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?)(?![\p{L}\p{N}_])/gu;
   /** Köşeli parantezin içi: etiketler ve aralarındaki metin. "[OPERASYON_1, OPERASYON_2]" ve "[OPERASYON_1/2]" listedir. Dönüş: [{ e, tok, text } | metin] ya da null */
+  const LIST_SEP = /(\s*(?:[,;/&+]|\s(?:ve|ile|veya|and|or)\s)\s*)/u, SPACE_SEP = /(\s*(?:[,;/&+]|\s(?:ve|ile|veya|and|or)\s)\s*|(?<=\S)\s+(?=\p{L}[\p{L}\d]*(?:_[\p{L}\d]+)*_\d))/u;
   function bracketParts(inner, T) {
-    const bits = inner.split(/(\s*(?:[,;/&+]|\s(?:ve|ile|veya|and|or)\s)\s*|(?<=\S)\s+(?=\p{L}+_\d+))/u), out = []; let cat = null, hit = 0;
+    // Önce bütünü: sütun adından gelen etiketin içinde boşluk olabilir ("[Müşteri Adı_1]"). "[AD_1_SON AD_1_ILK]" ancak iki yanı da açılıyorsa boşluktan bölünür.
+    const e = T.get(tokenForm(inner)); if (e) return [{ e, tok: e.token, text: inner }];
+    const list = bracketList(inner, T, LIST_SEP); if (list && list.every(x => typeof x === 'string' || x.e)) return list;
+    const spaced = bracketList(inner, T, SPACE_SEP); return spaced && spaced.every(x => typeof x === 'string' || x.e) ? spaced : list;
+  }
+  function bracketList(inner, T, sep) {
+    const bits = inner.split(sep), out = []; let cat = null, hit = 0;
     for (let i = 0; i < bits.length; i++) {
       const b = bits[i]; if (i % 2) { out.push(b); continue; }
       let tok = tokenForm(b); if (/^\d+$/.test(tok) && cat) tok = cat + '_' + tok;
-      const ok = /^[A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?$/.test(tok) || (SIDE.test(tok) && T.map.has(tok.match(SIDE)[1])), e = ok ? T.get(tok) : null, c = ok ? tokenType(tok.replace(SIDE, '$1')) : null;
+      const ok = /^[A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?$/.test(tok) || (SIDE.test(tok) && T.map.has(tok.match(SIDE)[1])), e = ok ? T.get(tok) : null;
+      const c = !ok ? null : e && !e.part ? e.token.slice(0, -String(e.num).length - 1) : tokenType(tok.replace(SIDE, '$1')); // "Hat 1 Son" sütunu: HAT_1_SON
       const strict = /^\s*\\?[A-Za-z][A-Za-z0-9\\]*(?:\\?_[A-Za-z0-9]+)*\\?_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?\\?\s*$/i.test(b);
       if (!e && !(ok && (strict || SIDE.test(tok) || T.cats.has(c)))) return null;
       if (c) cat = c; hit++; out.push({ e, tok, text: b });
     }
     return hit ? out : null;
+  }
+  /** Açılamayan köşeli yazının içinde bu anahtarın bir etiketi mi var? "[Müşteri Adı_1 aradı]", "[MüşteriAdı_1]", "[AD_7_SOYAD]". Alt çizgisiz tek sözcük ("[Hat 2 notu]") etiket sayılmaz. */
+  function holdsToken(inner, T, bare) {
+    if (!/\d/.test(inner)) return false; const u = asciiUp(inner), line = /[\p{L}\p{N}]\s*\\?_/u.test(inner);
+    for (const m of u.matchAll(/(?<![A-Z0-9])[A-Z0-9]/g)) { const rest = u.slice(m.index).replace(/[^A-Z0-9]+/g, '');
+      for (const c of T.cats) { const name = c.replace(/^S_(?=\d)/, '').replace(/_/g, ''); if (!rest.startsWith(name) || (!line && !c.includes('_'))) continue;
+        const n = rest.slice(name.length).match(/^\d+/); if (n && !(bare && bare[c + '_' + n[0]] !== undefined)) return true; } }
+    return false;
   }
   const WITH_MULT = /(?:^|[\s(])(?:bin|milyon|milyar|thousand|million|billion|mn|mr|bn)(?![\p{L}\p{N}])/iu, PCT_HEAD = /(?<!\p{L})(?:yuzde|percent|pct)/u;
   /** Aralıkta en çok üç anlamlı haneli bir katsayı var mı? KDV 0,2 · komisyon 0,035 · bölüşüm 1/12. Pay (1/toplam) böyle çıkmaz. */
@@ -2332,10 +2350,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     for (const m of text.matchAll(BRACKET)) {
       if (m[2] && key.rec && key.rec.bare && key.rec.bare[m[2]] !== undefined) continue; // girdide zaten köşesiz duruyordu (sütun adı): dokunulmaz
       const list = m[2] ? (T.get(m[2]) ? [{ e: T.get(m[2]), tok: m[2], text: m[2] }] : null) : bracketParts(m[1].replace(/\\$/, ''), T);
-      if (!list) { // "[AD_1 ile görüşüldü]": içinde bilinen etiket var ama açılamadı, sessiz kalınmaz
-        for (const x of asciiUp(m[1]).matchAll(/(?<![A-Z0-9_])[A-Z][A-Z0-9_]*?_\d+(?!\d)/g)) if (T.map.has(x[0]) && !(key.rec && key.rec.bare && key.rec.bare[x[0]] !== undefined)) { acc.unknown.add(m[1].trim()); break; }
-        continue;
-      }
+      if (!list) { if (m[1] && holdsToken(m[1], T, key.rec && key.rec.bare)) acc.unknown.add(m[1].trim()); continue; } // sessiz kalınmaz
       const toks = list.filter(x => typeof x !== 'string');
       for (const x of toks) if (!x.e) acc.unknown.add(x.tok); else if (off.has(x.e.cat)) acc.held.add(x.tok);
       const open = toks.filter(x => x.e && !off.has(x.e.cat)); if (!open.length) continue;

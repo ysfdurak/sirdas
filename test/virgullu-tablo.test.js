@@ -123,3 +123,24 @@ test('sirdas-6-04: önceden duran etiket, açık bırakılan parça, yarı gizli
   const r = S.maskBook({ sheets: [S.makeSheet('S', [['Ad', 'Sorumlu'], ['Elif Demir', 'Demir, Elif'], ['Kerem Yılmaz', 'Yılmaz, Kerem'], ['z', 'Kaya, Ali'], ['z', 'Taş, Can']])] }, S.newKey(), CFG);
   assert.deepEqual(r.near.half.map(h => [h.header, h.hidden, h.open]), [['Sorumlu', 2, 2]]);
 });
+
+test('sirdas-7-01: sütun adından gelen etiket yanıtta boşlukla yazılsa da açılır, açılamayan bildirilir', () => {
+  const B = ['Müşteri Adı', 'Satış Temsilcisi', 'Hat', 'Hat 2 Adı', 'Hat1 Son', 'Fiyat-Adet', 'Ürün.Kod', 'Customer Name', 'First Name'], D = ['Elif Demir', 'Mavi Vana', 'Kır Boru'], deger = (i, j) => `${D[i]} ${'KLMNPRSTV'[j]}${'QWX'[i]}`;
+  const k = S.newKey(), r = S.maskBook({ sheets: [S.makeSheet('S', [B, ...D.map((_, i) => B.map((_b, j) => deger(i, j)))])] }, k, { ...CFG, sheets: [{ hdr: true, include: true, cols: Object.fromEntries(B.map((_, j) => [j, { action: 'tag' }])), cells: [], holes: [] }] }); S.commit(k, r);
+  const o = S.toAOA(r.sheets[0]), ac = t => { const x = S.restoreText(t, k, { lang: 'tr' }); return [S.restoredToText(x.parts), x.unknown]; };
+  B.forEach((h, j) => D.forEach((_, i) => {
+    const tok = o[i + 1][j].slice(1, -1), v = deger(i, j), ayrik = tok.replace(/_(?!\d+$)/g, ' '), komsu = o[i + 1][(j + 1) % B.length].slice(1, -1), kv = deger(i, (j + 1) % B.length);
+    for (const x of [tok, ayrik, ayrik.toLowerCase(), h.replace(/[-.]/g, ' ') + '_' + (i + 1), ayrik.replace(/_(\d+)$/, ' $1'), ' ' + tok + ' ', tok.replace('_', ' ')]) {
+      assert.deepEqual(ac(`[${x}] aradı`), [v + ' aradı', []], x); assert.equal(S.restoreValue(`[${x}]`, k, {}, h).value, v, 'hücre: ' + x);
+    }
+    assert.deepEqual(ac(`[${ayrik}, ${komsu}]`), [`${v}, ${kv}`, []]); assert.deepEqual(ac(`[${tok} ${komsu}]`), [`${v} ${kv}`, []]);
+    for (const x of [`${ayrik} aradı`, `${h}_${i + 1} aradı`, ayrik.replace(/\d+$/, '9')]) { const [m, u] = ac(`[${x}]`); assert.equal(m, `[${x}]`); assert.equal(u.length, 1, x + ' sessiz kaldı'); }
+  }));
+  for (const x of ['[Hat 2 notu]', '[bakım: 3 gün]', '[2026_plan]']) assert.deepEqual(ac(x), [x, []], x);
+});
+
+test('alt alta listede iki ilk ad gibi okunan "DEMİR, SU" satırı da gizlenir; tek başına duruyorsa bildirilir', () => {
+  const G = ['Su Demir', 'Ali Kaya'];
+  for (const t of ['DEMİR, SU\nKAYA, ALİ', '1. DEMİR, SU; 5 koli\n2. KAYA, ALİ; 3 koli', '- Demir, Su\n- Kaya, Ali']) { const x = metin(G, t); assert.deepEqual(numaralar(x.out), ['AD_1', 'AD_2'], x.out); assert.ok(!/DEM|SU|Su|KAYA|Kaya/.test(x.out), x.out); assert.equal(x.geri, t); }
+  for (const t of ['DEMİR, SU', 'DEMİR, SU\nToplantı saat ikide']) { const x = metin(G, t); assert.equal(x.out, t); assert.ok(x.near.length); }
+});
