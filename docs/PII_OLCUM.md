@@ -20,7 +20,18 @@ TCKN, VKN, IBAN ve kart numaraları geçerli sağlama haneli ama rastgeledir. Ad
 
 Eşleşme ölçütü: aynı türde ve gerçek parçanın en az %80'ini kaplayan tahmin "bulundu" sayılır.
 
-## Sonuç (1.3.11, 24 Aralık 2026)
+## Sonuç (sıradaki sürüm, 27 Aralık 2026)
+
+| Biçim | Etiket | Recall | Kesinlik |
+| --- | --- | --- | --- |
+| Kolay | 108 | %100 | %100 |
+| Zor | 54 | %89 | %100 |
+| Saha | 87 | %89 | %100 |
+| Olumsuz satırlarda yanlış alarm | – | – | 0 |
+
+Ad listesi yaklaşık 500 Türkçe ve İngilizce adla büyüdü ve ad artık belgenin düzeninden de bulunuyor ("Teslim alan:", sohbet dökümü, yoklama, puantaj).
+
+## Önceki sonuç (1.3.11, 24 Aralık 2026)
 
 | Biçim | Etiket | Recall | Kesinlik |
 | --- | --- | --- | --- |

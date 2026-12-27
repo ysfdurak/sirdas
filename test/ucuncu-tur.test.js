@@ -12,8 +12,12 @@ const YOL = {
   hucre: (G, t) => { const v = S.maskBook({ sheets: [S.makeSheet('S', [['Ad', 'Not'], ...G.map((g, i) => [g, i ? 'z' : t])])] }, S.newKey(), CFG).sheets[0].rows[1][1]; return v && v.p ? v.p : [String(v)]; },
   word: (G, t) => S.maskTexts([t], S.newKey(), { lang: 'tr', auto: false, manual: elle(G) }).parts[0]
 };
-/** Etiketleri kişi adıyla yazar: hangi kişinin hangi metnin yerine geçtiği görünsün ("<Şahin, Mehmet>"). */
-const goster = parts => parts.map(p => (typeof p === 'string' ? p : `<${p.v}>`)).join('');
+/** Etiketleri kişi adıyla yazar ("<Şahin, Mehmet>"). Aynı kişinin virgülle ayrılmış iki parçası (soyadı, ad) tek kişi sayılır; ayrı kişilerinki birleşmez. */
+const goster = parts => {
+  const o = []; for (let i = 0; i < parts.length; i++) { const p = parts[i], q = parts[i + 1], r = parts[i + 2]; if (typeof p === 'string') { o.push(p); continue; }
+    if (r && r.t && typeof q === 'string' && /^\s?,\s*$/.test(q) && /^(.*)_SON(?:_\d+)?$/.test(p.t) && r.t.replace(/_ILK(?:_\d+)?$/, '') === p.t.replace(/_SON(?:_\d+)?$/, '')) { o.push(`<${p.v}${q}${r.v}>`); i += 2; } else o.push(`<${p.v}>`); }
+  return o.join('');
+};
 
 test('sirdas-3-01: alt alta "Soyad, Ad" listesinde satır sonunu aşan eşleşme gizli adı açıkta bırakmaz', () => {
   const G = ['Mehmet Şahin', 'Mehmet Korkmaz'];
@@ -23,7 +27,8 @@ test('sirdas-3-01: alt alta "Soyad, Ad" listesinde satır sonunu aşan eşleşme
     [G, 'Şahin, Mehmet\tKorkmaz, Mehmet', '<Şahin, Mehmet>\t<Korkmaz, Mehmet>'],
     [G, 'Şahin, Mehmet; Korkmaz, Mehmet', '<Şahin, Mehmet>; <Korkmaz, Mehmet>'],
     [G, 'ŞAHİN Mehmet\nKORKMAZ Mehmet', '<ŞAHİN Mehmet>\n<KORKMAZ Mehmet>'],
-    [G, 'Şahin, Mehmet Korkmaz, Mehmet', '<Şahin, Mehmet> <Korkmaz, Mehmet>'],
+    // Ayraçsız yan yana: "Mehmet Korkmaz" da okunabilir. Bütün harfler gizli kalır, yarılar kimsenin numarasını almaz (iki kişi aynı numarayı almaz kuralı).
+    [G, 'Şahin, Mehmet Korkmaz, Mehmet', '<Şahin>, <Mehmet> <Korkmaz>, <Mehmet>'],
     [['Necati Yıldız'], 'Yıldız, Necati\nYıldız, Necati', '<Yıldız, Necati>\n<Yıldız, Necati>'],
     [['Necati Yıldız'], 'Yıldız, Necati\nYıldız, Ali', '<Yıldız, Necati>\nYıldız, Ali'],
     [['John Brown', 'John Hill'], 'Brown, John / Hill, Rose', '<Brown, John> / Hill, Rose']]) for (const y of ['metinKapali', 'hucre', 'word']) assert.equal(goster(YOL[y](g, t)), b, y + ': ' + JSON.stringify(t));

@@ -24,7 +24,8 @@
   const VERSION = '1.3.11';
 
   /* ---------------- 1. Metin yardımcıları ---------------- */
-  const tl = s => String(s).toLocaleLowerCase('tr');
+  const TR_LOW = /[I\x80-\uffff]/; // yalnız bunlar Türkçe küçültmede farklı davranır; öteki metin hızlı yoldan geçer
+  const tl = s => (TR_LOW.test(s = String(s)) ? s.toLocaleLowerCase('tr') : s.toLowerCase());
   const clean = s => tl(s).replace(/\s+/g, ' ').trim();
   const digits = s => String(s).replace(/\D/g, '');
   const normValue = s => String(s).replace(/\s+/g, ' ').trim();
@@ -63,14 +64,21 @@
     if (o === undefined) { const l = lowCh(c), d = l.normalize('NFD'); o = d.length > 1 && /^\p{M}+$/u.test(d.slice(1)) ? d[0] : l; FOLD.set(c, o); }
     return o;
   }
-  const foldText = s => String(s).replace(/[^\x00-@[-`{-\x7fa-z]/g, foldCh);
+  const foldText = s => (/[\x80-\uffff]/.test(s = String(s)) ? s.replace(/[^\x00-@[-`{-\x7fa-z]/g, foldCh) : s.toLowerCase());
   /** Aksanı koruyan, yalnız büyük/küçük harf ve i/ı farkını silen biçim: "kuş" ile "kus" ayrımı için. */
   const caseText = s => String(s).replace(/[^\x00-@[-`{-\x7fa-z]/g, lowCh).replace(/\s+/g, ' ');
   /** Harf harf aynı mı? "BRIDGE" ile "Bridge" aynıdır; "kız" ile "kiz" ayrı değerdir. */
   function sameWriting(a, b) {
     a = normValue(a); b = normValue(b); if (a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) if (tl(a[i]) !== tl(b[i]) && !((a[i] === 'I' || b[i] === 'I') && lowCh(a[i]) === 'i' && lowCh(b[i]) === 'i')) return false;
+    for (let i = 0; i < a.length; i++) if (tl(a[i]) !== tl(b[i]) && !((a[i] === 'I' || b[i] === 'I') && a[i] !== 'İ' && b[i] !== 'İ' && lowCh(a[i]) === 'i' && lowCh(b[i]) === 'i')) return false;
     return true;
+  }
+  /** Yalnız ı/i farkını koruyan biçim: "KIL" kıl, "KİL" kil; aksan ve büyük harf farkı yok. İki ayrı kişinin adı buna göre ayrılır. */
+  const dotKey = x => evenApos(tl(x)).normalize('NFD').replace(/\p{M}/gu, '');
+  /** Yalnız ı/i farkı olan iki gizli addan (Ali Kıl, Ali Kil) metindeki hangisi: { item } ya da ayırt edilemiyorsa { vague }. */
+  function whichTwin(m) {
+    const ws = m.text.match(/\p{L}+/gu) || [], fit = it => { const v = it.v.match(/\p{L}+/gu) || [], d = new Set(v.map(dotKey)), f = new Set(v.map(foldText)); return ws.every(w => d.has(dotKey(w)) || !f.has(foldText(w))); };
+    const ok = [m.item, ...m.item.twins].filter(fit); return ok.length ? { ...m, item: ok[0] } : { ...m, vague: true };
   }
   const WORD = /[\p{L}\p{N}][\p{L}\p{N}\p{M}­​-‍⁠﻿]*/gu;
   const wordsOf = f => { const o = []; for (const m of f.matchAll(WORD)) o.push({ a: m.index, b: m.index + m[0].length, w: m[0].replace(SKIPMARK, '') }); return o; };
@@ -80,6 +88,9 @@
   const LEGAL = new Set('a s as ltd sti san tic ve limited sirketi anonim sanayi ticaret pazarlama holding inc llc llp gmbh ag corp corporation co company plc bv nv sa srl spa'.split(' '));
   const SOFT = /^(?:\s*|[-_‐-―/.·]|\s[-‐-―/]\s)$/;
   const LINK = /[\s_\u2010-\u2015-]/g; // "C++ Ekibi" ile "C++-Ekibi" arasındaki fark yalnız bunlardır
+  const APOS = /['’‘ʼ`´]/g, evenApos = x => x.replace(APOS, "'"); // O'Brien ile O’Brien aynı yazılıştır
+  /** Adın iki sözcüğü arası, tam ad aramasında: boşluk boşluktur, tire yerine boşluk yazılmış olabilir, kesme işaretinin türü önemsizdir. */
+  const joins = (st, sp) => (sp === ' ' ? /^[ \u00a0]{1,3}$/.test(st) : evenApos(sp) === "'" ? evenApos(st) === "'" : /^(?:[ \u00a0]?[-‐-―][ \u00a0]?|[ \u00a0])$/.test(st));
   const QUOTED = /^(?=.{1,4}$)(?:[\s"'“”„«»‘’()/\\·*]+|\.)$/u, LISTED = /^(?=.{1,4}$)[\s"'“”„«»‘’(),;:.&+|-]+$/u;
   /** İki sözcüğün arası, değerdekine göre: 0 aynı · 1 yazım farkı (Mavi-Köprü, Mavi "Köprü", mavi.kopru) · 2 belirsiz (Mavi, Köprü: liste de olabilir) · 3 başka */
   function gapClass(st, sep) {
@@ -123,14 +134,14 @@
   const canonNum = n => String(Number(Math.abs(n).toPrecision(12)));
   /** Bir sayı yazımının olası değerleri: "412.345" hem 412345 hem 412,345 olabilir. */
   function numReadings(body) {
-    const s = body.replace(/[   '’]/g, '');
+    const s = body.replace(/[ \u00a0\u2009\u202f'’]/g, '');
     if (/^\d+$/.test(s)) return [Number(s)];
-    const seps = s.match(/[.,]/g), last = seps[seps.length - 1], out = [];
+    const seps = s.match(/[.,]/g); if (!seps) return []; const last = seps[seps.length - 1], out = [];
     if (/^[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*$/.test(s)) out.push(Number(s.replace(/[.,]/g, '')));
     if (seps.filter(x => x === last).length === 1) { const i = s.lastIndexOf(last); out.push(Number(s.slice(0, i).replace(/[.,]/g, '') + '.' + s.slice(i + 1))); }
     return out;
   }
-  const NUM_RE = /(?<![\d.,])(?:\d{1,3}(?:[   '’]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)*)/g;
+  const NUM_RE = /(?<![\d.,])(?:\d{1,3}(?:[ \u00a0\u2009\u202f'’]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)*)/g;
   /** Metindeki sayılar: [{ index, text, ns:[olası değer], cur, odd }] (odd: kodun, tarihin ya da yüzdenin parçası olabilir) */
   function numbersIn(str) {
     const out = [];
@@ -147,7 +158,7 @@
     };
     for (const m of str.matchAll(NUM_RE)) {
       push(m.index, m[0]);
-      if (/[   '’]/.test(m[0])) for (const x of m[0].matchAll(/\d+(?:[.,]\d+)?/g)) push(m.index + x.index, x[0]);
+      if (/[ \u00a0\u2009\u202f'’]/.test(m[0])) for (const x of m[0].matchAll(/\d+(?:[.,]\d+)?/g)) push(m.index + x.index, x[0]);
     }
     return out;
   }
@@ -185,13 +196,52 @@
    * lang: "12.500" gibi iki okumalı gizli sayının hangi değer olduğunu dil belirler (Türkçede 12500)
    * find(str) → [{ index, text, item, sure, kind }] (sıralı, çakışmaz) · findRaw(sayı|tarih) → { item, sure, kind } | null
    */
+  const endOf = m => m.index + m.text.length, overlaps = (x, y) => x.index < endOf(y) && y.index < endOf(x), covers = (x, y) => x.index <= y.index && endOf(x) >= endOf(y);
+  /**
+   * Tam "Soyad, Ad" eşleşmelerini (find sonucundaki reversed) bitmiş gizlemenin üstüne yerleştirir. DEĞİŞMEZ KURAL yapıdan gelir: öteki kuralların
+   * gizlediği parçanın yerini ancak onun bütün harf ve rakamlarını birlikte örten eşleşmeler alır (alt alta "Öz, Ali / Öz, Ali" listesinde satır sonunu aşan "Ali⏎Öz"),
+   * yoksa eşleşme uygulanmaz; gizlenmiş hiçbir harf açılmaz. Satır sonunu ya da sekmeyi aşan parça ("Su⏎YILMAZ") ise kesilir: ters yazılışın dışında kalan ucu
+   * kendi kişisinin parçası olarak gizli kalır (rest). Yoksa bir satırdaki kayma bütün listeye yayılıp soyadını önceki, adı sonraki kişiye bağlardı.
+   * spans: gizli parçalar ({ index, text }). Dönüş: uygulanacaklar ve beş birimli adın açıkta kalan sözcükleri (bildirilir).
+   */
+  function placeReversed(hits, spans) {
+    let put = hits.reversed || [];
+    const cuttable = s => !s.solid && /[\r\n\t]/.test(s.text);
+    const held = s => { if (!put.some(m => overlaps(m, s)) || cuttable(s)) return true; for (let i = 0; i < s.text.length; i++) if (/[\p{L}\p{N}@]/u.test(s.text[i]) && !put.some(m => m.index <= s.index + i && endOf(m) > s.index + i)) return false; return true; };
+    for (let n = -1; n !== put.length;) { n = put.length; const cut = spans.filter(s => !held(s)); put = put.filter(m => !cut.some(s => overlaps(s, m))); }
+    const all = spans.concat(put), open = [];
+    const told = hits.whole && hits.whole.length ? all.concat(hits.filter(m => m.piece)) : all; for (const m of hits.whole || []) for (const w of m.words) if (w.text.length > 1 && !told.some(s => overlaps(s, w)) && !open.some(o => o.index === w.index)) open.push({ ...w, item: m.item, sure: false, kind: 'name', piece: true, torn: true });
+    const rest = []; for (const s of spans) if (cuttable(s) && put.some(m => overlaps(m, s))) {
+      let at = s.index; for (const m of put.filter(m => overlaps(m, s)).concat({ index: endOf(s), text: '' }).sort((x, y) => x.index - y.index)) {
+        if (m.index > at) { const t = s.text.slice(at - s.index, m.index - s.index), w = t.match(/[\p{L}\p{N}](?:[\s\S]*[\p{L}\p{N}])?/u); if (w) rest.push({ index: at + w.index, text: w[0], of: s }); }
+        at = Math.max(at, endOf(m));
+      }
+    }
+    return { put, open, rest };
+  }
+  /** Aynı iş, parçalara bölünmüş metin için (tablo hücresi, JSON ve XML alanı): tag(m) etiketleri verir ya da null (kullanıcı açık bıraktı). */
+  function placeParts(str, parts, hits, tag, led) {
+    if (!(hits.reversed || []).length && !(hits.whole || []).length) return { parts, put: 0, open: [] };
+    let at = 0; const spans = []; for (const p of parts) { const text = typeof p === 'string' ? p : String(p.v); if (typeof p !== 'string') spans.push({ index: at, text, p, solid: !p.t || !!(led.byToken(p.t) || {}).part }); at += text.length; }
+    if (at !== str.length) return { parts, put: 0, open: [] };
+    const r = placeReversed(hits, spans), dene = r.put.map(tag); for (const p of dene.flat()) if (p && p.t) led.drop(p.t);
+    if (!r.put.length || dene.some(p => !p)) return { parts, put: 0, open: r.open };
+    const kisi = new Map(r.rest.map(x => [x.of, led.byToken(x.of.p.t)]));
+    for (const s of spans) if (r.put.some(m => overlaps(m, s)) && s.p.t) led.drop(s.p.t); // yerini bırakan etiket: kişinin _SON, _ILK etiketi yanlış parçada takılı kalmasın
+    const done = r.put.map(m => ({ index: m.index, text: m.text, p: tag(m) })), cut = r.rest.map(x => ({ index: x.index, text: x.text, p: { t: led.get(kisi.get(x.of).cat, x.text, 'AD|' + clean(x.text)).token, v: x.text } }));
+    const o = []; let last = 0; for (const s of spans.filter(s => !done.some(d => overlaps(d, s))).concat(done, cut).sort((x, y) => x.index - y.index)) { if (s.index > last) o.push(str.slice(last, s.index)); o.push(...[].concat(s.p)); last = endOf(s); }
+    if (last < str.length) o.push(str.slice(last)); return { parts: o, put: done.length, open: r.open };
+  }
+  // "Sayın Çelik, Pınar Hanım sizi arayacak": hitap edilen Çelik ile Pınar Hanım ayrı kişilerdir.
+  const SENTENCE_WORD = /^(?=\p{L}{6})(?!\p{Lu}{2}).*(?:y[aeıiuü]|n[ıiuü]|[dt][ae]n?|[ıiuü])$|^(?!\p{Lu}{2}).{8,}$/u; // "Toplantıya", "Siparişi": cümle başındaki ekli sözcük ad değildir
+  const HITAP_PRE = /(?:Sayın|Sn\.|Merhaba|Sevgili|Dear)[ \u00a0]+$/u, HITAP_POST = /^[ \u00a0]+(?:Bey|Hanım)(?!\p{L})/u;
   function makeFinder(items, lang) {
     const root = { k: new Map(), t: null }, nums = new Map(), days = new Map(), runs = new Map(), monthDays = new Map();
     let size = 0, sortedNums = null;
     const putDay = (d, it) => { if (!days.has(d)) days.set(d, it); const k = d.slice(d.indexOf('-') + 1); if (!monthDays.has(k)) monthDays.set(k, it); };
     const put = (ws, seps, o) => { let n = root; for (const w of ws) { let x = n.k.get(w); if (!x) n.k.set(w, x = { k: new Map(), t: null }); n = x; } n.t = n.t || [];
       // Aynı ilk sözcüğü paylaşan binlerce firma ("Firma 1 … A.Ş.") tek düğümde birikmesin: ad parçası için bir temsilci yeter.
-      const id = o.kind + (o.cap ? 'c' : '') + (o.order ? 'o' : '') + (o.variant ? 'v' : o.cs + o.pre + o.post) + seps.join('|'); if (n.ids && n.ids.has(id)) return; (n.ids = n.ids || new Set()).add(id);
+      const id = o.kind + (o.cap ? 'c' : '') + (o.order ? 'o' : '') + (o.strict ? 's' + o.cut : '') + (o.variant ? 'v' : o.cs + o.pre + o.post) + seps.join('|'); const had = n.ids && n.ids.get(id); if (had) { const a = had.item, b = o.item; if (a !== b && a.v.length === b.v.length && dotKey(a.v) !== dotKey(b.v) && foldText(a.v) === foldText(b.v) && !(a.twins || []).includes(b)) (a.twins = a.twins || []).push(b); return; } (n.ids = n.ids || new Map()).set(id, o);
       n.t.push(Object.assign(o, { seps, n: ws.length })); size++; };
     const addNum = (n, it) => {
       if (!isFinite(n) || n === 0) return;
@@ -231,9 +281,20 @@
       }
       // Son güvence: gizlenen çok sözcüklü adın her sözcüğü ("Ayşe Demir" → Ayşe, Demir) tek başına da aranır. Kendiliğinden gizlenmez
       // (aynı soyadı taşıyan başka biri olabilir), ama açıkta kaldığı her yer sayısıyla ve yeriyle "bak" listesine düşer; karar kullanıcınındır.
-      if (key.length >= 2 && key.length <= 4 && key.every(w => /^\p{L}{2,}$/u.test(w) && !LEGAL.has(w))) {
+      // Kesmeli ve tireli soyadı tek birimdir: "Sean O'Brien" iki, "Mehmet Ali Can Er-Yurt" dört birim. Kesmeden önceki tek harf (O', D') tek başına aranmaz.
+      const apos = i => key[i].length === 1 && /^['’‘ʼ`´]$/.test(seps[i] || ''), starts = [...key.keys()].filter(i => !i || seps[i - 1] === ' ');
+      const nameLike = key.length <= 8 && starts.length <= 5 && key.every((w, i) => /^\p{L}+$/u.test(w) && !LEGAL.has(w) && (w.length > 1 || apos(i))) && seps.every(x => /^(?: |[-‐-―]|['’‘ʼ`´])$/.test(x));
+      if (nameLike) {
+        // Tam "Soyad, Ad" yazılışı ("Koç, Elif Su", "O'Brien, Sean", "Kaya Demir, Mehmet Ali"): bütün sözcükler yerinde, virgül tam soyadının arkasında (cut).
+        // Kesme işareti başka yazılmış tam ad ("Sean O’Brien") da böyle aranır (cut 0). İkisi de find'ın sonucuna karışmaz, "reversed" listesinde ayrı döner.
+        const n = key.length, up = ws.map(w => /\p{Lu}/u.test(v[w.a])), long = n < 4 && key.every(w => w.length > 2), kesme = starts.length === 2 && seps.some(x => evenApos(x) === "'") && starts.every((s, q) => key.slice(s, starts[q + 1]).join('').length > 2), all = [...key.keys()], units = starts.length;
+        for (const s of starts.slice(1)) put(all.slice(s).concat(all.slice(0, s)).map(i => key[i]), seps.slice(s).concat(' ', seps.slice(0, s - 1)), Object.assign({}, base, { pre: '', post: '', variant: true, sure: true, kind: 'order', strict: true, cut: n - s, units, long, kesme, front: starts.filter(i => i >= s).length, up: up.slice(s).concat(up.slice(0, s)) }));
+        if (units === 5 || seps.some(x => evenApos(x) === "'")) put(key, seps, Object.assign({}, base, { pre: '', post: '', variant: true, sure: true, kind: 'name', strict: true, cut: 0, units, front: 0, up, last: key[n - 1] }));
+      }
+      if (key.length >= 2 && ((key.length <= 4 && key.every(w => /^\p{L}{2,}$/u.test(w) && !LEGAL.has(w))) || (nameLike && starts.length >= 2 && starts.length <= 4))) {
         const core = Object.assign({}, base, { pre: '', post: '', variant: true, sure: false, kind: 'name', piece: true });
-        for (const w of new Set(key)) put([w], [], Object.assign({}, core, { cs: w, len: w.length })); // iki harfli ad (Su, Er, Öz) da: yalnız büyük harfle ve eksiz yazılmışsa
+        for (const i of key.keys()) if (apos(i) && key[i + 1]) put([key[i], key[i + 1]], [seps[i]], Object.assign({}, core, { cs: key[i] + seps[i] + key[i + 1], len: key[i + 1].length + 1 })); // "O'Brien" bütün olarak bildirilir: tek harfi sessiz kalmaz
+        for (const w of new Set(key)) if (w.length > 1) put([w], [], Object.assign({}, core, { cs: w, len: w.length })); // iki harfli ad (Su, Er, Öz) da: yalnız büyük harfle ve eksiz yazılmışsa
       }
       // "Yıldırım İnşaat A.Ş." → "yıldırım inşaat" (aynı firma); tek sözcüğe inerse ("Yıldırım") belirsizdir.
       let n = key.length; while (n > 1 && LEGAL.has(key[n - 1])) n--;
@@ -285,16 +346,58 @@
       return any ? o : null;
     }
     function findWords(str, f, out) { const ws = wordsOf(f); walk(str, f, ws, out, false); const sp = splitWords(str, ws); if (sp) walk(str, f, sp, out, true); }
+    /**
+     * Tam ad yazılışı kesin mi: ws[i..j] gizli adın bütün sözcükleridir. Komşu sözcük başka bir ada ait olabilirse kesin değildir
+     * ("Fatma Koç, Elif Su", "Ali Er, Ferhat Kaya", "Elif, Deniz, Su" listesi): gizlenmez, bildirilir. Yoksa açık kişinin adı bozulurdu.
+     */
+    function exactName(str, ws, i, j, b, x) {
+      const upAt = p => /\p{Lu}/u.test(str[p]), a = ws[i].a, pre = str.slice(Math.max(0, a - 40), a), post = str.slice(b, b + 40);
+      if (x.cut && /(?:şirket|firma|marka|ürün|proje|mağaza|bölge|company|brand|product|project)(?: ad[ıi]| name)? $/iu.test(pre)) return false; // "Şirket adı Er, Kerem": söylenen kişi değil
+      if (/[\p{L}\p{N}_@]$|[\p{L}\p{N}][-‐-―'’./\\]$|(?<!\p{L})\p{Lu}\p{M}*\.[ \u00a0]*$/u.test(pre) || /^(?:[@_/\\‐-―-]|\.[\p{L}\p{N}])/u.test(post)) return false;
+      if (/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{M}'’-]*[ \u00a0]+$/u.test(pre) && x.units > 1 && !/(?<!\p{L})(?:Sayın|Bay|Bayan|Doktor|Mr|Mrs|Ms)[ \u00a0]+$/u.test(pre) && !introduces(pre.match(/([\p{L}\p{M}'’-]+)[ \u00a0]+$/u)[1])) return false;
+      // Soyadının hemen önünde bilinen bir ilk ad var: "ali Koç, Elif Su", 'Fatma "Fato" Koç, Elif Su'. Soyadı o kişinindir; gizlenmez, bildirilir.
+      const before = x.cut && pre.match(/(?<![\p{L}\p{N}'’-])(\p{L}{3,})[ \u00a0]+(?:["“(][\p{L} .]{1,20}["”)][ \u00a0]+)?$/u); if (before && NAMES.has(tl(before[1]))) return false;
+      if (!x.cut) return !(ws[i - 1] && ws[i - 1].w === x.last && /^\s*,/.test(str.slice(ws[i - 1].b, a))); // "Taş, Su D’Arcy Taş, Ali": ortadaki "Su D’Arcy Taş" iki ayrı kişinin parçası olabilir
+      const group = (p, q) => { let any = false; for (let k = p; k < q; k++) { const u = upAt(ws[k].a); any = any || u; if (x.up[k - i] && !u) return false; } return any; };
+      if (!group(i, i + x.cut) || !group(i + x.cut, j + 1) || /^[ \u00a0]+\p{Lu}/u.test(post) || (/,[^\S\n]*$/.test(pre) && !(x.kesme && !otherName(pre)))) return false;
+      if (x.kesme) return true; // "onayladı, D’Arcy, Emily imzaladı", "O'Brien,Rachel,Depo": kesmeli soyadı iki ilk ad olarak okunamaz
+      const caps = str.slice(a, ws[i + x.cut - 1].b), given = str.slice(ws[i + x.cut].a, b), soyad = caps.length > 1 && caps === caps.toLocaleUpperCase('tr') && /\p{Ll}/u.test(given); // "DEMİR, Su": soyadı büyük yazılmış, iki ilk ad değildir
+      const first = !x.long && !soyad && !recordLine(str, a, b) && x.front === 1 && x.cut === 1 && (w => NAMES.has(w) || AMBIG.has(w))(tl(str.slice(a, ws[i].b)));
+      if (x.units === 2 && first) return false; // "Deniz, Su aradı": iki ilk ad da olabilir. Bütün sözcükleri üç harf ve üstü olan ad (long) ters sıra kuralıyla zaten gizlenir
+      return !((x.units === 2 || first) && /^(?:[^\S\n]*,\s*|[^\S\n]+(?:ve|ile|and|&)[^\S\n]+)\p{Lu}/u.test(post));
+    }
+    /** Virgülden önceki sözcük başka birinin adı olabilir mi ("Elif Taylan, O'Brien, Taylan Can")? Küçük harfli ya da sıradan sözcük ("onayladı,", "Depo,") ad değildir. */
+    const otherName = pre => { const m = pre.match(/(\p{Lu}[\p{L}'’-]*)["” ]*,["“ \u00a0]*$/u); return !!m && !isPlain(m[1]); };
+    /** "ER Seda": virgül yok ama soyadı bütünüyle büyük, ilk ad değil; resmî yazılışta soyadı önde demektir. */
+    const comma0 = q => /[,\t]/.test(q);
+    const capsFirst = (str, ws, i, cut, b) => { const soy = str.slice(ws[i].a, ws[i + cut - 1].b), ad = str.slice(ws[i + cut].a, b); return soy.length > 1 && soy === soy.toLocaleUpperCase('tr') && /^\p{Lu}\p{M}*\p{Ll}/u.test(ad) && !/ \p{Lu}{2}/u.test(ad); };
+    /** Alt alta "Soyad, Ad" listesinin satırı mı: satırda yalnız bu ad (arkasında ; | sekme ile başka alan) var ve komşu satır da aynı biçimde. */
+    function recordLine(str, a, b) {
+      const i = str.lastIndexOf('\n', a - 1) + 1, j = str.indexOf('\n', b), end = j < 0 ? str.length : j; if (!/^(?:[\s\-•*]|\d+[.)])*$/.test(str.slice(i, a)) || !/^[ \u00a0\r]*(?:$|[;|\t])/.test(str.slice(b, end))) return false;
+      const like = l => /^(?:[\s\-•*]|\d+[.)])*\p{Lu}[\p{L}'’ -]*, ?\p{Lu}[\p{L}'’ -]*\r?(?:$|[;|\t])/u.test(l), pre = i ? str.slice(str.lastIndexOf('\n', i - 2) + 1, i - 1) : '', post = j < 0 ? '' : str.slice(j + 1, (k => (k < 0 ? str.length : k))(str.indexOf('\n', j + 1)));
+      return like(pre) || like(post);
+    }
     /** glue: sözcükler bölünmüş halde; yalnız bir ucu bölünme yerine denk gelen eşleşme alınır. */
     function walk(str, f, ws, out, glue) {
       const upAt = p => /\p{Lu}/u.test(str[p]);
       for (let i = 0; i < ws.length; i++) {
-        let node = root, best = null, piece = null;
+        let node = root, best = null, piece = null, strict = null;
         const take = m => { if (m.piece) { if (!piece || m.text.length > piece.text.length) piece = m; return; } if (!best || (m.sure && !best.sure) || (m.sure === best.sure && (m.text.length > best.text.length || (m.text.length === best.text.length && best.variant && !m.variant)))) best = m; };
         const consider = (t, j, cut, sfx) => {
           for (const x of t) {
+            if (x.strict) {
+              if (glue || (cut != null && (sfx !== 1 || cut < 3))) continue;
+              const b = cut == null ? ws[j].b : ws[j].a + cut, text = str.slice(ws[i].a, b);
+              let loose = false; const sep = q => str.slice(ws[i + q].b, ws[i + q + 1].a), comma = x.cut && (/^[ \u00a0]?,[ \u00a0]{0,3}$/.test(sep(x.cut - 1)) || (x.kesme && sep(x.cut - 1) === '\t') || (x.units === 2 && /^[ \u00a0]$/.test(sep(x.cut - 1)) && capsFirst(str, ws, i, x.cut, b)));
+              if (!x.seps.every((sp, q) => (q === x.cut - 1 && comma) || joins(sep(q), sp) || (x.units === 5 && (loose = /^[ ,\u00a0]{1,3}$/.test(sep(q)))))) continue;
+              const sure = !loose && !!(comma || !x.cut) && exactName(str, ws, i, j, b, x);
+              if ((!sure && x.units < 5) || (strict && strict.sure && (!sure || strict.text.length >= text.length))) continue; // öteki kurallar sözcüklerini zaten bildirir
+              // Beş birimli adın sözcükleri tek tek aranmaz (uzun kurum adlarında gürültü olurdu): gizlenemiyorsa açıkta kalan sözcükleri bildirilir (whole).
+              strict = { index: ws[i].a, text, item: x.item, sure, kind: x.kind, variant: true, strict: true, caps: x.cut && !comma0(sep(x.cut - 1)) && / |\u00a0/.test(sep(x.cut - 1)) ? ws[i + x.cut - 1].b - ws[i].a : 0, words: x.units < 5 ? null : ws.slice(i, j + 1).map(w => ({ index: w.a, text: str.slice(w.a, Math.min(w.b, b)) })), word: sfx ? str.slice(ws[i].a, ws[j].b) : undefined };
+              continue;
+            }
             let gap = 0;
-            for (let q = 0; q < x.seps.length && gap < 3; q++) { const st = f.slice(ws[i + q].b, ws[i + q + 1].a).replace(/\s+/g, ' '); gap = Math.max(gap, (x.order && /^,\s?$/.test(st)) || (x.init && /^\.\s?$/.test(st)) ? 0 : gapClass(st, x.seps[q])); }
+            for (let q = 0; q < x.seps.length && gap < 3; q++) { const st = f.slice(ws[i + q].b, ws[i + q + 1].a).replace(/\s+/g, ' '); gap = Math.max(gap, (x.order && /^,\s?$/.test(st)) || (x.init && /^\.\s?$/.test(st)) || (x.piece && evenApos(x.seps[q]) === "'" && evenApos(st) === "'") ? 0 : gapClass(st, x.seps[q])); }
             if (gap === 3) continue;
             const soft = gap > 0; let a = ws[i].a, b = cut == null ? ws[j].b : ws[j].a + cut;
             if (!x.letters && x.n === 1 && (/\d[.,:]$/.test(str.slice(Math.max(0, a - 2), a)) || /^[.,:]\d/.test(str.slice(b, b + 2)))) continue; // "7,5 kg" içindeki 7 ayrı sayı değildir
@@ -346,6 +449,7 @@
           if (best) break;
         }
         if (best) out.push(best);
+        if (strict) out.push(strict);
         if (piece) out.push(piece); // ayrı tutulur: kesin eşleşme sonradan geri çekilirse (ters sıra) parça yine bildirilir; çakışan zaten elenir
       }
     }
@@ -376,7 +480,7 @@
     /** Bağlantıdaki "Mavi%20K%C3%B6pr%C3%BC" çözülerek aranır; eşleşen parça asıl yerine geri bağlanır. */
     function findEncoded(self, str, out) {
       const D = decodePercent(str); if (!D) return;
-      for (const m of self.find(D.text, true)) { const a = D.at[m.index], b = D.at[m.index + m.text.length], src = str.slice(a, b); if (!/%[0-9a-f]{2}/i.test(src)) continue; out.push({ ...m, index: a, text: src, kind: m.sure ? 'url' : m.kind, own: true, word: undefined }); }
+      for (const m of self.find(D.text, true)) { if (m.strict) continue; const a = D.at[m.index], b = D.at[m.index + m.text.length], src = str.slice(a, b); if (!/%[0-9a-f]{2}/i.test(src)) continue; out.push({ ...m, index: a, text: src, kind: m.sure ? 'url' : m.kind, own: true, word: undefined }); }
     }
     return {
       size: size + nums.size + days.size, items,
@@ -406,12 +510,17 @@
         }
         if (!inner && /%[0-9a-f]{2}/i.test(str)) findEncoded(this, str, out);
         if (!out.length) return out;
+        for (let i = 0; i < out.length; i++) if (out[i].item.twins && out[i].item.twins.length) out[i] = whichTwin(out[i]);
         const free = out.filter(m => !skip.some(([a, b]) => m.index < b && m.index + m.text.length > a));
         const pick = (list, taken) => { let last = -1, p = 0; return list.sort((x, y) => x.index - y.index || y.text.length - x.text.length).filter(m => { const e = m.index + m.text.length; while (p < taken.length && taken[p].index + taken[p].text.length <= m.index) p++; if (m.index < last || (p < taken.length && taken[p].index < e)) return false; last = e; return true; }); };
-        const sure = settle(free.filter(m => m.sure), pick, str), byPos = l => l.sort((x, y) => x.index - y.index);
+        const byPos = l => l.sort((x, y) => x.index - y.index), kesin = free.filter(m => m.sure && !m.strict), sure = settle(kesin.slice(), pick, str);
         // Ad parçaları en son yerleşir: öteki belirsiz eşleşmelerin yerini almaz ("belirsizleri de gizle" onlara dokunmaz, almış olsa değer açıkta kalırdı).
-        const near0 = pick(free.filter(m => !m.sure && !m.piece), sure), near = near0.concat(pick(free.filter(m => m.piece), byPos(sure.concat(near0))));
-        return sure.concat(near).sort((x, y) => x.index - y.index);
+        const near0 = pick(free.filter(m => !m.sure && !m.piece && !m.strict), sure), near = near0.concat(pick(free.filter(m => m.piece), byPos(sure.concat(near0))));
+        // Belirsiz eşleşme altındaki ad parçalarını taşır: bir ucu otomatik gizlenip eşleşme bütünüyle düşerse açıkta kalanı yine bildirilir (torn).
+        const pieces = near0.length ? free.filter(p => p.piece) : [];
+        if (pieces.length) for (const m of near0) { const u = pick(pieces.filter(p => overlaps(p, m)), sure); if (u.length) m.under = u; }
+        const res = byPos(sure.concat(near)); res.kesin = kesin; res.reversed = pick(free.filter(m => m.strict && m.sure && !sure.some(s => covers(s, m))), []); res.whole = free.filter(m => m.strict && m.words);
+        return res;
       },
       findRaw(v) {
         if (isDate(v)) return dayHit([dayKey(v.getFullYear(), v.getMonth() + 1, v.getDate())]);
@@ -453,7 +562,7 @@
   // Sık Türkçe ilk adlar (19 Aralık 2026: TÜİK'in il ve yıl bazında yayımladığı en sık 30 ad tabloları (genel ve yeni doğan)
   // ile yaygın adlardan derlendi). Sözcük anlamı da olan adlar AMBIG'de: yalnız arkasından büyük harfli bir sözcük gelince ad sayılır.
   // Ay ve gün adı olan adlar (Kasım, Eylül, Cuma, Şaban, Bayram) bilerek yok: "15 Kasım Pazartesi" ad sanılır.
-  const NAMES = new Set(`abdulbaki abdulkadir abdulkerim abdullah abdulsamet abdurrahim abdurrahman abdülkadir adem adnan ahmet akif aleyna ali almina alp alparslan alpaslan
+  const TABAN_NAMES = new Set(`abdulbaki abdulkadir abdulkerim abdullah abdulsamet abdurrahim abdurrahman abdülkadir adem adnan ahmet akif aleyna ali almina alp alparslan alpaslan
 alper alperen alya anıl arda asaf asel aslı atakan aybars aygül aykut aylin aynur aysel aysu aysun aytaç ayten ayşe ayşegül ayşen azade azize azra
 bahadır baran bartu batuhan batın bedriye bekir belgin belma berat berfin beril berk berkan berkay berke berna berrin betül beyza bilal birkan birol
 burak burcu burhan buse bülent bünyamin büşra cafer cahit canan caner cansu celal celalettin cem cemal cemil cemile cengiz cenk ceren cevdet ceyda
@@ -481,18 +590,73 @@ yakup yalçın yaren yasemin yasin yasir yağız yeliz yener yeşim yiğitcan yu
 zeki zekiye zeliha zerda zerrin zeynep zihni ziya zuhal zübeyde zübeyir zülal zülfikar zülfiye zümra çağatay ömer önder özcan özden özge özgül özkan
 özlem öznur ümmü ümmühan ümran ünal ünsal ünzile şakir şaziye şefika şehriban şemsettin şenay şener şengül şenol şerife şermin şevket şeyhmus şeyma
 şule şükriye şükrü yılmaz`.split(/\s+/));
-  const AMBIG = new Set(`akın aras arslan arzu aslan atlas ay ayaz ayla aziz bahar barış bilge bora buket can cemre cennet ceylan cihan damla defne demir deniz dilek doruk
+  const NAMES = new Set([...TABAN_NAMES, ...`victor diana paula marcus felix edgar edith clara irene julian adrian dominic fraser hamish rory nina tara yvonne zara audrey beatrice bernard cecilia clive
+desmond doris dorothy ernest esther freya geoffrey gilbert gordon heidi hilary howard hugo ingrid isaac jasper jill jonah josephine keira leah leonard lydia
+mabel marjorie maureen maxwell melvin mildred nadine nathaniel neville norma penelope phoebe priscilla reginald rhys roland rosemary rupert sebastian seth sheila
+sylvia tessa tina ursula valerie vera wanda wilfred winifred berker abidin afra ahsen akgün alaattin arif asena asiye aslıhan asude asuman atıf atilla avni ayfer
+aytekin bahattin bahriye balkan bariş bedia bedirhan bedri begüm behçet behiye belkıs bengisu beren berfu bergen berkant berkin beste binnur birsen buğra burçak
+burçin cahide cankat cansel celil cevat ceyhun cihangir davut dilruba edanur ediz efekan elifnur eltaf emrullah enis enver ersoy ethem fahrettin fehmi feray
+feridun füsun göksel gülden gülenay gülfem halide halis hamdi hasibe haşim haydar hıdır ilkcan iskender kamuran korhan latif latife lütfi macide mahmure mecit
+melda memduh merih mete mihriban mirac müberra müjgan mükerrem müslüm nadire naile naim naime naki namık nazif nezahat nezih nigar nisanur nizamettin olcay onat
+pelinsu raşit reşit rıfat rümeysa saadettin sadi salim saniha seçil selman serhan sermin sertaç sevcan seyfi seyhan seyit sezai sezen sezin sıdıka simay suat
+sudenaz süheyla sümeyye şaban şadiye şerafettin şerif şevval şeyda şinasi teoman timuçin tolunay tuğberk tuncer turhan umutcan vahap vahide vasfi vecihi veysel
+veysi yıldıray zeynel ziynet zülküf tuana arya ecem ılgın tunay tunahan alpay altan altay ayberk aybüke aykan ayşenur bengü bennu bican birgül cengizhan james
+john robert william richard joseph thomas charles christopher daniel matthew anthony donald steven stephen andrew paul joshua kenneth kevin brian george timothy
+ronald jason edward jeffrey ryan jacob gary nicholas eric jonathan larry justin brandon benjamin samuel gregory alexander patrick raymond dennis jerry tyler
+aaron jose adam nathan henry zachary douglas peter kyle noah ethan jeremy walter christian keith roger terry sean gerald carl harold dylan arthur lawrence jesse
+bryan billy bruce gabriel joe albert willie elijah randy vincent ralph bobby russell bradley philip eugene oscar liam oliver theo archie alfie finn callum connor
+declan ian neil nigel simon stuart graham trevor hugh martin colin derek mary patricia jennifer linda elizabeth barbara susan jessica karen sarah lisa nancy
+sandra betty ashley emily kimberly margaret donna michelle amanda melissa deborah stephanie rebecca laura helen sharon cynthia kathleen amy angela shirley brenda
+emma anna pamela nicole samantha katherine christine debra rachel carolyn janet maria olivia heather diane julie joyce ruth lauren kelly christina joan evelyn
+judith andrea hannah megan cheryl jacqueline martha teresa gloria sara janice abigail alice sophia sophie isabella charlotte amelia mia chloe lucy ella zoe wendy
+fiona gemma claire louise nora naomi molly eleanor harriet imogen paige michael david luke lewis owen fatima omar maya priya ravi anita sanjay`.split(/\s+/)]);
+  const TABAN_AMBIG = new Set(`akın aras arslan arzu aslan atlas ay ayaz ayla aziz bahar barış bilge bora buket can cemre cennet ceylan cihan damla defne demir deniz dilek doruk
 doğan dursun duru ela emel emin emir ender esin ezgi fidan fırat gönül görkem gül güneş güven hacı hakkı hatun hayati hediye hikmet hilal ilkim inci
 kader kamil kaya kudret kumsal kuzey kıymet mahir mehtap meltem mesut metin mine mutlu nail nazlı nehir neşe nilüfer nimet nur onur oya pembe polat
 poyraz reyhan rüya saadet sadık safa savaş sedef sefa serap sevgi sevinç simge su sultan tayfun temel toprak tufan tuna ufuk ulaş umut veli yalın
 yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldırım yıldız zümrüt çağlar çağrı çiğdem çınar ömür öykü özgür ülkü ümit ırmak
 ışıl şafak şahin şebnem şeref şirin şükran`.split(/\s+/));
+  const AMBIG = new Set([...TABAN_AMBIG, ...`grace kate han ada adalet adil alev baki bayram coşkun çetin derin doğa ekin elmas eser evren evrim ferah gözde günay hale inan kamer medine memnune müjde nadir
+naz nazik nil okay satılmış seçkin servet sıla tansu turan umay zafer tuğ irmak ilgaz ılgaz rüzgar aydan scott frank jack austin jordan logan juan wayne mason
+roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
   const STOP = new Set('mah mahallesi cad caddesi sok sokak sokağı bulvarı apt apartmanı bey hanım efendi bankası bank üniversitesi hastanesi holding şirketi lojistik teknoloji yazılım sigorta ticaret sanayi yetkili ilgili müşterimiz müdürüm müdür hocam ad soyad adı soyadı telefon şehir adres tarih türkiye istanbul ankara izmir'.split(' '));
   // Türkçe harf kullanılmadan yazılan ad ("SUKRU CELIK", "Ozgur Ozturk"): yalnız tam ad biçiminde (arkasında soyadı varken) ad sayılır.
   const AMBIG_F = new Set([...AMBIG, ...STOP].map(foldText)), NAMES_F = new Set([...NAMES, ...AMBIG].map(foldText).filter(x => x.length >= 4)), STOP_F = new Set([...STOP].map(foldText));
   const plainAscii = w => /^[A-Za-z]+$/.test(w);
   const isStop = w => STOP.has(tl(w)) || (plainAscii(w) && STOP_F.has(foldText(w)));
   const nameish = w => NAMES.has(tl(w)) || AMBIG.has(tl(w));
+  /**
+   * Büyük harfle de yazılan ama kişi adı olmayan sık sözcükler: sütun başlığı, unvan, belge ve hitap sözü ("Fazla Mesai", "Depo Operasyon Uzmanı", "TESLİM ALAN").
+   * Yalnız "bu ad olabilir" sorusunu ve komşu sözcüğün ad sanılmasını azaltır; hiçbir gizlemeyi kaldırmaz. İçinde ad listesindeki bir sözcük bulunmaz.
+   */
+  const NOTNAME = new Set(`adedi adet miktar miktarı toplam tutar tutarı fiyat fiyatı birim bölüm departman depo operasyon sevkiyat lojistik üretim kalite kontrol planlama satın alma satış pazarlama muhasebe finans insan kaynakları bilgi işlem
+    vardiya mesai fazla saat saati gün günü hafta ay yıl tarih tarihi süre süresi başlangıç bitiş pazartesi salı çarşamba perşembe cumartesi pazar şubat mart mayıs haziran ağustos aralık gece akşam sabah öğle
+    müşteri çalışan personel şikâyet şikayet eden alan veren teslim teslimat onay onaylayan hazırlayan imza imzalayan şahit tanık sorumlu sorumlusu yetkili yetkilisi kayıt kaydı sipariş siparişi ürün kodu kod no numara numarası sıra konu açıklama açıklaması not notu notlar durum durumu sonuç adres adresi telefon telefonu eposta posta şehir il ilçe bölge ülke şube proje görev görevi iş işi
+    izin rapor raporu tutanak tutanağı form formu liste listesi toplantı katılan katılanlar katılımcı katılımcılar gönderen alıcı kimden kime ilgili bilgi fatura irsaliye iade sevk giriş çıkış raf koridor palet koli araç plaka hat makine ekip takım vardiyası
+    termin eğitmen kurye devreden devralan bildiren şoför sürücü kazazede gönderici olay önlem kök neden oturum puan prim yoklama devir hasar tespit uygun evet hayır tamam maalesef sayım mola ofis
+    mr mrs ms miss dr prof doç uzm
+    merhaba merhabalar selam günaydın sayın sevgili saygılar saygılarımla teşekkürler sonra önce dün bugün yarın ayrıca ancak ama ve ile için bay bayan
+    uzman uzmanı uzmanları müdür müdürü yönetici yöneticisi şef şefi amir amiri lider lideri operatör operatörü eleman elemanı koordinatör koordinatörü direktör direktörü temsilci temsilcisi asistan asistanı mühendis mühendisi teknisyen teknisyeni danışman danışmanı başkan başkanı yardımcısı memuru görevlisi genel bölge
+    last first name full names surname customer customers client city town country region zone area orders order quantity qty amount total unit department dept office dock shift shifts days night week month year hours hour overtime date time start end monday tuesday wednesday thursday friday saturday sunday january february july september october november december
+    complainant complaint subject title description note notes comment comments status result address phone email mail record records no number code product item employee staff team role task project report list form meeting attendees present signed witness received delivered approved prepared by from to regards dear hello hi thanks  
+    warehouse operations operation logistics quality control planning purchasing sales marketing finance human resources manager specialist supervisor officer coordinator director engineer assistant lead leader operator technician consultant representative analyst planner inspector clerk inventory`.split(/\s+/).filter(w => !NAMES.has(w) && !AMBIG.has(w)));
+  const isPlain = w => NOTNAME.has(tl(w)) || NOTNAME.has(w.toLowerCase()) || isStop(w);
+  /** Arkasından kişi gelen söz: "TESLİM ALAN ER, İBRAHİM", "Sonra SU, Ebru aradı". "Bölge", "Marka", "Sıra" gibi arkasından başka şey de gelen söz sayılmaz. */
+  const BEFORE_NAME = new Set('alan eden veren onaylayan hazırlayan imzalayan şahit tanık müşteri personel çalışan yetkili sorumlu katılanlar katılımcılar gönderen alıcı kimden kime sayın merhaba selam sonra önce dün bugün yarın ayrıca ancak customer employee attendees present witness from to dear hello hi by then'.split(' '));
+  const introduces = w => BEFORE_NAME.has(tl(w)) || BEFORE_NAME.has(w.toLowerCase()) || (ROLE_END.test(tl(w)) && !nameish(w));
+  const ROLE_END = /^(?:uzmanı|müdürü|yöneticisi|şefi|amiri|lideri|operatörü|elemanı|koordinatörü|direktörü|temsilcisi|asistanı|mühendisi|teknisyeni|danışmanı|başkanı|yardımcısı|memuru|görevlisi|sorumlusu|analisti|teknikeri|ustabaşı|formeni|bakıcısı|hemşiresi|öğretmeni|şoförü|sekreteri|satınalmacı|manager|analyst|planner|inspector|clerk|secretary|administrator|driver|specialist|supervisor|officer|coordinator|director|engineer|assistant|operator|technician|consultant|representative)$/;
+  /** "Ad olabilir" diye sorulmayacak ikili ya da üçlü: bütün sözcükleri sıradan ya da son sözcüğü unvan ("Satın Alma Uzmanı"); içinde bilinen ad varsa yine sorulur. */
+  const notName = v => { const w = v.split(/\s+/); return w.every(isPlain) || (!v.includes('\t') && ROLE_END.test(tl(w[w.length - 1])) && !w.some(nameish)) || (!v.includes('\t') && ROLE_END.test(w[w.length - 1].toLowerCase()) && !w.some(nameish)); };
+  /** Yapıştırılmış tablonun başlık satırı: [baş, son]. Hücrelerinin yarıdan çoğu başlık sözüyse ve alt satır aynı sayıda hücre taşıyorsa; kişi adı taşıyan başlık ("Bölge, Ilgın Kara, …") sayılmaz. */
+  function headerLines(text) {
+    const o = []; let at = 0, prev = null;
+    for (const line of text.split('\n')) {
+      const d = ['\t', ';', '|', ','].find(x => line.includes(x)), n = d ? line.split(d).length : 0;
+      if (prev && prev.n > 1 && n >= prev.n && d === prev.d && !prev.used) { const c = prev.line.split(d).map(x => x.trim()).filter(Boolean); if (!/\d/.test(prev.line) && c.filter(x => x.split(/\s+/).some(isPlain)).length * 2 > c.length && !c.some(x => x.split(/\s+/).some(w => NAMES.has(tl(w))))) o.push([prev.at, prev.at + prev.line.length]); }
+      prev = { line, d, n, at, used: !!(prev && prev.d === d && prev.n === n) }; at += line.length + 1;
+    }
+    return o;
+  }
   // Adresin bittiğini gösteren etiket sözcükleri ve ilk harfi büyük yazılan iller, büyük ilçeler.
   const NOTADDR = 'Maliyet|Tutar|Toplam|Bakiye|Ücret|Fiyat|Plaka|Tel|Telefon|Gsm|Cep|Faks|Fatura|Sipariş|Vergi|Tarih|Teslim|Teslimat|Not|Müşteri|Yetkili|İlgili|Mail|IBAN|Hesap|Durum';
   const CITY = 'Adana|Adıyaman|Afyonkarahisar|Ağrı|Aksaray|Amasya|Ankara|Antalya|Ardahan|Artvin|Aydın|Balıkesir|Bartın|Batman|Bayburt|Bilecik|Bingöl|Bitlis|Bolu|Burdur|Bursa|Çanakkale|Çankırı|Çorum|Denizli|Diyarbakır|Düzce|Edirne|Elazığ|Erzincan|Erzurum|Eskişehir|Gaziantep|Giresun|Gümüşhane|Hakkâri|Hatay|Iğdır|Isparta|İstanbul|İzmir|Kahramanmaraş|Karabük|Karaman|Kars|Kastamonu|Kayseri|Kilis|Kırıkkale|Kırklareli|Kırşehir|Kocaeli|Konya|Kütahya|Malatya|Manisa|Mardin|Mersin|Muğla|Muş|Nevşehir|Niğde|Ordu|Osmaniye|Rize|Sakarya|Samsun|Siirt|Sinop|Sivas|Şanlıurfa|Şırnak|Tekirdağ|Tokat|Trabzon|Tunceli|Uşak|Van|Yalova|Yozgat|Zonguldak|Kadıköy|Beşiktaş|Şişli|Üsküdar|Ümraniye|Pendik|Kartal|Maltepe|Ataşehir|Bakırköy|Beylikdüzü|Esenyurt|Küçükçekmece|Büyükçekmece|Başakşehir|Bağcılar|Fatih|Beyoğlu|Sarıyer|Tuzla|Sancaktepe|Çekmeköy|Çankaya|Keçiören|Yenimahalle|Mamak|Etimesgut|Sincan|Bornova|Konak|Karşıyaka|Buca|Çiğli|Bayraklı|Nilüfer|Osmangazi|Yıldırım|Gebze|İzmit|Çorlu|Tepebaşı|Odunpazarı|Muratpaşa|Kepez|Seyhan|Çukurova|Selçuklu|Meram|Şehitkamil|Şahinbey';
@@ -505,6 +669,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     FIRMA: 'firma|firma adı|şirket|şirket adı|tedarikçi|company', PLAKA: 'plaka|araç plakası',
     TUTAR: 'maaş|ücret|gelir|salary'
   };
+  const TEXT_COLS = new Set('kurye|kurye adı|şoför|şoför adı|sürücü|katılımcı|katılımcı adı|eğitmen|kazazede|gönderici|teslim alan|teslim eden|hazırlayan|onaylayan|kontrol eden|şahit|devreden|devralan|görüşülen|görüşülen kişi|şikâyet eden|şikayet eden|bildiren|sicil ad|personel adı soyadı|courier|driver|participant|attendee|trainer|witness|sender|recipient|customer|employee|employee name|last name|first name|surname|complainant|reported by|received by|signed by|owner'.split('|'));
   const COL_MAP = new Map();
   for (const c in COLS) COLS[c].split('|').forEach(h => COL_MAP.set(normHeader(h), c)); // başlıkla aynı anahtar biçimi
 
@@ -619,21 +784,28 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     return out;
   }
 
-  function tableCandidates(text, add, on) {
+  const TEXT_NORM = new Set([...TEXT_COLS].map(normHeader));
+  function tableCandidates(text, add, on, addName) {
     let pos = 0, block = [];
     const flush = () => {
       if (block.length >= 2) {
         const head = block[0].s;
         const delim = ['\t', ';', '|', ','].map(d => [d, splitCells(head, d).length]).sort((a, b) => b[1] - a[1])[0];
         if (delim[1] >= 2) {
-          const cols = splitCells(head, delim[0]).map(c => COL_MAP.get(normHeader(c.t.replace(/["']/g, ''))) || null);
+          const basliklar = splitCells(head, delim[0]).map(c => c.t.replace(/["']/g, '')), cols = splitCells(head, delim[0]).map(c => COL_MAP.get(normHeader(c.t.replace(/["']/g, ''))) || (addName && TEXT_NORM.has(normHeader(c.t.replace(/["']/g, ''))) ? 'AD' : null));
+          // Başlığı tanınmayan sütun: hücrelerinin çoğu bilinen bir adla başlayan ad yazılışıysa kişi sütunudur (vardiya çizelgesi, imza tablosu).
+          const sat = block.slice(1).map(row => ({ o: row.o, c: splitCells(row.s, delim[0]) })), adlar = new Map();
+          if (addName && on('AD') && delim[1] < 40) for (let i = 0; i < cols.length; i++) if (cols[i] === 'AD' || !cols[i]) {
+            let n = 0, ad = 0; const h = sat.map(x => { const c = x.c[i]; if (!c || x.c.length !== cols.length) return null; const q = c.t.match(/^[\s"]*/)[0].length, v = c.t.slice(q).replace(/[\s"]+$/, ''); if (!v) return null; n++; const a = x.o + c.a + q, m = nameAt(text, a), tam = m && m.b === a + v.length; if (tam && m.own && m.n > 1) ad++; return tam ? m : null; });
+            if (cols[i] ? n > 0 : n > 2 && ad * 10 >= n * 6) { if (!cols[i]) cols[i] = 'KISI'; for (const m of h) if (m && (m.soy || m.n > 1)) adlar.set(m.a, m); }
+          }
           if (cols.some(Boolean)) for (const row of block.slice(1)) {
             for (const [i, c] of splitCells(row.s, delim[0]).entries()) {
-              if (!cols[i] || !on(cols[i])) continue;
+              if (!cols[i] || (cols[i] !== 'KISI' && !on(cols[i]))) continue;
               let a = c.a, b = c.b;
               while (a < b && /[\s"]/.test(row.s[a])) a++;
               while (b > a && /[\s"]/.test(row.s[b - 1])) b--;
-              if (b > a) add(10, cols[i], row.o + a, row.o + b);
+              const kisi = adlar.get(row.o + a); if (kisi) addName(kisi); if (b > a && cols[i] !== 'KISI' && !(kisi && kisi.soy)) add(10, cols[i], row.o + a, row.o + b, basliklar[i]);
             }
           }
         }
@@ -685,6 +857,88 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   const ID_CATS = new Set(['IBAN', 'KART', 'TCKN', 'VKN', 'TEL']);
   const insideId = (ids, a, b, v) => /^[\d\s.,-]+$/.test(v) && ids.some(x => a >= x.a && b <= x.b && b - a < x.b - x.a);
   const ID_CTX = { auto: true, cats: ID_CATS, manual: [], fullNames: [], finder: { find: () => [] } };
+  /*
+   * Belgenin düzeninden bulunan adlar (27 Aralık 2026, rövanş): ad listesinde olmayan kişi de "Teslim alan: …", "[tarih] Ad: ileti", "1. Soyad, Ad - geldi"
+   * yerinde kişidir. Değer bir firma, birim ya da şehirse alınmaz; tek sözcük ancak bilinen adsa ya da ileti gönderenindeyse alınır.
+   */
+  const NW = "(?:\\p{Lu}['’])?\\p{Lu}[\\p{L}\\p{M}]*(?:-\\p{Lu}[\\p{L}\\p{M}]*)*", NAME_AT = new RegExp(`${NW}(?:[ \\u00a0]{1,4}${NW}){0,4}`, 'uy');
+  const PERSON_LABEL = new RegExp('(?<![\\p{L}\\p{N}])(?:(?:teslim|kaydı|kayıt|siparişi|talebi|malı|formu)[ ](?:alan|eden|almayan|veren|açan|dolduran)(?:[ ](?:kurye|personel|kişi))?|gönderici|gönderen|alıcı|kurye|şoför|sürücü|şahit(?:ler)?|tanık(?:lar)?|eğitmen|eğitimi veren|bildiren|kazazede|yaralanan|mağdur|hazırlayan|onaylayan|düzenleyen|kontrol eden|inceleyen|denetleyen|görüşülen(?: kişi)?|görüşen|arayan|başvuran|talep eden|devreden|devralan|sorumlu|imza(?:layan)?|vekili|yerine bakan|katılımcı(?:lar)?|katılan(?:lar)?|kimden|kime|bilgi|ad[ıi]?(?:[ ]?(?:ve[ ])?[/-]?[ ]?soyad[ıi]?)?|soyad[ıi]?[ ]?[,/-]?[ ]?ad[ıi]?|sicil[ ]?[/-][ ]?ad[ıi]?(?:[ ]soyad[ıi]?)?|isim|müşteri(?:[ ]ad[ıi])?|personel(?:[ ]ad[ıi])?|çalışan|yetkili(?:[ ]kişi)?|ilgili(?:[ ]kişi)?|(?:\\p{L}+[ ]){0,2}(?:uzmanı|müdürü|yöneticisi|şefi|amiri|lideri|operatörü|elemanı|koordinatörü|direktörü|temsilcisi|sorumlusu|görevlisi|hekimi)|sender|recipient|courier|driver|trainer|instructor|witness(?:es)?|owner|customer|(?:full |last |first )?name|contact|participants?|attendees?|present|from|to|cc|(?:reported|prepared|approved|received|signed|checked|delivered|taken|submitted|requested|issued|written)[ ]by|injured(?: person)?|employee|supervisor|manager|(?:safety|quality|shift|site)[ ](?:officer|manager|supervisor|lead))[ ]*(?::|：)[ \\t\\u00a0]*', 'giu');
+  const SOYAD_SEKME = new RegExp(`^[ ]*\\t[ \\t]*(${NW})(?=[ \\t]*\\r?(?:\\n|$))`, 'u');
+  const LIST_LABEL = /^(?:katıl|şahitler|tanıklar|kime|bilgi|to\b|cc|participants|attendees|present|witnesses)/iu;
+  const COMPANY = /(?<!\p{L})(?:a\.? ?ş|ltd|şti|tic|san|inş|holding|lojistik|market|mağaza\p{L}*|kargo|firma\p{L}*|şirket\p{L}*|gıda|tekstil|otomotiv|ticaret|inşaat|mobilya|nakliyat|sanayi|depo\p{L}*|merkez\p{L}*|müdürlüğü|departmanı|ekibi|birimi|servisi|belediyesi|hastanesi|bankası|üniversitesi|inc|llc|gmbh|company|store|stores|group|team|department|services|logistics|foods)(?!\p{L})/iu;
+  const LIST_HEAD = /(?<!\p{L})(?:yoklama|katıl|devam çizelgesi|personel|ekip|vardiya|ad soyad|isim|imza|attend|participants|present|names)/iu;
+  const CHAT_LINE = /^[\u200e\u200f ]*(?:\[[^\]\n]{4,28}\]|\d{1,4}[./-]\d{1,2}[./-]\d{2,4},? ?\d{1,2}[:.]\d{2}(?:[:.]\d{2})?(?: ?[ap]m)?|\d{1,2}[:.]\d{2}(?:[:.]\d{2})?)[ ]*[-–—]?[ ]*(?=\p{Lu})/iu;
+  const LIST_ROW = /^[ \t]*(?:\d{1,3}[ ]?[.)-]|[-•*▪])[ \t]+(?=\p{Lu})/u;
+  /** text[a]'dan başlayan ad: { a, b, soy: [a,b], ad: [a,b] } ("SOYAD, Ad" ise) ya da null. Sıradan sözcükte ("Termin", "Depo") durur. */
+  function nameAt(text, a, list, row, sahip) {
+    const seq = from => { NAME_AT.lastIndex = from; const m = NAME_AT.exec(text); if (!m) return null; const w = m[0].split(/[ \u00a0]+/); let n = 0, len = 0; for (const x of w) { if (isPlain(x) || (n && x === 'T' && /^\.?[ ]?C(?:\.|(?!\p{L}))/u.test(text.slice(from + m[0].indexOf(x, len) + 1, from + m[0].indexOf(x, len) + 4))) || (n && titleWord(w.slice(0, n), x, text, w[n + 1], sahip)) || /^[A-ZÇĞİÖŞÜ]{1}$/u.test(x) && n === 0) break; len = m[0].indexOf(x, len) + x.length; n++; } return n ? { a: from, b: from + len, w: w.slice(0, n), cut: n < w.length } : null; };
+    const p = seq(a); if (!p) return null; const own = q => q.w.some(nameish), bas = q => q.w.every(x => x.length > 1 && x === x.toLocaleUpperCase('tr'));
+    if (!p.cut && p.w.length < 3) { const m = text.slice(p.b, p.b + 3).match(/^,[ \u00a0]?(?=\p{Lu})/u), q = m && seq(p.b + m[0].length); // "KAPLAN, Ali", "Koç,Elif Su"
+      if (q && !q.cut && q.w.length < 4 && !(list && p.w.length > 1 && q.w.length > 1) && (row || nameish(q.w[0]) || (bas(p) && !bas(q))) && (row || !nameish(p.w[0]) || p.w.length === 1 && (bas(p) && !bas(q) || !NAMES.has(tl(p.w[0])))) && !COMPANY.test(text.slice(p.a, q.b + 12).split('\n')[0])) return { a: p.a, b: q.b, soy: p, ad: q, n: p.w.length + q.w.length, own: own(q) || own(p) }; }
+    return { a: p.a, b: p.b, n: p.w.length, own: own(p), w: p.w };
+  }
+  /** Belge düzeninden adlar; hits: [{ a, b, soy?, ad? }], ask: tek başına duran bilinmeyen sözcükler (sorulur). */
+  function layoutNames(text, own) {
+    const hits = [], ask = [], put = (h, one) => {
+      if (!h) return false; const line = text.slice(h.a, (i => (i < 0 ? text.length : i))(text.indexOf('\n', h.a))), sonra = line.slice(h.b - h.a);
+      if (COMPANY.test(line.slice(0, h.b - h.a + 14).replace(/[:;].*/su, '')) && !/^[ ]*[-–—,.;(]/.test(sonra) || CITY_ONE.test(text.slice(h.a, h.b))) return false;
+      if (h.n < 2 && !h.own && !one) { ask.push({ a: h.a, b: h.b }); return false; } hits.push(h); return true; };
+    const etiketler = []; for (let i = 0, j; i < text.length; i = j + 1) { j = text.indexOf('\n', i); if (j < 0) j = text.length; const l = text.slice(i, j); if (/[:：]/.test(l)) for (const m of l.matchAll(PERSON_LABEL)) etiketler.push([i + m.index, m[0]]); } // yalnız iki nokta taşıyan satırlar
+    for (const [bas, etiket] of etiketler) { let at = bas + etiket.length; const list = LIST_LABEL.test(etiket);
+      for (let k = 0; k < (list ? 40 : 1); k++) { const h = nameAt(text, at, list, false, own); if (!h) break; // "Müşteri: Gökhan⇥Kılıç": etiketli tek ad, satırın kalanında yalnız soyadı var
+        const s = !h.soy && h.n === 1 && h.own && text.slice(h.b).match(SOYAD_SEKME); if (s && !isPlain(s[1]) && !CITY_ONE.test(s[1])) { h.b += s[0].length; h.n = 2; h.sekme = true; } put(h); const e = list && text.slice(h.b, h.b + 12).match(/^[ ]*(?:<[^>\n]*>)?[ ]*(?:[,;][ ]*|[ ](?:ve|and|&)[ ])(?=\p{Lu})/u); if (!e) break; at = h.b + e[0].length; } }
+    let pos = 0, rows = [], baslik = '';
+    const flush = () => { const bilinen = rows.filter(x => x.h && x.h.own).length, hepsi = rows.every(x => x.h && x.h.n > 1); if (rows.length > 1 && (bilinen * 2 >= rows.length || (hepsi && (bilinen || LIST_HEAD.test(baslik))))) for (const x of rows) if (x.h && x.h.n > 1) put(x.h); rows = []; };
+    for (const line of text.split('\n')) {
+      const c = line.match(CHAT_LINE); if (c) { const h = nameAt(text, pos + c[0].length, false, false, own); if (h && /^[ ]?:/.test(text.slice(h.b, h.b + 2)) && !COMPANY.test(text.slice(h.a, h.b))) put(h, true); }
+      const l = !c && line.match(LIST_ROW); if (l) { const h = nameAt(text, pos + l[0].length, false, true, own), e = h && text.slice(h.b, pos + line.length); rows.push({ h: h && /^\s*(?:$|[-–—:;|(\t,])/.test(e) && !COMPANY.test(line) ? h : null }); } else if (line.trim()) { flush(); baslik = baslik.slice(-160) + ' ' + line.slice(0, 80); }
+      pos += line.length + 1;
+    }
+    flush();
+    // Noktalı virgülle ya da eğik çizgiyle ayrılmış "Soyad, Ad" dizisi: "Gök, Songül; Bayram, Bilge".
+    if (text.includes(', ') && /[;/]/.test(text)) for (const m of text.matchAll(new RegExp(`${L}${NW}(?: ${NW})?, ${NW}(?: ${NW}){0,2}(?:[ ]*[;/][ ]*${NW}(?: ${NW})?, ${NW}(?: ${NW}){0,2})+(?![\\p{L}])`, 'gu'))) { let at = m.index; const l = []; for (const x of m[0].split(/[ ]*[;/][ ]*/)) { at = text.indexOf(x, at); const h = nameAt(text, at, false, true, own); if (h && h.soy && h.b === at + x.length) l.push(h); at += x.length; } if (l.length > 1 && l.filter(h => h.own).length * 2 >= l.length) l.forEach(h => put(h)); }
+    // Cümle içinde "işlerini Bal, Damla yürütecek", satır başında "ÖZDEMİR, Ramazan söyledi". Virgülün solu da ilk ad olabiliyorsa ("Deniz, Ayşe") iki ayrı numara alır.
+    if (text.includes(', ')) for (const m of text.matchAll(new RegExp(`(?<=^|[.!?:\\n][ ]*|[-•*][ ]|(?<![\\p{L}'’])\\p{Lu}?[\\p{Ll}\\d]+ )(${NW}(?: ${NW})?), (${NW}(?: ${NW}){0,2})(?=['’]\\p{Ll}|[ ]\\p{Ll}|[.;)]?[ ]*(?:\\n|$)|[.;)])`, 'gu'))) {
+      const s = m[1].split(' '), g = m[2].split(' '), a = m.index, c = a + m[0].length - m[2].length; if (s.some(isPlain) || g.some(isPlain) || !nameish(g[0]) || CITY_ONE.test(m[1]) || COMPANY.test(m[1])) continue;
+      const onceki = text.slice(Math.max(0, a - 30), a).match(/(?<![\p{L}'’])(\p{Lu}[\p{Ll}\d]+) $/u); if (onceki && !isPlain(onceki[1])) continue;
+      const orta = /[\p{Ll}\d] $/u.test(text.slice(Math.max(0, a - 2), a)), buyuk = m[1].length > 1 && m[1] === m[1].toLocaleUpperCase('tr') && /\p{Ll}/u.test(m[2]), soy = { a, b: a + m[1].length, w: s }, ad = { a: c, b: c + m[2].length, w: g };
+      if (buyuk && (m[1].length > 3 || orta || nameish(s[0]))) put({ a, b: ad.b, soy, ad, n: 3 }); else if (nameish(s[0])) { if (s.length === 1 && g.length < 4) hits.push({ a, b: soy.b, n: 1, own: true }, { a: c, b: ad.b, n: g.length, own: true }); } else if (orta) put({ a, b: ad.b, soy, ad, n: 3 }); else { ask.push(soy); hits.push({ a: c, b: ad.b, n: g.length, own: true }); }
+    }
+    // "Kadir Hanım da (Küçükali) imzaladı": ayraçtaki soyadı.
+    if (text.includes(' (')) for (const m of text.matchAll(new RegExp(`(?:Bey|Hanım)(?: d[ae])? \\((${NW})\\)`, 'gu'))) { const a = m.index + m[0].length - m[1].length - 1, x = { a, b: a + m[1].length, n: 1, own: true }; if (!isPlain(m[1]) && !CITY_ONE.test(m[1]) && !COMPANY.test(m[1])) (nameish(m[1]) ? hits : ask).push(x); }
+    return { hits, ask };
+  }
+  /* ---------------- Taban kuralı (dondurulmuş) ----------------
+   * 1.3.11'in ad bulma kuralı. DEĞİŞTİRİLMEZ, iyileştirilmez: yeni kural ne yaparsa yapsın bu kuralın gizlediği harf açılamaz (gizlenen = yeni ∪ taban, analyzeString).
+   * Yalnız aralık verir; kişi numarasına ve uyarılara karışmaz. Ad listesi büyürken TABAN_NAMES ve TABAN_AMBIG'e dokunulmaz.
+   */
+  const TABAN_LISTE = new Set([...TABAN_NAMES, ...TABAN_AMBIG].map(foldText).filter(x => x.length >= 4));
+  const TABAN_ETIKET = new RegExp(`(?:${L}(?:Sayın|Sn\\.|Dr\\.|Av\\.|Prof\\.|Doç\\.|Uzm\\.|Op\\.)\\s+|${L}(?:Ad(?:ı)?\\s*(?:ve\\s*)?Soyad(?:ı)?|İsim|Müşteri|Hasta|Danışan|Çalışan|Personel|Yetkili|Gönderen|Alıcı|Kişi|Sorumlu)\\s*:\\s*)(${CAP}(?:[ \\t]+${CAP}){0,2})`, 'gu');
+  const TABAN_DIZI = new RegExp(`${L}${CAP}(?:[ \\t]+${CAP}){0,5}`, 'gu'), TABAN_HITAP = new RegExp(`${L}(${CAP})(?=[ \\t]+(?:(?:Bey|Hanım)${R}|(?:Hn|Hnm|Bn)\\.))`, 'gu');
+  /** Dönüş: [{ prio, cat: 'AD', a, b, key }]. fullNames: önceden bilinen ad soyadlar · yerler(sözcük): metindeki yerleri · ara(adlar): ekli ve küçük harfli yazılışlar */
+  function tabanAdlari(text, fullNames, yerler, ara) {
+    const o = [], fulls = [], add = (prio, a, b, key) => o.push({ prio, cat: 'AD', a, b, value: text.slice(a, b), key: key || keyOf('AD', text.slice(a, b)) });
+    if (text.includes('\n')) tableCandidates(text, (prio, cat, a, b) => { if (cat === 'AD') add(prio, a, b); }, c => c === 'AD');
+    const name = (a, v, full) => { add(full ? 40 : 42, a, a + v.length); if (full) fulls.push(v); }, bilinen = w => TABAN_NAMES.has(tl(w)) || TABAN_AMBIG.has(tl(w));
+    for (const m of text.matchAll(TABAN_ETIKET)) { let son = 0; for (const x of m[1].matchAll(/\S+/g)) { if (isStop(x[0])) break; son = x.index + x[0].length; } const v = m[1].slice(0, son); if (v) name(m.index + m[0].length - m[1].length, v, /\s/.test(v)); }
+    for (const m of text.matchAll(TABAN_DIZI)) {
+      const at = [], w = []; for (const x of m[0].matchAll(/[^ \t]+/g)) { w.push(x[0]); at.push(m.index + x.index); }
+      for (let i = 0; i < w.length;) {
+        const list = bilinen(w[i]), ascii = !list && plainAscii(w[i]) && TABAN_LISTE.has(foldText(w[i])); if (!list && !ascii) { i++; continue; }
+        let j = i + 1; while (j < w.length && (j - i < 3 || (j - i === 3 && bilinen(w[i + 1]) && bilinen(w[i + 2]))) && !isStop(w[j])) j++;
+        if (j - i > 1 || !(ascii || TABAN_AMBIG.has(tl(w[i])))) name(at[i], text.slice(at[i], at[j - 1] + w[j - 1].length), j - i > 1); i = j;
+      }
+    }
+    for (const m of text.matchAll(TABAN_HITAP)) add(43, m.index, m.index + m[1].length);
+    const all = new Set(fulls.concat(fullNames));
+    for (const full of all) { const w = full.split(/\s+/), key = keyOf('AD', full);
+      for (const x of new Set([w[0], w[w.length - 1]])) if (x.length > 2) for (const f of new Set([x, x.toLocaleUpperCase('tr'), x[0].toLocaleUpperCase('tr') + x.slice(1).toLocaleLowerCase('tr')])) for (const a of yerler(f)) add(41, a, a + f.length, key); }
+    const list = [...all], bare = list.filter(n => !list.some(q => q !== n && foldText(n).startsWith(foldText(q)) && SFX.test(foldText(n).slice(q.length))));
+    if (bare.length) for (const m of ara(bare)) if (m.sure) add(39, m.index, endOf(m), m.item.key);
+    return o;
+  }
+  const KISALTMA = /^(?:İK|İSG|BT|IT|HR|HSE|PDF|CSV|WMS|ERP|SAP|KVKK|SGK|KDV|OSB|AVM|KPI|TIR)$/; // "Hasan Su Bulut İK'ya iletecek"
+  const GROUP_RE = new RegExp(`${L}${CAP}(?: ${CAP}){1,4}`, 'gu');
   function findCandidates(text, ctx) {
     const cands = [];
     const add = (prio, cat, a, b, extra) => cands.push({ prio, cat, a, b, value: text.slice(a, b), ...extra });
@@ -693,11 +947,15 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
 
     // Elle eklenen ifadeler ve anahtardaki değerler: kesin eşleşen gizlenir, belirsiz olan cands.near ile kontrole düşer.
     cands.near = [];
-    const search = (finder, prio) => { for (const m of finder.find(text)) if (m.sure) add(m.item.force ? 0 : prio, m.item.label, m.index, m.index + m.text.length, { entity: m }); else cands.near.push(m); };
+    const search = (finder, prio) => { const hits = finder.find(text); if (finder === ctx.finder) { cands.reversed = hits.reversed; cands.whole = hits.whole; } for (const m of hits) if (m.sure) add(m.item.force ? 0 : prio, m.item.label, m.index, m.index + m.text.length, { entity: m }); else cands.near.push(m); };
     search(ctx.finder, 1);
     if (!ctx.auto) return cands;
 
-    tableCandidates(text, add, on);
+    // "SOYAD, Ad" yazılışı kişinin düz adına bağlanır: "KAPLAN, Ali" ile "Ali Kaplan" aynı numara, virgül yerinde kalır.
+    const yapi = [], kisalt = (a, v) => { const q = onSozu(v, ctx.tekil()); if (!q) return a; if (q.ayri) { ayriAd.push(a); return a; } if (!q.soz.every(siradanSoz)) bagAd.push(a + q.a); return a + q.a; }, ayriAd = [], bagAd = [], addName = h => { if (!h.soy && !h.sekme && h.n > 2) { const a = kisalt(h.a, text.slice(h.a, h.b)); if (a > h.a) h = { ...h, a, n: text.slice(a, h.b).split(/[ \u00a0]+/).length }; } if (ctx.excluded.has('V|' + clean(text.slice(h.a, h.b)))) return; const v = h.soy ? text.slice(h.ad.a, h.ad.b) + ' ' + text.slice(h.soy.a, h.soy.b) : text.slice(h.a, h.b); yapi.push({ v: normValue(v), a: h.a, b: h.b, n: h.n });
+      if (h.sekme) add(38.5, 'AD', h.a, h.b, { entity: { index: h.a, text: v, item: { v: normValue(v), label: 'AD', key: keyOf('AD', v), auto: true }, sure: true, kind: 'name', bol: true } }); else if (h.soy) add(38.5, 'AD', h.a, h.b, { entity: { index: h.a, text: text.slice(h.a, h.b), item: { v, label: 'AD', key: keyOf('AD', v), auto: true }, sure: true, kind: 'order' } }); else add(39.5, 'AD', h.a, h.b); };
+    cands.soyadHucre = new Set(); tableCandidates(text, (prio, cat, a, b, x) => { if (cat === 'AD' && x && /^(?:soyad[ıi]?|ad[ıi]?|isim|last name|surname|first name|name|full name|ad(?:[ıi])?[ _]*(?:ve[ _]*)?soyad[ıi]?|soyad[ıi]?[ _,/-]*ad[ıi]?)$/iu.test(x.trim())) cands.soyadHucre.add(a); add(prio, cat, a, b); }, on, addName);
+    if (on('AD') && /\p{Lu}/u.test(text)) { const y = layoutNames(text, ctx.own); y.hits.forEach(addName); cands.ask = y.ask; }
     const num = /\d{2}/.test(text); // sayı taşımayan hücrede numara kalıpları aranmaz
     if (on('IBAN') && num) {
       scan(/(?<![A-Za-z0-9])[Tt][Rr][\s.-]{0,2}\d{2}(?:[\s.-]{0,2}\d{4}){5}[\s.-]{0,2}\d{2}(?!\d)|(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,6}(?:\s?[A-Z0-9]{1,3})?(?![A-Za-z0-9])/g, m => { if (/^tr/i.test(m[0]) || validIBAN(m[0])) add(20, 'IBAN', m.index, m.index + m[0].length); });
@@ -750,50 +1008,91 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     }
 
     if (on('AD')) {
-      const fulls = [];
-      const name = (a, value, isFull) => { add(isFull ? 40 : 42, 'AD', a, a + value.length); if (isFull) fulls.push(value); };
+      const fulls = [...new Set(yapi.filter(h => h.n > 1).map(h => h.v))], icinde = (a, b) => yapi.some(h => a < h.b && b > h.a);
+      const name = (a, value, isFull) => {
+        if (isFull && !value.includes('\t')) { const b = kisalt(a, value); value = value.slice(b - a); a = b; }
+        if (value.includes('\t')) { let at = a; for (const x of value.split('\t')) { const v = x.trim(); if (v) add(40, 'AD', at + x.indexOf(v), at + x.indexOf(v) + v.length); at += x.length + 1; } return; } // iki hücre: ikisi de gizlenir, tek kişi sayılmaz
+        // "James Browns report": sonu s olan yazılışın s'sizi bilinen kişiyse s iyelik ekidir, açık kalır.
+        if (isFull && /\p{Ll}s$/u.test(value)) { const kok = value.slice(0, -1), f = foldText(normValue(kok)), it = (ctx.own && ctx.finder.items.find(x => foldText(x.v) === f)) || null;
+          if (it) { add(38, 'AD', a, a + kok.length, { entity: { index: a, text: kok, item: it, sure: true, kind: 'name' } }); return; } if (gecer(ctx.allText || text, kok, () => true)) value = kok; }
+        add(isFull ? 40 : 42, 'AD', a, a + value.length); if (isFull) fulls.push(value.replace(/\u00a0/g, ' ')); };
       const words = s => s.split(/\s+/);
       const trimStop = s => { const keep = []; for (const x of words(s)) { if (isStop(x)) break; keep.push(x); } return keep.join(' '); };
       const labelRe = new RegExp(`(?:${L}(?:Sayın|Sn\\.|Dr\\.|Av\\.|Prof\\.|Doç\\.|Uzm\\.|Op\\.)\\s+|${L}(?:Ad(?:ı)?\\s*(?:ve\\s*)?Soyad(?:ı)?|İsim|Müşteri|Hasta|Danışan|Çalışan|Personel|Yetkili|Gönderen|Alıcı|Kişi|Sorumlu)\\s*:\\s*)(${CAP}(?:[ \\t]+${CAP}){0,2})`, 'gu');
-      scan(labelRe, m => { const v = trimStop(m[1]); if (v) name(m.index + m[0].length - m[1].length, v, v.includes(' ')); });
-      scan(new RegExp(`${L}${CAP}(?:[ \\t]+${CAP}){0,5}`, 'gu'), m => {
+      scan(labelRe, m => { const v = trimStop(m[1]); if (v && !words(v).every(x => isPlain(x) || CITY_ONE.test(x)) && !(COMPANY.test(v) && !words(v).some(nameish))) { const a = m.index + m[0].length - m[1].length, son = words(v).reduce((at, x) => m[1].indexOf(x, at) + x.length, 0); name(a, m[1].slice(0, son), v.includes(' ')); } });
+      scan(new RegExp(`${L}${CAP}(?:[ \\t\\u00a0]+${CAP}){0,5}`, 'gu'), m => {
         const w = words(m[0]); let off = m.index, i = 0;
-        const skipSpace = () => { off += text.slice(off).match(/^[ \t]*/)[0].length; };
+        // Sekme hücre sınırıdır: yalnız "Ad⇥Soyad" (tek sözcük, sonra soyadı) aşılır; "James Baker⇥York" içindeki York ad değildir.
+        const tabStop = (take, next) => m[0].includes('\t') && (() => { const q = text.slice(off).match(new RegExp('^' + take.map(escLit).join('[ \\t]+') + '([ \\t]+)' + escLit(next), 'u')); return !!q && q[1].includes('\t'); })();
+        const skipSpace = () => { off += text.slice(off).match(/^[ \t\u00a0]*/)[0].length; };
+        if (/(?<!\p{L})\p{Lu}['’]$/u.test(text.slice(Math.max(0, off - 3), off))) { off += w[0].length; i = 1; skipSpace(); } // "O'Connor": soyadının içindeki Connor ayrı ad değildir
+        // Hücre sınırında ad biter; arkadaki hücre kendi başına okunur. Eskiden iki hücre tek ad sanılıp gizleniyordu: gizli kişinin o sözcüğü listede olmasa da gizli kalır (zorla).
+        let zorla = false; const gizliSoz = () => ctx.soz || (ctx.soz = new Set((ctx.gizli || ctx.finder.items).flatMap(it => [...wordSet(it.v)]))); // yalnız gizli kişilerin sözcükleri: "Bulut⇥Kapıda ödeme" açık kalır
         while (i < w.length) {
           const lw = tl(w[i]);
           const ascii = !nameish(w[i]) && plainAscii(w[i]) && NAMES_F.has(foldText(w[i]));
-          if (ascii || nameish(w[i])) {
+          if (ascii || nameish(w[i]) || zorla) {
             const take = [w[i]]; let j = i + 1;
             // Dört sözcük: "Mehmet Ali Can Yıldırım" üç ad bir soyaddır; ortadakiler ad değilse üçte durulur.
-            while (j < w.length && (take.length < 3 || (take.length === 3 && nameish(take[1]) && nameish(take[2]))) && !isStop(w[j])) take.push(w[j++]);
-            const real = text.slice(off).match(new RegExp('^' + take.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[ \\t]+'), 'u'));
-            if (real && (take.length > 1 || !(ascii || AMBIG.has(lw)))) name(off, real[0], take.length > 1);
-            i = j; off += real ? real[0].length : take.join(' ').length; skipSpace(); continue;
+            while (j < w.length && (take.length < 3 || (take.length === 3 && (nameish(take[1]) || take[1].length < 5) && (nameish(take[2]) || (!w[j + 1] && !m[0].includes('\t') && !CITY_ONE.test(w[j]))))) && !isPlain(w[j]) && !titleWord(take, w[j], text, w[j + 1], ctx.own) && !tabStop(take, w[j]) && !(take.length > 1 && KISALTMA.test(w[j]))) take.push(w[j++]);
+            // "Burak Deniz Aktaş Doğan": iki ilk ad, iki soyadı. Üç sözcüklü okuyuşun soyadı da ("Aktaş") metnin başka yerinde yine aranır.
+            const hucre = j < w.length && take.length < 3 && !isStop(w[j]) && !(j - i > 1 && tabStop(take.slice(0, 1), take[1])), yan = hucre && tabStop(take, w[j]), tek = zorla || (hucre && take.length === 1 && (gizliSoz().has(foldText(take[0])) || (yan && nameish(w[j]))));
+            if (take.length === 4 && j === w.length - 1 && nameish(w[j]) && !isPlain(w[j]) && !m[0].includes('\t')) take.push(w[j++]);
+            if (take.length > 3) fulls.push(take.slice(0, 3).join(' '));
+            const real = text.slice(off).match(new RegExp('^' + take.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[ \\t\\u00a0]+'), 'u'));
+            if (real) { // "Oscar O'Connor", "Jack Lloyd-Webb", "Wendy MacLeod": büyük harfle süren soyadı adın parçasıdır; cümle ortasında listede olmayan ön ad da ("yerine Umay Han Ateş")
+              const son = text.slice(off + real[0].length).match(/^(?:[ ]\p{Lu}['’]\p{Lu}\p{L}+|-\p{Lu}\p{L}+|\p{Lu}\p{Ll}+)(?:-\p{Lu}\p{L}+)?/u); if (son && !isPlain(son[0].slice(1))) { if (take.length > 1) fulls.push(take.join(' ')); real[0] += son[0]; if (son[0][0] === ' ') take.push(son[0].slice(1)); }
+              const bag = text.slice(Math.max(0, off - 30), off).match(/(?<!\p{L})\p{Lu}[\p{L}'’]*-$/u); if (bag && !isPlain(bag[0].slice(0, -1))) { off -= bag[0].length; real[0] = bag[0] + real[0]; } // "YILMAZ-KAYA Ece": tireli soyadının ilk yarısı da
+              const on1 = !bag && i > 0 && w[i - 1], sol = on1 && !isPlain(on1) && !nameish(on1) && !CITY_ONE.test(on1) && take.length > 1 && text.slice(0, off).endsWith(on1 + ' ') && !(on1 === on1.toLocaleUpperCase('tr') && take[0] === take[0].toLocaleUpperCase('tr'));
+              // "Koliyi Bülent Akın getirdi", "Anahtar Gülşah Aksoy'da": öndeki sözcük ekliyse ya da ad metinde onsuz da geçiyorsa ada katılmaz.
+              const ayri = sol && !adSozu(on1) && (siradanSoz(on1) || ctx.tekil().has(foldText(normValue(real[0]))));
+              if (sol && !ayri && /[\p{Ll}\p{N},;:(]["“ ]*$/u.test(text.slice(Math.max(0, off - on1.length - 6), off - on1.length - 1))) { off -= on1.length + 1; real[0] = on1 + ' ' + real[0]; }
+            }
+            if (real && !icinde(off, off + real[0].length) && (take.length > 1 || tek || !(ascii || AMBIG.has(lw)))) name(off, real[0], take.length > 1);
+            zorla = yan && !isPlain(w[j]) && !CITY_ONE.test(w[j]) && gizliSoz().has(foldText(w[j])); i = j; off += real ? real[0].length : take.join(' ').length; skipSpace(); continue;
           }
-          off += w[i].length; skipSpace(); i++;
+          zorla = false; off += w[i].length; skipSpace(); i++;
         }
       });
-      scan(new RegExp(`${L}(${CAP})(?=[ \\t]+(?:(?:Bey|Hanım)${R}|(?:Hn|Hnm|Bn)\\.))`, 'gu'), m => add(43, 'AD', m.index, m.index + m[1].length));
+      scan(new RegExp(`${L}(${CAP}(?:-${CAP})*)(?=[ \\t]+(?:(?:Bey|Hanım)${R}|(?:Hn|Hnm|Bn)\\.))`, 'gu'), m => add(43, 'AD', m.index, m.index + m[1].length));
       // "Ahmet Yılmaz" bilindikten sonra tek başına "Yılmaz" açıkta kalmasın.
       const fullNames = new Set(fulls.concat(ctx.fullNames || []));
-      for (const full of fullNames) {
+      let dizin = null; // metindeki her sözcüğün yerleri: ad başına metni baştan taramak yerine bir kez kurulur
+      const yerler = f => { if (!/^[\p{L}\p{N}]+$/u.test(f)) { const o = []; scan(new RegExp(`${L}${escLit(f)}${R}`, 'gu'), m => o.push(m.index)); return o; } if (!dizin) { dizin = new Map(); for (const m of text.matchAll(/[\p{L}\p{N}]+/gu)) { const l = dizin.get(m[0]); if (l) l.push(m.index); else dizin.set(m[0], [m.index]); } } return dizin.get(f) || []; };
+      // "Umut Yılmaz-Kaya" bulununca yalnız "Yılmaz" yazılan yer de açık kalmaz.
+      for (const full of [...fullNames, ...[...fullNames].filter(x => /\p{L}-[^\s]*$/u.test(x) && x.includes(' ')).map(x => x.replace(/-[^\s]*$/, ''))]) {
         const w = words(full), parent = keyOf('AD', full);
         for (const [part, word] of [['ILK', w[0]], ['SON', w[w.length - 1]]]) {
           if (word.length < 3) continue;
-          const forms = [...new Set([word, word.toLocaleUpperCase('tr'), word[0].toLocaleUpperCase('tr') + word.slice(1).toLocaleLowerCase('tr')])].map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-          scan(new RegExp(`${L}(?:${forms.join('|')})${R}`, 'gu'), m => add(41, 'AD', m.index, m.index + m[0].length, { part, parent, parentValue: full }));
+          for (const f of new Set([word, word.toLocaleUpperCase('tr'), word[0].toLocaleUpperCase('tr') + word.slice(1).toLocaleLowerCase('tr')])) for (const a of yerler(f)) add(41, 'AD', a, a + f.length, { part, parent, parentValue: full });
           // Küçük harfli tek parça ("öztürk") sıradan sözcük de olabilir: gizlenmez, şüpheli listesine girer.
-          if (word.length >= 4 && !AMBIG.has(tl(word))) scan(new RegExp(`${L}${escLit(tl(word))}${R}`, 'gu'), m => cands.near.push({ index: m.index, text: m[0], item: { v: full, label: 'AD', key: parent }, sure: false, kind: 'name' }));
+          if (word.length >= 4 && !AMBIG.has(tl(word))) for (const a of yerler(tl(word))) cands.near.push({ index: a, text: tl(word), item: { v: full, label: 'AD', key: parent }, sure: false, kind: 'name' });
         }
       }
       // Bulunan ad metnin başka yerinde küçük harfle ya da ekli geçiyorsa ("ayşe yılmaz", "Mehmet Öztürkün") o da aynı kişidir.
       // "Mehmet Öztürkün" ayrı bir kişi sayılmaz: başka bir adın ekli hali listeden çıkar, aynı etiketi alır.
-      const list = [...fullNames], bare = list.filter(n => !list.some(o => o !== n && foldText(n).startsWith(foldText(o)) && SFX.test(foldText(n).slice(o.length))));
-      if (bare.length) search(makeFinder(bare.map(v => ({ v, label: 'AD', key: keyOf('AD', v) }))), 39);
+      // Gizli "Ilgın Naz Güneş"in ilk adları bir arada ("Ilgın Naz Bey"): listede olmayan "Ilgın" açıkta kalmasın.
+      if (ctx.own && ctx.own.pairs && (f => ctx.own.pairs.length > 200 || ctx.own.pairs.some(k => f.includes(k)))(foldText(text))) scan(GROUP_RE, m => { const w = m[0].split(' '); let a = m.index; while (w.length && isPlain(w[0])) a += w.shift().length + 1; while (w.length && isPlain(w[w.length - 1])) w.pop(); const v = w.join(' '), h = w.length > 1 && ctx.own.get(foldText(v)); if (h && h.side === 'ILK' && !besideName(text, a, a + v.length, ctx.own)) add(38, 'AD', a, a + v.length); });
+      cands.fulls = [...fullNames]; cands.ayriAd = ayriAd; cands.bagAd = bagAd;
+      // "Boysan Murat Berkmen": öndeki söz yalnız ek sözlükte biliniyorsa ad kuralı onu görmez; başka birinin adıdır, açık kalmaz.
+      const onAd = []; for (const c of cands) if (c.cat === 'AD' && !c.part && /\p{L}[ \u00a0]+\p{L}/u.test(c.value)) { const m = text.slice(Math.max(0, c.a - 40), c.a).match(/(?<![\p{L}\p{N}'’-])(\p{Lu}[\p{L}'’-]+)[ \u00a0]{1,3}$/u); if (m && adSozu(m[1]) && !nameish(m[1]) && !isPlain(m[1]) && ctx.tekil().has(foldText(normValue(c.value)))) onAd.push([c.a - m[0].length, m[1].length]); }
+      for (const [a, n] of onAd) add(38.2, 'AD', a, a + n);
+      const list = [...fullNames].filter((n, i, l) => !(/[iıİI]/.test(n) && l.some((o, j) => j < i && o !== n && ayniHarfsiz(o, n)))), bare = list.filter(n => !list.some(o => o !== n && foldText(n).startsWith(foldText(o)) && SFX.test(foldText(n).slice(o.length)))), adAra = adlar => makeFinder(adlar.map(v => ({ v, label: 'AD', key: keyOf('AD', v) })));
+      // Adın ne ilk ne son sözcüğü bu yazılışın dışında geçiyorsa ekli, ters ya da harfsiz başka yazılışı yoktur, aranmaz.
+      let duz = null; const kac = (t, x) => { let n = 0; for (let i = t.indexOf(x); i >= 0; i = t.indexOf(x, i + x.length)) n++; return n; };
+      const ozel = /[\p{M}\u00ad\u200b-\u200d\u2060\ufeff]|%[0-9a-f]{2}/iu.test(text); // birleşen işaret, görünmez karakter ya da bağlantı kodu: sayım güvenilmez, hep aranır
+      const sinirli = x => { let n = 0; for (let i = text.indexOf(x); i >= 0; i = text.indexOf(x, i + x.length)) if (!HARF.test(text[i - 1] || '') && !HARF.test(text[i + x.length] || '')) n++; return n; }; // "HiOsman Yeşilyurt" içindeki geçiş kendi başına değildir
+      const baskaYazilis = x => { if (ozel) return true; duz = duz || foldText(text); const w = x.split(/\s+/), n = sinirli(x); return kac(duz, foldText(w[0])) !== n || kac(duz, foldText(w[w.length - 1])) !== n; };
+      let son = null; if (bare.length) { son = adAra(bare); const bul = son.find, tut = son; son.find = (x, y) => (tut.sonuc = bul.call(tut, x, y)); search(son, 39); }
+      if (/\p{Lu}/u.test(text)) cands.taban = tabanAdlari(text, ctx.tabanAd ? [...ctx.tabanAd, ...(ctx.fullNames || [])] : ctx.fullNames || [], yerler, adlar => { const f = adlar.filter(x => !bare.includes(x) && baskaYazilis(x)), kesin = r => r.kesin || []; return (son ? kesin(son.sonuc) : []).concat(f.length ? kesin(adAra(f).find(text)) : []); }); // birbiriyle çakışan eşleşmeler elenmez: biri ötekini düşürüp harfini açmasın
+    }
+    if (cands.some(c => c.cat === 'AD' && !c.entity && !c.part && c.prio !== 43 && acikSoz(c.value.split(' ')[0]))) { // "Sorumlu: Depo", sütunda "Raf"
+      const koru = new Set([...(ctx.gizli || ctx.finder.items).map(x => x.v), ...(ctx.fullNames || []), ...(cands.fulls || [])].flatMap(v => [...wordSet(v)]));
+      for (let i = cands.length; i--;) { const c = cands[i]; if (c.cat === 'AD' && !c.entity && !c.part && c.prio !== 43 && acilir(text, c.a, c.b, koru, cands.soyadHucre, ctx.tekil && ctx.tekil())) cands.splice(i, 1); }
     }
     // Gizlenen bir sayı (Adet 1005) IBAN'ın ya da telefonun içindeki dört haneyle aynıysa numarayı bölmez: numaranın bütünü gizlenir.
     const ids = cands.filter(c => !c.entity && ID_CATS.has(c.cat));
-    if (ids.length) { const near = cands.near, keep = cands.filter(c => !(c.entity && insideId(ids, c.a, c.b, c.value))); keep.near = near; return keep; }
+    if (ids.length) { const near = cands.near, keep = cands.filter(c => !(c.entity && insideId(ids, c.a, c.b, c.value))); keep.near = near; keep.reversed = cands.reversed; keep.whole = cands.whole; keep.fulls = cands.fulls; keep.soyadHucre = cands.soyadHucre; keep.ayriAd = cands.ayriAd; keep.bagAd = cands.bagAd; keep.ask = cands.ask; keep.taban = cands.taban; return keep; }
     return cands;
   }
   /** "0532 123 45 67", "+90 532 123 45 67" ve "532.123.45.67" aynı numaradır. */
@@ -861,10 +1160,10 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     const own = [], rest = new Map(), rows = new Set();
     return {
       /** has: sözcük bu satırda gizlenen bir değerin parçası mı · row: satırın kimliği (kaç satır sayımı için) */
-      add(m, where, has, row) {
-        const w = foldText(m.text);
-        if (has && has(w)) { own.push({ value: m.word || m.text, kind: 'piece', where }); rows.add(row); return; }
-        const e = rest.get(w) || rest.set(w, { value: m.text, kind: 'pieceSum', where, n: 0, keys: new Set() }).get(w); e.n++; e.keys.add(m.item.key || m.item.v);
+      add(m, where, has, row, same) { // same: bu yer başka bir aramada zaten sayıldı; yalnız sahibi eklenir
+        const w = evenApos(foldText(m.text));
+        if (has && w.split("'").every(x => has(x))) { if (!same) { own.push({ value: m.word || m.text, kind: 'piece', where }); rows.add(row); } return; }
+        const e = rest.get(w) || rest.set(w, { value: m.text, kind: 'pieceSum', where, n: 0, keys: new Set() }).get(w); if (!same) e.n++; e.keys.add(m.item.key || m.item.v);
       },
       merge(x) { if (x.kind === 'piece') { own.push(x); rows.add(x.row); } else { const w = foldText(x.value), e = rest.get(w) || rest.set(w, { value: x.value, kind: 'pieceSum', where: x.where, n: 0, keys: new Set() }).get(w); e.n += x.n; for (const k of x.keys || []) e.keys.add(k); } },
       own, rows,
@@ -885,19 +1184,22 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     return { total: own.length, list, left, piece: { rows: new Set(own.map(x => x.where.line)).size, n: own.length, words: sums.length, rest: sums.reduce((a, x) => a + x.n, 0) } };
   }
   /** Girdide maskelemeden önce duran köşesiz etiket benzeri metin (sütun adı AD_1, {AD_1}, <TEL_1>): yeni etiket bu adı almaz, geri açma buna dokunmaz. */
-  const BARE_TOKEN = /(?<![\p{L}\p{N}_[])([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST))?)(?![\p{L}\p{N}_])/gu;
+  const BARE_TOKEN = /(?<![\p{L}\p{N}_[])([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?)(?![\p{L}\p{N}_])/gu;
   const reserve = (set, v) => { v = String(v); if (v.indexOf('[') >= 0) for (const m of v.matchAll(TOKEN_IN_TEXT)) set.add(m[1]); if (/_\d/.test(v)) for (const m of v.matchAll(BARE_TOKEN)) set.add(m[1]); return set; };
-  const TOKEN_IN_TEXT = /\[\s*([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST))?)\s*\]/g;
+  const TOKEN_IN_TEXT = /\[\s*([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?)\s*\]/g;
 
   /** Bu hesaplama için defter: mevcut anahtarı okur, yenileri `fresh`e yazar. */
   /** İngilizce sayfada kendiliğinden bulunan türlerin etiketi de İngilizcedir: [NAME_1], [EMAIL_1]. Tür kodu (cat) değişmez. */
   const EN_TOKEN = { AD: 'NAME', EPOSTA: 'EMAIL', KART: 'CARD', TEL: 'PHONE', ADRES: 'ADDRESS', FIRMA: 'COMPANY', PLAKA: 'PLATE', TARIH: 'DATE', TUTAR: 'AMOUNT', TCKN: 'TURKISH_ID', VKN: 'TAX_NO', OZEL: 'CUSTOM', KAYIT_NO: 'RECORD_NO' };
-  const tokenType = token => token.replace(/_\d+(?:_(?:ILK|SON|FIRST|LAST))?$/, '');
+  const tokenType = token => token.replace(/_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?$/, '');
+  /** İki yazılış yalnız Türkçe harfte ayrılıyor ve biri bütünüyle düz harfle yazılmış mı: "Aydin" ile "Aydın". */
+  const ayniHarfsiz = (a, b) => (/^[\x20-\x7e]+$/.test(a) || /^[\x20-\x7e]+$/.test(b)) && foldText(a) === foldText(b);
   function makeLedger(key, reservedTokens, lang) {
     const base = key.entries, fresh = {}, counts = {}, tokens = new Map(), partTokens = new Map(); // tokens: yalnız bu hesapta üretilenler
     const top = {};
-    for (const e of Object.values(base)) if (!e.part) { const p = tokenType(e.token); top[p] = Math.max(top[p] || 0, e.num); }
-    const alloc = cat => { let n = top[cat] || 0; do n++; while (reservedTokens && reservedTokens.has(cat + '_' + n)); top[cat] = n; return n; };
+    for (const e of Object.values(base)) if (!e.part) { const p = e.token.slice(0, -String(e.num).length - 1); top[p] = Math.max(top[p] || 0, e.num); }
+    const held = new Set([...(reservedTokens || [])].map(t => t.replace(/(_\d+)_(?:ILK|SON|FIRST|LAST)(?:_\d+)?$/, '$1'))); // metinde "[AD_1_SON]" duruyorsa AD_1 numarası da verilmez
+    const alloc = cat => { let n = top[cat] || 0; do n++; while ((reservedTokens && reservedTokens.has(cat + '_' + n)) || held.has(cat + '_' + n)); top[cat] = n; return n; };
     // "BRIDGE" ile "Bridge" Türkçe küçültmede ayrı düşer (brıdge/bridge); harf harf aynıysa aynı girdidir.
     let byFold = null;
     const index = e => { const f = foldText(e.value); if (!byFold.has(f)) byFold.set(f, []); byFold.get(f).push(e); };
@@ -907,10 +1209,17 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       if (!byFold) { byFold = new Map(); for (const e of Object.values(base)) if (e.key.startsWith('V|')) index(e); }
       return (byFold.get(foldText(normValue(value))) || []).find(e => sameWriting(e.value, value)) || null;
     };
+    /** Kendiliğinden bulunan ad soyadın Türkçe harfsiz yazılışı ("Gamze Aydin" ile "Gamze Aydın") aynı kişidir; kullanıcının ayrı ayrı verdiği iki ad (Ali Kıl, Ali Kil) V| anahtarıyla durur, birleşmez. */
+    let adlar = null;
+    const harfsiz = (k, value) => {
+      if (!k.startsWith('AD|') || !/^AD\|[^\u0001\u0002#]+ [^\u0001\u0002#]+$/.test(k)) return null;
+      if (!adlar) { adlar = new Map(); for (const e of Object.values(base)) if (e.key.startsWith('AD|') && !e.part && !adlar.has(foldText(e.value))) adlar.set(foldText(e.value), e); }
+      const v = normValue(value), e = adlar.get(foldText(v)); return e && find(e.key) === e && ayniHarfsiz(e.value, v) ? e : null;
+    };
     const count = k => { counts[k] = (counts[k] || 0) + 1; };
     function get(cat, value, k, extra) {
-      let e = find(k) || (k.includes('\u0001') ? null : twin(k, value));
-      if (!e) { const name = lang === 'en' && !/^[VS]\|/.test(k) && EN_TOKEN[cat] || cat, num = alloc(name); e = Object.assign({ key: k, cat, value: normValue(value), num, token: name + '_' + num }, extra || {}); fresh[k] = e; tokens.set(e.token, e); if (k.startsWith('V|')) index(e); }
+      let e = find(k) || harfsiz(k, value) || (k.includes('\u0001') ? null : twin(k, value));
+      if (!e) { const name = lang === 'en' && !/^[VSP]\|/.test(k) && EN_TOKEN[cat] || cat, num = alloc(name); e = Object.assign({ key: k, cat, value: normValue(value), num, token: name + '_' + num }, extra || {}); fresh[k] = e; tokens.set(e.token, e); if (k.startsWith('V|')) index(e); else if (adlar && k.startsWith('AD|') && !adlar.has(foldText(e.value))) adlar.set(foldText(e.value), e); }
       count(e.key); return e;
     }
     function part(parentKey, parentValue, partName, value) {
@@ -920,8 +1229,34 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       if (!e) { e = { key: k, cat: 'AD', value: normValue(value), num: parent.num, part: partName, parent: parentKey, token: parent.token + '_' + (lang === 'en' ? { ILK: 'FIRST', SON: 'LAST' }[partName] : partName) }; fresh[k] = e; partTokens.set(e.token, e); }
       count(k); return e;
     }
+    /**
+     * Adın virgülle ya da satır sonuyla ayrılmış bir parçası ("Koç, Elif Su" → "Koç" ve "Elif Su"): [AD_1_SON], [AD_1_ILK].
+     * DEĞİŞMEZ KURAL: her parça kişinin kendi numarasını taşır. Yazılışı addakinden farklıysa ("KOÇ") sona yazılış eki gelir ([AD_1_SON_2]): kişi bağı
+     * kopmaz, yazılış aynen döner. canon: ek kısaltılırsa ([AD_1_SON]) açılacak asıl yazılış.
+     * Anahtarı P| ile başlar: parça tek başına aranan bir değer olmaz, başka kişinin "Koç" soyadını gizletmez.
+     */
+    const pieces = new Map();
+    function piece(e, text, first) {
+      const id = e.key + '\u0001' + text + (first ? '\u0001' : ''), old = pieces.get(id); if (old && find(old.key) === old) { count(old.key); return old; }
+      const x = pieceNew(e, text, first); pieces.set(id, x); return x;
+    }
+    function pieceNew(e, text, first) {
+      const auto = !/^[VSP]\|/.test(e.key), w = e.value.split(' '), F = evenApos(foldText(text)), V = evenApos(foldText(e.value)), head = V.startsWith(F + ' '), tail = V.endsWith(' ' + F);
+      const side = head ? 'ILK' : tail || first ? 'SON' : 'ILK', canon = auto ? (side === 'ILK' ? w[0] : w[w.length - 1]) : head ? e.value.slice(0, text.length) : tail ? e.value.slice(-text.length) : null;
+      const token = e.token + '_' + (lang === 'en' ? { ILK: 'FIRST', SON: 'LAST' }[side] : side), taken = reservedTokens && reservedTokens.has(token), id = (auto ? '' : 'P|') + e.key + '#' + side;
+      const put = (key, tok, extra) => { const x = fresh[key] = Object.assign({ key, cat: e.cat, value: text, num: e.num, part: side, parent: e.key, token: tok }, extra); partTokens.set(tok, x); count(key); return x; };
+      if (canon === text) { const old = byToken(token); if (old && old.key === id && old.value === text) { count(id); return old; } if (!old && !taken) return put(id, token); }
+      const k = 'P|' + e.key + '#' + side + '=' + text, old = find(k); if (old) { count(k); return old; }
+      let n = 2; while (byToken(token + '_' + n) || (reservedTokens && reservedTokens.has(token + '_' + n))) n++;
+      return put(k, token + '_' + n, canon && !taken ? { canon } : {});
+    }
+    /** Metinden kalkan etiketin sayımını geri alır; hiç kullanılmayan yeni ad parçasını siler (etiketi doğru parçaya kalır). */
+    function drop(token) {
+      const e = byToken(token); if (!e) return; counts[e.key] = (counts[e.key] || 0) - 1;
+      if (counts[e.key] < 1 && fresh[e.key] === e && e.parent) { delete fresh[e.key]; tokens.delete(token); partTokens.delete(token); }
+    }
     let baseTokens = null; const byToken = t => tokens.get(t) || partTokens.get(t) || (baseTokens || (baseTokens = new Map(Object.values(base).map(e => [e.token, e])))).get(t);
-    return { get, part, find, fresh, counts, tokens, byToken };
+    return { get, part, piece, drop, find, fresh, counts, tokens, byToken, tabanAd: new Set() }; // tabanAd: taban kuralının bulduğu ad soyadlar; öteki paragraf ve hücrelerde parçaları aranır
   }
   /** Hesaplamada üretilen yeni girdileri anahtara işler. Kopyalama ve indirmede çağrılır. */
   function commit(key, result) {
@@ -933,6 +1268,8 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     return key;
   }
   /** Anahtarın kendisine dokunmadan, hesaplamanın sonucu işlenmiş kopyası: ekrandaki geri açma bununla çalışır. */
+  /** Kullanıcı hiç ad vermedi mi (elle eklenen söz, seçilen sütun, eski dosyadan gelen değer yok)? Öyleyse yalnız otomatik bulunanlar gizlidir, ekran "temiz" demez. */
+  const onlyAuto = (key, manual) => !(manual || []).some(m => String(m.term).trim()) && !Object.values(key.entries).some(e => /^[VS]\|/.test(e.key));
   function keyWith(key, result) {
     const k = { ...key, entries: { ...key.entries }, scaled: { headers: key.scaled.headers.slice() }, dated: { headers: key.dated.headers.slice() }, sheetNames: { ...key.sheetNames } };
     if (key.rec) { k.rec = { ...key.rec }; for (const m of REC_MAPS) k.rec[m] = { ...key.rec[m] }; }
@@ -941,16 +1278,34 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   function allEntries(key, extra) { return Object.values(Object.assign({}, key.entries, extra || {})); }
 
   /* ---------------- Metin maskeleme ---------------- */
+  /** Beklenmedik hatada güvenli yön: incelenemeyen parça (satır, paragraf, hücre, alan) açık kalmaz, bütünüyle gizlenir; belgenin geri kalanı maskelenir. */
+  function gizliParca(led, str, lang) {
+    str = String(str); const v = str.trim(); if (!v) return [str]; const a = str.indexOf(v), e = led.get(lang === 'en' ? EN_TOKEN.OZEL : 'OZEL', v, 'P|!' + v, { value: v });
+    return [str.slice(0, a), { t: e.token, v }, str.slice(a + v.length)].filter(p => p !== '');
+  }
   /**
    * opts: { auto, cats:[], manual:[{term,label}] }
    * Dönüş: { parts:[string|{t,v}], masked, added, counts, suggestions }
    */
   function maskText(text, key, opts = {}) {
     const reserved = reserve(new Set(), text);
-    const led = makeLedger(key, reserved, opts.lang);
-    const res = analyzeString(text, key, led, opts, true);
+    let led = makeLedger(key, reserved, opts.lang), res;
+    try { res = analyzeString(text, key, led, opts, true); } catch { led = makeLedger(key, reserved, opts.lang); res = satirSatir(text, key, led, opts); }
     const log = recorder(led); log.parts(res.parts); log.end();
     return { ...res, masked: partsToText(res.parts), added: led.fresh, counts: led.counts, keyUpdates: { rec: log.rec } };
+  }
+  /** Metnin bütünü incelenemediyse satır satır: hata veren satır bütünüyle gizlenir. */
+  function satirSatir(text, key, led, opts) {
+    const out = { parts: [], near: [], maybe: [], suggestions: [] }; let ctx = null, at = 0;
+    try { ctx = textCtx(key, led, opts); if (ctx.auto) { ctx.own = ownParts(ctx.finder.items); ctx.allText = text; } ctx.tekil = led.tekil = birKez(() => tekilAdlar(text.split('\n'), ctx.finder.items.map(x => x.v))); } catch { ctx = null; }
+    text.split('\n').forEach((l, i) => {
+      if (i) out.parts.push('\n');
+      let r = null; if (ctx) try { r = analyzeString(l, key, led, opts, true, ctx); } catch { r = null; }
+      if (r) { const kay = x => ({ ...x, index: x.index + at }); out.parts.push(...r.parts); out.near.push(...r.near.map(kay)); out.maybe.push(...r.maybe.map(kay)); out.suggestions.push(...r.suggestions.filter(x => !out.suggestions.some(y => y.value === x.value))); }
+      else out.parts.push(...gizliParca(led, l, opts.lang));
+      at += l.length + 1;
+    });
+    out.suggestions = out.suggestions.slice(0, 8); return out;
   }
   /** Anahtardaki seçilmiş değerler (V|…), kullanıcının açtıkları hariç. */
   const numReadings0 = v => /^[-−]?\d+(?:\.\d+)?$/.test(v);
@@ -971,41 +1326,345 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     if (m.kind === 'number' && HAS_CUR.test(m.text) !== HAS_CUR.test(m.item.v)) return led.get(m.item.label, m.text, 'V|' + clean(m.text), rawProps(m.raw));
     return led.get(m.item.label, m.item.v, m.item.key || 'V|' + clean(m.item.v), rawProps(m.item.raw));
   }
+  /**
+   * Bulunan parçanın etiketleri. Gizlenen adın içinde addakinden fazla virgül, sekme ya da tablo satırı sonu varsa ("Koç,Elif Su") o ayraç yerinde kalır:
+   * yapıştırılmış tabloda sütun kaymaz, geri açılan metin girdinin yazılışına döner. Dönüş: parçalar ya da null (kullanıcı açık bıraktı).
+   */
+  const BREAKS = /([ \u00a0]*[,\t\r\n][\s,]*)/;
+  /** Eşleşmenin içindeki ayraç korunacak mı: virgül her zaman; sekme satırda başka sekme varsa, satır sonu iki satır da tablo satırı gibiyse (düz yazıda sekmeyle ya da alt satıra bölünen ad tek etikettir). */
+  const keepsBreak = (m, str) => {
+    if (m.text.includes(',')) return true; if (!/[\t\r\n]/.test(m.text)) return false;
+    const pre = str.slice(0, m.index).split('\n').pop(), post = str.slice(endOf(m)).split('\n')[0];
+    if (!/[\r\n]/.test(m.text)) return /\t/.test(pre + post);
+    const inner = m.text.split(/\r?\n/); return /[,;\t|]/.test(pre + inner[0]) && /[,;\t|]/.test(inner[inner.length - 1] + post);
+  };
+/**
+   * Eşleşmenin iki yarısı ayrı kişilerin olabilir mi: satır sonunu aşan ters yazılış, arkasında "Bey/Hanım" ("Sayın Onat, Elif Hanım"), hemen önünde başka
+   * bir ad ("LORİN GÖKALP,Ayşe Selin") ya da hücreyi aşan düz yazılış ("Diğer Elif⇥Uslu, Can"). Harfler yine gizlenir, ama her yarı kendi numarasını alır.
+   */
+  const apart = (m, str) => {
+    if (!/[,\t\n]/.test(m.text) || !m.kind || m.kind === 'date' || m.kind === 'number' || !/\p{L}/u.test(m.text)) return false; const ters = m.turned || m.strict, pre = str.slice(Math.max(0, m.index - 40), m.index), post = str.slice(endOf(m), endOf(m) + 8);
+    if (/\n/.test(m.text)) return !!m.turned || /^ ?,/.test(post) || /\n[ \t]*[^\s\p{L}]/u.test(m.text) || HITAP_PRE.test(pre) || /(?:Diğer|Öbür|Öteki|Other)[ ]+$/u.test(pre); if (!ters && !/\t/.test(m.text)) return false;
+    const once = pre.match(/(\p{Lu}[\p{L}'’-]*)[ \u00a0]+$/u); const sonra = str.slice(endOf(m), endOf(m) + 40).match(/^[ \u00a0]+(\p{Lu}[\p{L}'’-]*)/u); return HITAP_POST.test(post) || (ters && !!sonra && !isPlain(sonra[1])) || (!!once && (!isPlain(once[1]) || (/\t/.test(m.text) && HITAP_PRE.test(pre)))) || (!ters && /^ ?,/.test(post));
+  };
+  function tagsFor(led, m, excluded, str) {
+    // Yalnız ı/i farkı olan iki kişiden hangisi olduğu anlaşılamıyor ("ALI KIL"): birinin numarası verilmez, kendi numarasını alır.
+    const name = m.vague ? normValue(m.text.split(BREAKS).filter((b, i) => !(i % 2)).reverse().join(' ')) : '', e = m.vague ? led.get(m.item.label, name, 'P|?=' + clean(name)) : entryFor(led, m);
+    if (excluded.has(e.key) || (e.parent && excluded.has(e.parent))) return null;
+    // "Hasan Burak Berkmen" içindeki "Burak Berkmen": bitişikte bilinen bir ad daha var, başka biri olabilir. Gizli kalır, kişinin numarasını almaz.
+    if (!m.own && !e.part && m.text === str.slice(m.index, endOf(m)) && /^\p{L}+(?:[ \u00a0-]\p{L}+)+$/u.test(m.text) && !m.vague) { const o2 = str.slice(Math.max(0, m.index - 60), m.index).match(/(?:(\p{Lu}[\p{L}'’-]*)[ \u00a0])?(?<![\p{L}'’-])(\p{Lu}\p{L}+)[ \u00a0]$/u), once = o2 && !(o2[1] && !isPlain(o2[1])) ? [o2[2] + ' ', o2[2]] : null, sonra = str.slice(endOf(m), endOf(m) + 30).match(/^[ \u00a0](\p{Lu}\p{L}+)(?![\p{L}'’])/u), ad = q => q && nameish(q[1]) && !isPlain(q[1]);
+      // İLKE (tekilAdlar): öndeki söz de adsa ayrı kişi olabilir; değilse ad soyad kişinindir, konuma bakılmaz.
+      const adOnce = once && !m.caps && !isPlain(once[1]) && adSozu(once[1]), yalniz = led.tekil && led.tekil().has(foldText(normValue(m.text)));
+      if (once && !adOnce && !m.caps && yalniz && !siradanSoz(once[1])) m.bag = true;
+      if (adOnce || (ad(sonra) && !wordSet(e.value).has(foldText(sonra[1])))) { m.belki = !!adOnce && !!yalniz; led.counts[e.key]--; return [{ t: led.get(e.cat, m.text, 'AD|' + clean(m.text) + '\u0002').token, v: m.text }]; } }
+    if (m.caps && !m.own && !e.part) { led.counts[e.key]--; const soy = m.text.slice(0, m.caps), ad = m.text.slice(m.caps + 1); return [[soy, true], [ad, false]].flatMap(([v, ilk], i) => { const p = led.piece(e, v, ilk), q = excluded.has(p.key) ? v : { t: p.token, v }; return i ? [m.text[m.caps], q] : [q]; }); } // "ER Seda" → [AD_1_SON_2] [AD_1_ILK]: yazılış aynen döner
+    if (m.own || e.part || /\d/.test(m.text) || !(m.bol || keepsBreak(m, str) || apart(m, str)) || BREAKS.test(e.value)) return [{ t: e.token, v: m.text }];
+    // Satır sonunu aşan ters eşleşme ("Sayın Onat⏎- Boysan Hanım") iki ayrı satırdır: harfler gizli kalır, her satır kendi numarasını alır.
+    if (apart(m, str)) { led.counts[e.key]--; return m.text.split(/([^\p{L}\p{N}'’-]*[\n\t,][^\p{L}\p{N}]*)/u).map((b, i) => (i % 2 ? b : { t: led.get(e.cat, b, 'AD|' + clean(b)).token, v: b })); }
+    const bits = m.text.split(BREAKS); if (!bits.every((b, i) => i % 2 || /\p{L}/u.test(b))) return [{ t: e.token, v: m.text }];
+    led.counts[e.key]--;
+    return bits.map((b, i) => { if (i % 2) return b; const p = led.piece(e, b, !i); return excluded.has(p.key) ? b : { t: p.token, v: b }; });
+  }
+  /** Parçalara bölünmüş metinde verilen aralıkların açık kalan harflerini kapatır; her parça kendi numarasını alır. Dönüş: yeni parçalar ya da null. */
+  function tabanKapat(parts, aralik, led, excluded, koru) {
+    const tum = parts.map(p => (typeof p === 'string' ? p : String(p.v))).join('');
+    let at = 0, oldu = false; const o = [];
+    for (const p of parts) {
+      if (typeof p !== 'string') { o.push(p); at += String(p.v).length; continue; }
+      const dolu = new Uint8Array(p.length); for (const m of aralik) for (let i = Math.max(0, m.index - at), e = Math.min(p.length, endOf(m) - at); i < e; i++) dolu[i] = 1;
+      let son = 0; for (let i = 0; i < p.length; i++) if (dolu[i]) {
+        let j = i; while (j < p.length && dolu[j]) j++;
+        for (const m of p.slice(i, j).matchAll(TABAN_PARCA)) { const e = led.get('AD', m[0], keyOf('AD', m[0])), a = i + m.index; if (excluded.has(e.key) || acilir(tum, at + a, at + a + m[0].length, koru, null, led.tekil && led.tekil())) { led.counts[e.key]--; continue; } if (a > son) o.push(p.slice(son, a)); o.push({ t: e.token, v: m[0] }); son = a + m[0].length; oldu = true; }
+        i = j;
+      }
+      if (son < p.length) o.push(p.slice(son)); at += p.length;
+    }
+    return oldu ? o : null;
+  }
+  /** i konumunu içeren sözcüğün bütünü bilinen bir ad mı: "Dilek Ay" gizliyken "Ayşe"nin "şe"si ek değildir. */
+  function tabanAdi(text, i) { let a = i, b = i; while (a && HARF.test(text[a - 1])) a--; while (b < text.length && HARF.test(text[b])) b++; const w = tl(text.slice(a, b)); return TABAN_NAMES.has(w) || TABAN_AMBIG.has(w); }
+  /*
+   * Taban kuralının TEK istisnası (kullanıcı kararı, 27 Aralık 2026): bu 13 iş sözcüğü tek başına kişi sanıldığında açılır. KAPALI LİSTE; büyütmek ürün kararıdır.
+   * Bedeli: soyadı bu sözcüklerden biri olan, belgede adıyla yan yana hiç yazılmamış ve listeye konmamış kişinin tek başına anılan soyadı açık kalır ("Müşteri: Rampa").
+   */
+  const ACIK_SOZ = new Set('nakliye ofis depo aş raf sevkiyat kat kalite rampa paket öğle belediye hasarlı'.split(' ')), ACIK_EK = /^(?:l[ae]r[iu]?|(?:l[ae]r)?(?:[iu]n?)?[dt][ae](?:n|ki)?)$/;
+  /** "Depo", "DEPO", "Depoda", "Raflar" */
+  const acikSoz = w => { const t = tl(w); if (ACIK_SOZ.has(t)) return true; const f = foldText(w); for (const x of ACIK_SOZ) { const k = foldText(x); if (k.length > 2 && f.length > k.length && f.startsWith(k) && ACIK_EK.test(f.slice(k.length))) return true; } return false; };
+  // İlk ad da olabilen sık soyadları: "Ali Yılmaz⇥Depo"da soyadı yazılmıştır.
+  const SIK_SOYAD = new Set('yılmaz kaya demir şahin çelik yıldız yıldırım öztürk aydın özdemir arslan aslan doğan kılıç çetin kara koç kurt özkan şimşek polat korkmaz güneş yavuz erdoğan aksoy turan acar bulut toprak ateş bozkurt karaca yaman yalçın güler tekin taş keskin'.split(' '));
+  const ACIK_ARA = new RegExp(`(?<!\\p{L})(?=[nodarskpöbhNODARSKPÖBH])(?:${[...ACIK_SOZ].map(w => [...w].map(c => `[${c}${c.toLocaleUpperCase('tr')}${c.toUpperCase()}]`).join('')).join('|')})\\p{L}*`, 'gu');
+  const AD_ONCE = /(?<![\p{L}\p{M}'’-])(\p{L}[\p{L}\p{M}'’-]*)(?:[^\S\t\r\n]|[\u00ad\u200b-\u200d\u2060])+$/u, AD_SONRA = new RegExp(`^(?:[ \\u00a0]{1,3}|,[ \\u00a0]?)(${NW}(?:[ \\u00a0]+${NW})*)`, 'u');
+  /**
+   * text[a..b] bir kişi adının parçası mı: arada noktalama olmadan hemen önünde ad var ("Hakan Paket", "Ayşe Nur Depo", "Ali Yılmaz Depo'da", "Ayşe⇥Paket"; tanınmayan büyük harfli sözcük de ad sayılır),
+   * ardında yalnız ad var ("Kat Demir", "Paket, Ali", "Paket, Ayşe Nur"), kısaltılmış adı ("M. Paket") ya da unvanı var ("Paket Hanım", "Sayın Depo").
+   */
+  function adParcasi(text, a, b) {
+    let on = text.slice(Math.max(0, a - 80), a); const ard = text.slice(b, b + 60);
+    if (TITLE_POST.test(ard) || TITLE_PRE.test(on) || /(?<!\p{L})\p{Lu}\.\s*$/u.test(on)) return true;
+    for (let m; (m = on.match(AD_ONCE)); on = on.slice(0, m.index)) if (!acikSoz(m[1])) { if (adSozu(m[1]) || (/^\p{Lu}/u.test(m[1]) && !isPlain(m[1]))) return true; break; }
+    // Sekme hücre ayırır: önceki hücrede yalnız ilk ad yazılıysa ("Ayşe⇥Paket", "Ayşe Nur⇥Paket") bu hücre soyadı olabilir; ad soyad yazılıysa bölümdür.
+    const h = /\t[ ]*$/.test(text.slice(Math.max(0, a - 80), a)) && text.slice(Math.max(0, a - 80), a).match(/(?:^|[\t\n\r;|,])[ ]*(\p{L}[^\t\n\r;|,]*?)[ ]*\t[ ]*$/u), hw = h && h[1].split(/[ \u00a0]+/);
+    if (hw && (hw.length === 1 ? adSozu(hw[0]) || (/^\p{Lu}/u.test(hw[0]) && !isPlain(hw[0]) && !acikSoz(hw[0])) : hw.every(nameish) && !SIK_SOYAD.has(tl(hw[hw.length - 1])))) return true;
+    const s = ard.match(AD_SONRA); if (!s) return /^,[ \u00a0]?\p{Lu}\.(?!\p{L})/u.test(ard);
+    const v = s[1].split(/[ \u00a0]+/); while (v.length > 1 && (isPlain(v[v.length - 1]) || acikSoz(v[v.length - 1]))) v.pop(); // "Paket, Ayşe Nur": yalnız ilk adlar; "Depo, Ali Yılmaz" ayrı kişidir
+    const virgul = ard[0] === ',', ad = x => !isPlain(x) && !acikSoz(x) && !CITY_ONE.test(x) && (adSozu(x) || (virgul && v.length === 1));
+    return v.every(ad) && (v.length === 1 || (virgul && !SIK_SOYAD.has(tl(v[v.length - 1]))));
+  }
+  /** Belgenin herhangi bir yerinde ad parçası olarak geçen iş sözcükleri; öteki geçişleri de açılmaz. */
+  function adOlanSozler(texts) {
+    const o = new Set();
+    for (const t of texts) if (typeof t === 'string') for (const m of t.matchAll(ACIK_ARA)) { const f = foldText(m[0]); if (o.has(f) || !acikSoz(m[0]) || !adParcasi(t, m.index, m.index + m[0].length)) continue; for (const x of ACIK_SOZ) { const k = foldText(x); if (f === k || (k.length > 2 && f.startsWith(k))) o.add(k); } }
+    return o;
+  }
+  /**
+   * text[a..b] yalnız bu sözcüklerden oluşuyor ve TEK BAŞINA duruyorsa true. Gizli kalır: ad parçasıysa (adParcasi), aynı sözcük belgenin başka yerinde ad parçasıysa,
+   * kullanıcının verdiği ya da belgede bulunan bir adda geçiyorsa (koru), ad ya da soyadı sütunundaysa.
+   */
+  function acilir(text, a, b, koru, soyadHucre, tekil) {
+    const w = text.slice(a, b).split(/[ \u00a0]+/); if (!w.length || !w.every(acikSoz)) return false;
+    const gecer = x => { const f = foldText(x); for (const l of tekil ? [koru, tekil.acik()] : [koru]) for (const k of l) if (f === k || (f.startsWith(k) && ACIK_EK.test(f.slice(k.length)))) return true; return false; };
+    return !(soyadHucre && soyadHucre.has(a)) && !w.some(gecer) && !adParcasi(text, a, b);
+  }
+  const GORUNMEZ = /[\u00ad\u200b-\u200d\u2060\ufeff]/;
+  const TABAN_PARCA = /[\p{L}\p{N}](?:[^\t\r\n,;|]*[\p{L}\p{N}\p{M}])?/gu;
+  const birKez = f => { let v; return () => v || (v = f()); };
   function textCtx(key, led, opts) {
     const excluded = new Set(key.excluded), entries = allEntries(key, led.fresh);
     return {
       excluded, auto: !!opts.auto, cats: new Set(opts.cats || DEFAULT_CATS),
       finder: makeFinder(opts.noKnown ? [] : manualItems(opts.manual, excluded, opts.lang).concat(knownItems(entries, excluded)), opts.lang),
-      fullNames: entries.filter(e => e.cat === 'AD' && !e.part && e.value.includes(' ') && e.key.startsWith('AD|')).map(e => e.value)
+      tabanAd: [...led.tabanAd], fullNames: entries.filter(e => e.cat === 'AD' && !e.part && e.value.includes(' ') && e.key.startsWith('AD|')).map(e => e.value)
     };
+  }
+  /**
+   * Gizli kişilerin tek başına yazılan parçası kimin: "bahar nur" (ilk adları) ya da "hacıoğlu" (soyadı) → { item, side }; iki kişide de varsa null.
+   * Kendiliğinden bulunan "Bahar Nur Bey" böylece "Bahar Nur Hacıoğlu" ile aynı numarayı taşır, ikinci bir kişi gibi görünmez.
+   */
+  function ownParts(items) {
+    const o = new Map(), put = (k, item, side) => { const h = o.get(k); if (h === undefined) o.set(k, { item, side }); else if (h && dotKey(h.item.v) !== dotKey(item.v)) o.set(k, null); };
+    for (const it of items) { const v = normValue(it.v), w = v.split(' '); if (w.length < 2 || w.length > 4 || !w.every(x => /^\p{L}{2,}(?:-\p{L}{2,})*$/u.test(x) && !LEGAL.has(foldText(x)))) continue; for (let n = 1; n < w.length; n++) put(foldText(w.slice(0, n).join(' ')), it, 'ILK'); put(foldText(w[w.length - 1]), it, 'SON'); }
+    for (const k of o.keys()) if (k.includes(' ')) (o.pairs = o.pairs || []).push(k); return o;
+  }
+  /** Tablo ve JSON hücresinde yalnız "Sezgin Bey", "Arslan Bey" bağı için: seçilen sütunlardaki kişiler. */
+  const hitapSahibi = items => { const o = ownParts(items); delete o.pairs; return o; };
+  /** Adın önünde duran, büyük harfle de yazılan ama kişi adı olmayan sözler: rol, bölüm, eşya, gün. Yalnız "öndeki sözcük başka birinin adı olabilir" bildirimini azaltır. */
+  const ROL = new Set(`hasta doktor hemşire öğretmen öğrenci usta stajyer çırak forkliftçi güvenlik temizlik paketleme kabul mutfak resepsiyon vezne danışma nöbetçi yedek kilit anahtar terazi kumanda telsiz bakım nöbet cuma perşembe ekim kasım ocak
+    sürücü şoför kurye operatör teknisyen amir şef ekip avukat hâkim savcı eczacı aşçı garson komi şantiye formen ustabaşı postabaşı tesisatçı elektrikçi kaynakçı marangoz boyacı kaptan pilot hostes berber kuaför terzi kasiyer veznedar bekçi kapıcı çaycı şikâyetçi davacı davalı sanık mağdur vasi refakatçi ziyaretçi misafir konuk üye aday kiracı ev sahibi komşu ortak patron işveren işçi memur asker polis zabıta itfaiyeci sekreter muhasebeci satıcı alıcı bayi tedarikçi üretici çiftçi toplayıcı sayımcı etiketçi yükleyici istifçi rampacı
+    forklift transpalet reach streç vinç konveyör kamera alarm numune tartı kantar paspas bidon tank jeneratör sigorta lamba pil kablo zarf mühür kaşe zimmet masa sandalye bilgisayar tablet yazıcı barkod etiket eldiven baret yelek çanta kart kimlik ekipman eğitim servis yemek yangın kapı kasa para evrak dosya dolap malzeme plaka kargo çay kahve ilaç reçete tahlil randevu muayene ameliyat laboratuvar röntgen acil poliklinik eczane arşiv kütüphane sınıf şantiye atölye garaj otopark bahçe bina blok kat daire oda salon
+    ambar hangar silo kiler büro santral gişe banko kafeterya kantin revir nizamiye asansör merdiven tuvalet soyunma anons rehber hizmetli hamal kâtip noter borçlu alacaklı kefil sigortalı emekli gönüllü antrenör oyuncu hakem müteahhit tekniker laborant hastabakıcı ebe diyetisyen psikolog fizyoterapist radyolog anestezi başhekim profesör rektör dekan müfettiş denetçi kontrolör dispeçer planlamacı satınalmacı depocu sevkiyatçı paketçi ütücü kalıpçı tornacı montajcı bakımcı temizlikçi güvenlikçi vardiyacı gececi gündüzcü arıza zimmetli emanet pano duyuru konuk
+    su
+    patient doctor nurse teacher student guard cleaner cashier reception driver courier keys key scanner forklift badge radio backup spare intern foreman lawyer tenant visitor guest member`.split(/\s+/));
+  /**
+   * Yalnız "adın önündeki söz de bir ad mı" kararı için ek ad ve soyadları. Burada bulunması sözcüğün tek başına gizlenmesine yol açmaz; günlük sözcük olanlar yazılmaz.
+   */
+  const AD_EK = new Set(`engin erdem galip muzaffer abdulhamit abdulvahap abuzer acar adile affan agah aha ahmed akgül akhan akif alaaddin alperen alphan alpar altuğ anıl arıkan armağan arman aslınur aşkın atahan
+    atacan ataman avşar aydoğan aygen aykız ayla aylin aynıl ayperi aysima aysuda ayşin aytül azmi baha bahşi balım baran başak batu bayezid bedirhan behram behzat belgi
+    belis benan bengi bengül berat berken berkhan berna berşan beytullah bihter bilgehan birant birgen birhan boran boysan bozkurt burcak burçe büke caner cankut canözü
+    candaş cavit celaleddin celile cemalettin cemşit cenan cerenay ceydanur cihad civan cumali çağan çağatay çağda çağkan çağrıhan çelebi çınla çolpan dağhan delal
+    demirhan denizhan derviş devin devran dicle dilan dilaver dilay dilşad doğacan doğanay doğukan dora durmuş dündar ebubekir ecevit ece edibe edip efser ekrem elanur
+    elçin elvan elvin emine emrecan enes erbil ercan ercüment erdal erdinç eren ergin ergün erkan erkin erol ersan ersin ertan ertuğ ertuğrul esin eşref eyüphan eyüp
+    ezgin ezel fadime fahri faik faruk fatoş fatmanur fazıl fazilet feraye ferdane ferhan ferhunde ferit ferruh fevzi feyza feyzullah fırat fikri fuat fulya funda furkan
+    fügen gaffar gamze gencay giray gonca göktuğ gökay gökçe gökhan gökmen göksu gülay gülbahar gülçin gülden gülenay gülhan gülistan gülizar gülnaz gülnur gülperi gülriz
+    gülsüm gülşen gülten günseli gürcan gürhan gürkan gürsel güzide güzin habibe hacer hafize hakan halil haluk hamide hamit hamza handan hande hanife harun hasene hatice
+    hayrettin hayriye hayrullah hazal helin heval hilmi hulki hulusi hurşit hümeyra hüsamettin hüseyin hüsnü hüsniye ıtır iclal idil idris ihsan ikbal ilayda ilbey ilhami
+    ilhan ilkay ilknur ilyas imren irem irfan isa ishak iskender islam ismet işıl izzet izzettin jale jülide kaan kadriye kayahan kayhan kemalettin kenan kerem keremcan
+    kerim kerime kezban kıvanç koray köksal kubilay kudret kutay kutlay künter kürşat lamia latife levent lorin lütfiye mahinur maksut manolya mavisel mazlum mediha
+    mehtap melahat melih melike melis melisa meliha meral merih mert merve meryem mesude mevlüt mihri mihrican mina mirza mislina muammer muazzez muharrem muhammet
+    muhittin muhlis muhsin mukadder munise murat musa mustafa mübeccel mücahit müge mükremin münevver münir münire mürsel mürşide mürvet müşerref müzeyyen nafiz nagihan
+    nalan nasuh nazan nazım nazife nazire nebahat necati necdet necla necmettin necmi nedim nefise neriman nermin nesibe neslihan neslişah nesrin neşet nevin nevzat nihal
+    nihan nihat nilay nilgün niyazi nuray nurcan nurcihan nurdan nurettin nurgül nurhan nuri nuriye nursel nurten nusret oğuz oğuzhan okan oktay olca orçun orhan orkun
+    osman ozan özay özden özdemir özer özkul özlen özüm pakize payidar perihan perran pervin peyami pınar pırıl piraye rabia rahime rahmi ramazan rana rasim rauf raziye
+    rebia recai recep refik remzi remziye resul reyhan rezzan rıdvan ruhi rukiye ruşen rüstem sabahattin sabiha sabri sacide sadettin sadriye safiye sahra saime sakine
+    saliha salih samet sami samir sare sarp sebahat seda seher selahattin selami selcen selin selma semih semiha semra sena serdar serdal serenay serhat serkan serpil
+    sertap sevda sevgül sevil sevilay sevim sevtap seyfettin seyfullah sezer sibel sidar sinan sinem soner songül suheyla sultan suna suzan süha süleyman sümer süreyya
+    şaban şahika şahsuvar şakire şefik şehmus şemsi şenay şencan şendoğan şerafettin şermin şevki şevkiye şeyma şilan şiyar tacettin tahir tahsin talat talha tamer tanju
+    taner tansel tarhan tarık tarkan tayfun taylan tekin tekinay tevfik tezcan tibet timur togan tolga tolgahan tuana tuba tufan tuğçe tuğrul tuna tunca turgay turgut
+    turhan tülay tülin tümay tümer türkan türkay uğur uğurcan ulviye umay umur ural utku ümit ümran ünsal vecdi vedat veysel vildan vural yadigar yakup yalın yasemin
+    yavuz yekta yelda yeliz yeşim yıldıray yiğithan yurdagül yusuf yücel zahit zeliha zerda zerrin zeynel zeynep zihni ziya zuhal zülal zümrüt abacı akbaş akbulut akdağ
+    akdemir akdoğan akgün akkaya akkuş akman aksoy aksu akyol akyüz albayrak alkan altıntaş altun altunbaş arslan aydemir aydoğdu ayhan aytaç baltacı balcı başaran
+    bayraktar bektaş berker berkmen bilgiç bingöl bozdağ bozdemir can cengiz coşkun çakır çetinkaya çoban çolak demiral demirbaş demirel demirtaş dikmen doğan durmaz
+    ekinci eraslan erbaş erçelik erdemir erdoğan ergül eroğlu ertaş ertürk gökalp göksel güler gültekin gündoğdu güngör gürbüz gürsoy inan karaca karadağ karakaya karakoç
+    karakuş karataş kavak keleş kılınç kıran kızılkaya korkmaz köse kutlu kutlugün oral orak öz özcan özçelik özkan öztürk polat sarıgül sarıkaya sezgin sönmez şentürk
+    tan taşdemir teker topçu tosun tosyalı tunç turan türk türkmen tütüncü uçar ulusoy uslu uyar ünal varol yalçın yaman yiğit yüksel ashton barnes baker bennett brooks
+    brown bryant butler campbell carter clark coleman collins cooper davies davis edwards ellis evans fisher foster garcia gibson gonzalez griffin hamilton harris
+    harrison hayes henderson hernandez hughes jackson jenkins johnson jones kennedy lopez marshall martinez mcdonald miller mitchell morgan morris murphy murray nelson
+    patel perez peterson phillips powell reynolds richardson roberts robinson rodriguez rogers sanchez sanders simmons simpson smith stevens stewart sullivan thompson
+    turner walker wallace watson williams wilson wright`.split(/\s+/));
+  /** Bu söz bir kişinin adı ya da soyadı olarak biliniyor mu? */
+  const adSozu = w => nameish(w) || AD_EK.has(tl(w)) || /^\p{L}{3,}o[gğ]lu$/u.test(tl(w));
+  /*
+   * İLKE (27 Aralık 2026): ad soyad belgenin herhangi bir yerinde kendi başına kişi olarak geçiyorsa (ya da kullanıcı verdiyse) onunla biten daha uzun yazılış ("Kasap Ayşe Kaya")
+   * aynı kişidir ve numarasını alır; söz ne olursa olsun, satırın neresinde olursa olsun. Tek ayrım: öndeki söz de ad ya da soyadıysa ("Fatma Ayşe Kaya", "Boysan Murat Berkmen")
+   * başka biri olabilir; bütünü gizlenir, ayrı numara verilir ve bildirilir.
+   */
+  const AD_DIZISI = new RegExp(`(?<![\\p{L}\\p{N}'’-])${NW}(?:[ \\u00a0]{1,3}${NW}){1,6}`, 'gu'), TERS_AD = new RegExp(`(?<![\\p{L}\\p{N}'’-])(${NW}),[ \\u00a0]?(${NW}(?: ${NW})?)(?![\\p{L}'’-])`, 'gu');
+  /** Metinlerde kendi başına duran ad soyad yazılışları (katlanmış): önünde büyük harfli başka söz olmayan ya da iki ayrı sözden sonra gelenler. */
+  function tekilAdlar(metinler, verilen) {
+    const o = new Set(), once = new Map(); o.acik = birKez(() => adOlanSozler(metinler)); for (const v of verilen || []) if (typeof v === 'string' && v.length < 80 && /\p{L}[ ]\p{L}/u.test(v)) o.add(foldText(normValue(v)));
+    for (const t of metinler) try { if (typeof t !== 'string' || !/\p{Lu}/u.test(t)) continue;
+      for (const m of t.matchAll(AD_DIZISI)) {
+        const w = m[0].split(/[ \u00a0]+/); while (w.length > 1 && isPlain(w[0])) w.shift(); while (w.length > 1 && isPlain(w[w.length - 1])) w.pop();
+        if (w.length > 1 && w.length < 5) o.add(foldText(w.join(' ')));
+        for (let k = 1; k < w.length - 1; k++) if (nameish(w[k])) { const ek = foldText(w.slice(k).join(' ')), on = foldText(w[k - 1]), q = once.get(ek); if (q === undefined) once.set(ek, on); else if (q !== on) o.add(ek); }
+      }
+      if (t.includes(',')) for (const m of t.matchAll(TERS_AD)) if (adSozu(m[2].split(' ')[0]) && !isPlain(m[1])) o.add(foldText(m[2] + ' ' + m[1]));
+    } catch { /* incelenemeyen metin kendi satırında gizlenir */ }
+    return o;
+  }
+  /** "Kasap Ayşe Kaya" → { a: adın başladığı yer, soz } · { ayri } (öndeki söz de ad) · null (içinde kendi başına geçen bir ad soyad yok) */
+  function onSozu(value, tekil) {
+    const w = [...value.matchAll(/[^ \t\u00a0]+/g)]; if (w.length < 3 || !tekil.size) return null;
+    for (let k = 1; k < w.length - 1; k++) if (tekil.has(foldText(w.slice(k).map(x => x[0]).join(' ')))) { const soz = w.slice(0, k).map(x => x[0]); return soz.some(x => adSozu(x) && !isPlain(x)) ? { ayri: true } : { a: w[k].index, soz }; }
+    return null;
+  }
+  /** Bilinen rol, bölüm ya da eşya sözünden, unvandan ya da ekli sözcükten sonra bildirim gerekmez. */
+  const siradanSoz = w => ROL.has(tl(w)) || isPlain(w) || UNVAN_SON.test(tl(w)) || CITY_ONE.test(w) || SENTENCE_WORD.test(w);
+  const CITY_ONE = new RegExp(`^(?:${CITY})$`, 'u');
+  /**
+   * text[a..b] ilk adlarının yan hücresinde ya da virgülün öbür yanında başka bir ad olabilir mi ("Koç,Elif Su,Depo", "Sayın Çelik, Nazlı Su Hanım")?
+   * Arkasında Bey/Hanım varsa yalnız önündeki tek sözcük (soyadı) sayılır: "Koray Nur Avcı;İzmir;Koray Nur Hanım aradı" ayrı hücredir.
+   */
+  function besideName(text, a, b, own) {
+    const sol = text.slice(Math.max(0, a - 60), a).match(/([^,;:|\t\n.]+)[,;|\t]["“ ]*$/u), sag = /^["” ]*[,;|\t]["“ ]*\p{L}/u.test(text.slice(b, b + 12)), hitap = TITLE_POST.test(text.slice(b, b + 40)) || TITLE_PRE.test(text.slice(Math.max(0, a - 20), a));
+    const w = sol ? sol[1].replace(/["”]/g, '').trim().split(/\s+/).filter(x => /\p{L}/u.test(x) && !isPlain(x)) : [], son = w[w.length - 1];
+    if (!hitap) return sag || (!!sol && /\p{L}/u.test(sol[1]));
+    return w.length === 1 ? /^\p{Lu}/u.test(son) && !CITY_ONE.test(son) : w.length > 1 && !nameish(w[0]) && (nameish(son) || own.has(foldText(son)));
+  }
+  // Unvan ve hitap adın parçası değildir: karşılaştırmadan önce ayrılır. Ad + hitap ("Bahar Nur Bey"), en az iki ilk adı taşıyan tek gizli kişinindir (karar, 27 Aralık 2026).
+  /**
+   * "Hasan Demir Usta", "Ahmet Hoca": son sözcük unvan mı, soyadı mı? Soyadı Usta ya da Hoca olan da var ("Dilek Usta"). Ancak ad metinde onsuz da
+   * geçiyorsa unvandır; geçmiyorsa ada dahildir, kişi tek numara alır.
+   */
+  function titleWord(take, next, text, sonra, own) {
+    if (!UNVAN_SON.test(tl(next))) return false;
+    const h = own && own.get(foldText(take.join(' '))); if (h && !wordSet(h.item.v).has(foldText(next))) return true; // "Kaan Ege Usta", gizli kişi "Kaan Ege Bozkurt"
+    if ((sonra && !isPlain(sonra)) || gecer(text, take.join(' '), a => { const q = text.slice(Math.max(0, a - 12), a).match(/(\p{L}+)[ ]*,[ ]*$/u); return !!q && tl(q[1]) === tl(next); })) return false; // "Sevda Usta Tekin", "Usta, Sevda": soyadı
+    return gecer(text, take.join(' '), (a, b) => !UNVAN_ARDI.test(text.slice(b, b + 12)));
+  }
+  /** Ad metinde sözcük sınırlarıyla ve verilen koşulla geçiyor mu? */
+  function gecer(text, ad, kosul) {
+    for (let i = text.indexOf(ad); i >= 0; i = text.indexOf(ad, i + 1)) { const b = i + ad.length; if (!HARF.test(text[i - 1] || '') && !HARF.test(text[b] || '') && kosul(i, b)) return true; }
+    return false;
+  }
+  const HARF = /[\p{L}\p{N}]/u, UNVAN_ARDI = /^[ \t\u00a0]+(?:abi|ağabey|abla|usta|hoca|hocam|bey|hanım)(?!\p{L})/iu;
+  const UNVAN_SON = /^(?:abi|ağabey|abla|usta|hoca|hocam)$/;
+  const AYRI_HITAP = /^,[ \u00a0]+(?:\p{Lu}[\p{L}'’-]*[ \u00a0]+){1,3}(?:Bey|Hanım)(?!\p{L})/u;
+  const TITLE_POST = /^(?:['’]\p{Ll}{1,6})?[ \u00a0]+(?:Bey|Hanım|Efendi|Abi|Ağabey|Abla|Usta|Hoca|Hocam|Beyefendi|Hanımefendi)(?!\p{Lu})\p{Ll}*(?:['’]\p{Ll}{1,6})?/u;
+  const TITLE_PRE = /(?<!\p{L})(?:Sayın|Sn\.?|Dr\.?|Av\.?|Prof\.?|Doç\.?|Uzm\.?|Op\.?|Müh\.?|Bay|Bayan|Sevgili|Merhaba|Mr\.?|Mrs\.?|Ms\.?|Miss|Dear|Hi|Hello)[ \u00a0]+$/u;
+  const OTHER_PRE = /(?<!\p{L})(?:(?:diğer|öbür|öteki|başka(?: bir)?|adaşı|other|another|different)|\p{L}{3,}(?:[dt][ae]n|[dt][ae]ki))[ \u00a0]+$/iu;
+  /** Hitaplı anma başka birine mi ait: "Muhasebeden Esra Emir Hanım", "Esra Emir Hanım da (Alp)", "Müşteri: Esra Emir Bey, Alp Ticaret sahibi". */
+  function otherMention(text, a, b, kisi) {
+    if (OTHER_PRE.test(text.slice(Math.max(0, a - 40), a))) return true;
+    const t = text.slice(b, b + 90), m = t.match(TITLE_POST), son = m ? t.slice(m[0].length) : t, ayrac = son.match(/^(?:[ ]d[ae])?[ ]?[(\[]([^)\]\n]{1,40})/u), virgul = m && son.match(/^,[ ]?((?:\p{Lu}[\p{L}'’-]*[ ]?){1,4}\p{Ll}*)/u);
+    const q = ayrac || (virgul && (COMPANY.test(virgul[1]) || /(?:sahibi|yetkilisi|firması|owner)/iu.test(son.slice(0, 60))) ? virgul : null); if (!q) return false;
+    const w = q[1].trim().split(/\s+/).filter(x => /^\p{Lu}/u.test(x) && !isPlain(x)); return w.length > 0 && !w.every(x => kisi.includes(foldText(x.replace(/['’].*$/u, ''))));
+  }
+  /**
+   * Bulunan ad parçasının gizli sahibi ya da null. Bağ yalnız ad + hitapta ve soyadı bitişikteyse kurulur; tek kişide geçmeli, yazılışı aynı olmalı, metin başka
+   * birini göstermemeli. Hitaplı ad gizli bir kişiye uyuyor ama hangisi olduğu belirsizse s.maybe konur: ayrı numara alır ve bildirilir.
+   */
+  function ownerOf(ctx, all, text, s) {
+    if (!ctx.own || s.cat !== 'AD' || (s.entity && !(String(s.entity.item.key).startsWith('AD|') && !s.entity.item.known && foldText(s.entity.item.v) === foldText(s.value)))) return null;
+    const x = foldText(s.value), h = ctx.own.get(x), pre0 = text.slice(Math.max(0, s.a - 40), s.a), hitap = TITLE_POST.test(text.slice(s.b, s.b + 40)) || TITLE_PRE.test(pre0);
+    if (!h) { if (h === null && hitap) s.maybe = true; return null; }
+    const v = h.item.v, own = h.side === 'ILK' ? v.slice(0, s.value.length) : v.slice(-s.value.length); if (!sameWriting(own, s.value) && dotKey(own) !== dotKey(s.value)) return null;
+    const f = foldText(v), w = f.split(' '), butun = ctx.allText || text, no = () => { if (hitap) s.maybe = true; return null; };
+    if ((all.fulls || []).some(n => { const q = foldText(n); return q !== f && q !== x && !f.startsWith(q + '-') && (h.side === 'ILK' ? q.startsWith(x + ' ') : q.endsWith(' ' + x)); })) return no();
+    const pre = pre0.match(/(\p{Lu}[\p{L}'’-]*)[ \t\u00a0]+$/u), post = text.slice(s.b, s.b + 40).match(/^[ \t\u00a0]+(\p{Lu}[\p{L}'’-]*)/u);
+    if (besideName(text, s.a, s.b, ctx.own)) return no();
+    if (/[-‐-―]/.test((text[s.a - 1] || '') + (text[s.b] || ''))) return null; // "Yılmaz-Kaya" başka bir soyadıdır
+    // Aynı ilk adlar başka bir soyadıyla da geçiyorsa ("Ilgaz Naz Yılmaz aradı", "Yılmaz, Ilgaz Naz") hangisi olduğu bilinmez.
+    if (h.side === 'ILK') { const F = foldText(butun); for (let i = F.indexOf(x); i >= 0; i = F.indexOf(x, i + 1)) {
+      if (/[\p{L}\p{N}]/u.test((F[i - 1] || '') + (F[i + x.length] || ''))) continue; const m = butun.slice(i + x.length, i + x.length + 40).match(/^[ \u00a0]+(\p{Lu}\p{L}*)/u), q = butun.slice(Math.max(0, i - 40), i).match(/(?<!\p{Lu}[\p{L}'’-]*[ \u00a0])(?<![\p{L}'’-])(\p{Lu}[\p{L}'’-]*)[ \u00a0]*[,;\t][ \u00a0]*$/u);
+      if (m && !isPlain(m[1]) && !TITLE_POST.test(' ' + m[1]) && !f.startsWith(x + ' ' + foldText(m[1]))) return no(); if (!m && q && !isPlain(q[1]) && !CITY_ONE.test(q[1]) && !w.includes(foldText(q[1])) && !TITLE_POST.test(butun.slice(i + x.length, i + x.length + 40))) return no();
+      if (otherMention(butun, i, i + x.length, w)) return no();
+    } }
+    // Soyadı metinde başka bir adla da geçiyorsa ("Boysan Sarıgül", "Sarıgül, Hasan") "Sayın Sarıgül"ün kim olduğu bilinmez; ad listede olmasa da.
+    else if (hitap) for (let F = foldText(butun), i = F.indexOf(x); i >= 0; i = F.indexOf(x, i + 1)) {
+      if (HARF.test(F[i - 1] || '') || HARF.test(F[i + x.length] || '')) continue; const o = butun.slice(Math.max(0, i - 40), i).match(/(?<![\p{L}'’-])(\p{Lu}[\p{L}'’-]*)[ \u00a0]+$/u), q = butun.slice(i + x.length, i + x.length + 40).match(/^[ ]?[,;\t][ ]?((\p{Lu}\p{L}+)(?:[ ]\p{Lu}\p{L}+){0,2})/u);
+      if (o && !isPlain(o[1]) && !w.includes(foldText(o[1])) && !SENTENCE_WORD.test(o[1]) && !TITLE_PRE.test(o[0]) && !TITLE_POST.test(butun.slice(i + x.length, i + x.length + 40))) return no();
+      const h2 = butun.slice(Math.max(0, i - 70), i).match(/((?:\p{Lu}[\p{L}'’-]*[ ]){1,3})(?:Bey|Hanım)(?:[ ]d[ae])?[ ]?\($/u); if (h2 && h2[1].trim().split(' ').filter(y => !isPlain(y)).map(foldText).join(' ') !== w.slice(0, -1).join(' ')) return no(); // "Tibet Bey (Tosyalı)"
+      if (q && (nameish(q[2]) || !(isPlain(q[2]) || CITY_ONE.test(q[2]) || SENTENCE_WORD.test(q[2]))) && q[1].split(' ').filter(y => !isPlain(y)).map(foldText).join(' ') !== w.slice(0, -1).join(' ') && !TITLE_PRE.test(butun.slice(Math.max(0, i - 20), i))) return no();
+    }
+    // "KOÇ Elif Su": yanındaki sözcük kişinin kendi soyadıysa (önünde başka ad yoksa) bağ kurulur.
+    const once = pre && text.slice(Math.max(0, s.a - 80), s.a - pre[0].length).match(/(\p{Lu}[\p{L}'’-]*)[ \u00a0]+$/u);
+    if (h.side === 'ILK' ? pre && !post && foldText(pre[1]) === w[w.length - 1] && !(once && !isPlain(once[1])) && w.slice(0, -1).join(' ') === x : post && !pre && w[0] === foldText(post[1])) return h.item;
+    if (h.side === 'SON' && AYRI_HITAP.test(text.slice(s.b, s.b + 60))) return no(); // "Sayın Çelik, Nazlı Hanım sizi arayacak": iki ayrı kişi
+    if (!hitap) return null; // "Yılmaz aradı", "Bahar Nur geldi": aynı aileden ya da adaşı olabilir
+    // Karar (27 Aralık 2026): "Sezgin Bey" ve "Arslan Bey", o adı ya da soyadını taşıyan TEK gizli kişi varsa onundur; birden çoksa ayrı numara + bildirim (h === null).
+    if (h.side === 'ILK' && !x.includes(' ') && w.length > 2) return no(); // "İrem Hanım", gizli kişi "İrem Su Kurt": adının yarısı, başka bir İrem de olabilir
+    if ((pre && !isPlain(pre[1]) && !TITLE_PRE.test(pre0) && !/(?:^|[.!?\n])[ ]*$/u.test(pre0.slice(0, -pre[0].length))) || (post && !isPlain(post[1]) && !TITLE_POST.test(' ' + post[1]))) return no();
+    // Bağ kurulur ama başka biri de olabilir: ad soyad metinde hiç geçmiyor, "Müşteri: Sezgin Bey" gibi ayrı bir alanın değeri ya da "yeni başlayan Sezgin Bey". Bildirilir.
+    const ardi = text.slice(s.b, s.b + 40).replace(TITLE_POST, ''), sozlu = pre0.match(/(\p{Ll}+)[ ]+$/u);
+    if ((!ctx.hucre && !foldText(butun).includes(f)) || (/[:：][ \t]*$/.test(pre0) && /^[ \t]*(?:$|[\r\n,;(])/.test(ardi)) || (sozlu && /^(?:yeni|eski|bir)$|^(?!neden$|hemen$|lütfen$|zaten$|aynen$|bazen$|tamamen$)\p{Ll}{2,}[ae]n$/u.test(sozlu[1]))) s.bag = true;
+    return h.item;
   }
   function analyzeString(text, key, led, opts, withSuggestions, preCtx) {
     const ctx = preCtx || textCtx(key, led, opts), excluded = ctx.excluded;
-    const taken = [], accepted = [];
-    const all = findCandidates(text, ctx), cands = all.sort((x, y) => x.prio - y.prio || x.a - y.a || (y.b - y.a) - (x.b - x.a));
-    for (const c of cands) {
-      if (c.b <= c.a || taken.some(t => c.a < t.b && c.b > t.a)) continue;
-      taken.push({ a: c.a, b: c.b }); accepted.push(c);
+    if (!preCtx && ctx.auto) ctx.own = ownParts(ctx.finder.items);
+    if (!preCtx) { ctx.tekil = led.tekil = birKez(() => tekilAdlar([text], ctx.finder.items.map(x => x.v))); }
+    const all = findCandidates(text, ctx), byPrio = (x, y) => x.prio - y.prio || x.a - y.a || (y.b - y.a) - (x.b - x.a);
+    /** Öncelik sırasıyla çakışmayan adaylar; dolu: gizlenen harflerin haritası. */
+    const sec = list => { const dolu = new Uint8Array(text.length), kabul = []; for (const c of list.sort(byPrio)) { if (c.b <= c.a) continue; let i = c.a; while (i < c.b && !dolu[i]) i++; if (i < c.b) continue; dolu.fill(1, c.a, c.b); kabul.push(c); } return { dolu, kabul }; };
+    const tb = all.taban || [], taban = ctx.auto && (tb.length || all.some(c => !c.entity && c.cat !== 'AD')) ? all.filter(c => (c.entity ? c.prio < 2 : c.cat !== 'AD')).concat(tb) : null, { dolu: taken, kabul: accepted } = sec(all);
+    const hits0 = Object.assign(all.near.slice(), { reversed: (all.reversed || []).filter(m => !excluded.has(m.item.key)), whole: all.whole }), rev = placeReversed(hits0, accepted.map(c => ({ index: c.a, text: text.slice(c.a, c.b), c, solid: !!c.part })));
+    for (const m of rev.put) {
+      const a = m.index, b = endOf(m), inside = x => x.a < b && x.b > a;
+      for (let i = accepted.length; i--;) if (inside(accepted[i])) { taken.fill(0, accepted[i].a, accepted[i].b); accepted.splice(i, 1); }
+      taken.fill(1, a, b); accepted.push({ a, b, value: m.text, cat: m.item.label, entity: m });
+    }
+    for (const x of rev.rest) { taken.fill(1, x.index, endOf(x)); accepted.push({ a: x.index, b: endOf(x), value: x.text, rest: x.of.c }); }
+    const free = (a, b) => { for (let i = Math.max(0, a); i < b; i++) if (taken[i]) return false; return true; };
+    // DEĞİŞMEZ KURAL (yapısal): gizlenen = yeni ∪ taban. Taban kuralının gizleyip yeni kuralın açık bıraktığı her parça burada kapanır ve kendi numarasını alır.
+    const koru = birKez(() => new Set([...(ctx.gizli || ctx.finder.items).map(x => x.v), ...(ctx.fullNames || []), ...(all.fulls || [])].flatMap(v => [...wordSet(v)])));
+    const ekler = new Set(taban ? taban.filter(c => c.prio === 39 && HARF.test(text[c.b - 1]) && HARF.test(text[c.b] || '')).map(c => c.b) : []);
+    // Ad adayları arasında eleme yapılmaz: biri ötekiyle çakıştı diye harfi açık kalmaz. E-postanın ucu da gizli bir adla çakıştı diye açılmaz ("James Koç-a@b.test"). Öteki türlerde (firma, adres) 1.3.11'in seçtiği parça geçerlidir.
+    if (taban) for (const c of sec(taban.slice()).kabul.filter(c => c.cat !== 'AD' && c.cat !== 'EPOSTA').concat(taban.filter(c => c.cat === 'EPOSTA'), taban.filter(c => c.cat === 'AD')).sort((x, y) => x.a - y.a || y.b - x.b)) {
+      if (!c.entity && c.cat === 'AD' && c.prio !== 41 && /\s/.test(c.value)) led.tabanAd.add(normValue(c.value));
+      if (excluded.has(c.entity ? c.entity.item.key : c.key || keyOf(c.cat, c.value))) continue;
+      for (let i = c.a; i < c.b; i++) if (!taken[i]) {
+        let j = i; while (j < c.b && !taken[j]) j++;
+        if (c.prio !== 39 && ekler.has(i) && !tabanAdi(text, i)) while (i < j && /\p{L}/u.test(text[i])) i++; // "Ayşe Yılmazın": taban da adı ekinden önce bitirir, ek açık kalır
+        if (i >= j) continue;
+        for (const m of text.slice(i, j).matchAll(c.cat === 'AD' || i > c.a || j < c.b ? TABAN_PARCA : /\S(?:[\s\S]*\S)?/gu)) { const a = i + m.index; if (c.cat === 'AD' && acilir(text, a, a + m[0].length, koru(), all.soyadHucre, ctx.tekil && ctx.tekil())) continue; accepted.push({ a, b: a + m[0].length, value: m[0], cat: c.cat, taban: 1 }); taken.fill(1, a, a + m[0].length); }
+        i = j;
+      }
     }
     accepted.sort((x, y) => x.a - y.a);
-    const free = (a, b) => !taken.some(t => a < t.b && b > t.a);
     const parts = []; let last = 0;
     for (const s of accepted) {
-      const e = s.part ? led.part(s.parent, s.parentValue, s.part, s.value) : s.entity ? entryFor(led, s.entity) : led.get(s.cat, s.value, keyOf(s.cat, s.value));
+      if (s.rest) { // kesilen parçanın kalan ucu: kendi kişisinin numarasını taşır
+        const c = s.rest, e = c.entity ? entryFor(led, c.entity) : led.get(c.cat, c.value, keyOf(c.cat, c.value)); led.counts[e.key]--;
+        if (s.a > last) parts.push(text.slice(last, s.a)); const p = excluded.has(e.key) ? null : e.part ? e : led.get(e.cat, s.value, 'AD|' + clean(s.value)); parts.push(p && !excluded.has(p.key) ? { t: p.token, v: s.value } : s.value); last = s.b; continue;
+      }
+      const own = ownerOf(ctx, all, text, s), k0 = own && (s.part ? s.parent : keyOf(s.cat, s.value));
+      if (own && !led.find(k0)) { // anahtarda eski numarası varsa o kalır
+        const e = led.get(own.label, own.v, own.key, rawProps(own.raw)); led.counts[e.key]--; const p = excluded.has(e.key) ? null : led.piece(e, s.value, false);
+        if (s.a > last) parts.push(text.slice(last, s.a)); parts.push(p && !excluded.has(p.key) ? { t: p.token, v: s.value } : s.value); last = s.b; continue;
+      }
+      if (s.entity) { const p = tagsFor(led, s.entity, excluded, text); if (s.entity.belki) s.maybe = true; else if (s.entity.bag) s.bag = true; if (s.a > last) parts.push(text.slice(last, s.a)); parts.push(...(p || [text.slice(s.a, s.b)])); last = s.b; continue; }
+      // DEĞİŞMEZ KURAL: tek başına geçen "Esra Emir Hanım" ya da "Yılmaz" aynı adı taşıyan başka biri olabilir ("Komşu depodan Esra Emir Hanım"). Kişinin numarasını
+      // almaz, kendi numarasını alır: yapay zekâ etiketi [AD_1] diye kısaltsa da başkasının adı açılmaz. Eski anahtarda bu parça kişiye bağlıysa o etiket sürer.
+      const old = s.part && key.entries[s.parent + '#' + s.part], e = old && old.value === s.value ? led.part(s.parent, s.parentValue, s.part, s.value) : led.get(s.cat, s.value, keyOf(s.cat, s.value));
       if (s.a > last) parts.push(text.slice(last, s.a));
       if (excluded.has(e.key) || (e.parent && excluded.has(e.parent))) parts.push(text.slice(s.a, s.b));
       else parts.push({ t: e.token, v: s.value });
       last = s.b;
     }
     if (last < text.length) parts.push(text.slice(last));
-    let near = all.near.filter(m => free(m.index, m.index + m.text.length) && !excluded.has(m.item.key));
+    let near = all.near.filter(m => free(m.index, endOf(m)) && !excluded.has(m.item.key));
+    // "KOÇ Elif Su": "Elif Su" ayrı bir ad diye gizlenince belirsiz eşleşme bütünüyle düşer; açıkta kalan "KOÇ" yine bildirilir.
+    const torn = rev.open.concat(all.near.filter(m => m.under && !near.includes(m) && !excluded.has(m.item.key)).flatMap(m => m.under)).filter(p => free(p.index, endOf(p)) && !excluded.has(p.item.key) && !near.some(x => overlaps(x, p)));
+    if (torn.length) near = near.concat(torn.map(p => ({ ...p, torn: true }))).sort((x, y) => x.index - y.index);
     if (near.some(m => m.piece)) { // parça: sahibi aynı satırda gizliyse tek tek, değilse sözcük başına tek özet
       const P = pieceLog(), lines = new Map();
       const hidden = a => { let h = lines.get(a); if (!h) { let b = text.indexOf('\n', a); if (b < 0) b = text.length; h = new Set(); for (const s of accepted) if (s.a < b && s.b > a) for (const w of wordSet(s.value)) h.add(w); lines.set(a, h); } return h; };
-      const keep = []; for (const m of near) { if (!m.piece) { keep.push(m); continue; } const a = text.lastIndexOf('\n', m.index - 1) + 1, h = hidden(a); P.add(m, m.index, w => h.has(w), a); }
+      const keep = []; let told = -1; for (const m of near.sort((x, y) => x.index - y.index || y.text.length - x.text.length)) { if (!m.piece) { keep.push(m); continue; } const same = endOf(m) <= told; told = Math.max(told, endOf(m)); const a = text.lastIndexOf('\n', m.index - 1) + 1, h = hidden(a); P.add(m, m.index, w => m.torn || h.has(w), a, same); }
       near = P.own.map(x => ({ index: x.where, text: x.value, item: { label: 'AD' }, sure: false, kind: 'piece', row: x.where })).concat(P.sums().map(e => ({ index: e.where, text: e.value, item: { label: 'AD' }, sure: false, kind: 'pieceSum', n: e.n, owners: e.owners, keys: e.keys })), keep);
     }
-    if (!withSuggestions) return { parts, near };
+    for (const x of accepted) if (!x.maybe) { if ((all.ayriAd || []).includes(x.a)) x.maybe = true; else if ((all.bagAd || []).includes(x.a)) x.bag = true; }
+    const maybe = accepted.filter(x => x.maybe || x.bag).map(x => Object.assign({ index: x.a, text: x.value }, x.maybe ? null : { ayni: true })); // adı gizli bir kişiyle aynı, ama başka biri olabilir: ayrı numara aldı (ayni: kişinin numarasını aldı)
+    if (!withSuggestions) return { parts, near, maybe };
     const suggestions = [], seen = new Set(opts.ignored || []);
     const addSug = (v, label, why) => { const k = clean(v); if (seen.has(k)) return; seen.add(k); suggestions.push({ value: v, label, why }); };
     for (const m of near) if (m.kind !== 'pieceSum') addSug(m.word || m.text, m.item.label, m.kind === 'amount' ? 'amount' : 'near');
@@ -1021,10 +1680,13 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       if (ctx.cats.has('PLAKA')) for (const m of smallPlates(text)) if (!m.sure && m.h.length > 1 && free(m.index, m.index + m.text.length)) addSug(m.text, 'PLAKA', 'plate');
       // Küçük harfli tam ad ("ahmet yılmaz"): sıradan sözcük olmayan bilinen bir ad, arkasında bir sözcük daha. Kendiliğinden gizlenmez, sorulur.
       if (ctx.cats.has('AD')) for (const m of text.matchAll(new RegExp(`${L}(\\p{Ll}{4,})[ \\t]+\\p{Ll}{3,}${R}`, 'gu'))) if (NAMES.has(m[1]) && !all.near.some(x => x.index < m.index + m[0].length && x.index + x.text.length > m.index) && free(m.index, m.index + m[0].length)) addSug(m[0], 'AD', 'name');
-      const pairRe = new RegExp(`${L}\\p{Lu}\\p{Ll}{2,}[ \\t]+\\p{Lu}\\p{Ll}{2,}(?:[ \\t]+\\p{Lu}\\p{Ll}{2,})?${R}`, 'gu');
-      for (const m of text.matchAll(pairRe)) { const w = m[0].split(/\s+/); if (free(m.index, m.index + m[0].length) && !w.some(x => STOP.has(tl(x)))) addSug(m[0], 'AD', 'name'); }
+      // "Şule Şimşek ile Ilgın Şimşek": soyadı gizlendi, listede olmayan "Ilgın" açık kaldı. Cümle ortasında büyük harfle yazılmışsa sorulur.
+      if (ctx.cats.has('AD')) for (const q of all.ask || []) if (free(q.a, q.b)) addSug(text.slice(q.a, q.b), 'AD', 'name');
+      if (ctx.cats.has('AD')) for (const s of accepted) if (s.part === 'SON') { const m = text.slice(Math.max(0, s.a - 60), s.a).match(/[^\s.!?:;,"“(•*-][ ]+(\p{Lu}\p{Ll}{2,})[ ]$/u); if (m && !isPlain(m[1]) && !nameish(m[1])) addSug(m[1], 'AD', 'name'); }
+      let heads = null; const pairRe = new RegExp(`${L}\\p{Lu}\\p{Ll}{2,}[ \\t]+\\p{Lu}\\p{Ll}{2,}(?:[ \\t]+\\p{Lu}\\p{Ll}{2,})?${R}`, 'gu');
+      for (const m of text.matchAll(pairRe)) { const w = m[0].split(/\s+/); if (free(m.index, m.index + m[0].length) && !w.some(x => STOP.has(tl(x))) && !notName(m[0]) && !w.every(x => acikSoz(x) || isPlain(x)) && !(heads || (heads = headerLines(text))).some(([a, b]) => m.index >= a && m.index < b)) addSug(m[0], 'AD', 'name'); }
     }
-    return { parts, near, suggestions: suggestions.slice(0, 8) };
+    return { parts, near, maybe, suggestions: suggestions.slice(0, 8) };
   }
   /** Excel'den gelen tarih hücreleri yerel saatle gelir; yerel gün, ay, yıl kullanılır. Hücrede saat varsa o da yazılır. */
   const fmtLocal = (d, lang) => { const p2 = x => String(x).padStart(2, '0'); const day = lang === 'en' ? `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}` : `${p2(d.getDate())}.${p2(d.getMonth() + 1)}.${d.getFullYear()}`;
@@ -1190,17 +1852,19 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       /** Açık giden metindeki bütün sayılar ve tarihler */
       text(str) {
         if (!/\d/.test(str)) return;
+        if (/^[1-9]\d{0,5}$/.test(str)) { put('open', canonNum(+str)); return; } // düz tam sayı hücresi: başka okuması yok
+        const days = datesIn(str);
         if (/_\d/.test(str)) for (const m of String(str).matchAll(BARE_TOKEN)) put('bare', m[1]);
-        const A = amountsIn(str); for (const a of A.list) for (const r of a.rs) put('open', canonNum(r.n));
-        for (const d of datesIn(str)) for (const x of d.days) put('openDays', x);
+        const A = amountsIn(str, [], undefined, days); for (const a of A.list) for (const r of a.rs) put('open', canonNum(r.n));
+        for (const d of days) for (const x of d.days) put('openDays', x);
       },
-      parts(ps) { for (const p of ps) if (typeof p === 'string') this.text(p); this.forms(ps); },
+      parts(ps) { for (const p of ps) if (typeof p === 'string') try { this.text(p); } catch { rec.more = true; } this.forms(ps); }, // okunamayan açık metin kaydı eksik bırakır, maskelemeyi durdurmaz
       /** Aynı etiketin farklı yazılışları: "Ara: [TEL_1]" yerinde "+90 532 …" yazıyordu. Aynı yerde iki yazılış görülürse hangisi olduğu bilinemez, kaydedilmez. */
       forms(ps) {
         if (!led) return;
         ps.forEach((p, i) => {
           if (!p.t) return; const e = led.byToken(p.t); if (!e || e.txt) return;
-          const other = p.v !== e.value, k = formKey(p.t, ps.slice(Math.max(0, i - 8), i).map(partToText).join(''), ps.slice(i + 1, i + 9).map(partToText).join('')), v = other ? (p.typed ? TYPED : '') + p.v : null;
+          const other = p.v !== e.value, k = ps.length === 1 ? p.t + '\u0001\u0001' : formKey(p.t, ps.slice(Math.max(0, i - 8), i).map(partToText).join(''), ps.slice(i + 1, i + 9).map(partToText).join('')), v = other ? (p.typed ? TYPED : '') + p.v : null;
           if (other) varied.add(p.t); if (!seen.has(k)) seen.set(k, v); else if (seen.get(k) !== v) seen.set(k, '');
         });
       },
@@ -1233,18 +1897,19 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   const RANGE = /[-−]?\d[\d.,]*(?:\s?(?:bin|milyon|milyar|k|m|bn))?\s?[-–—]\s?[-−]?\d[\d.,]*(?:\s?(?:bin|milyon|milyar|k|m|bn)(?!\p{L}))?/giu;
   /** Bir sayı yazımının okumaları, biçimiyle: [{ n, k (ondalık), grp, dec }]. "26,813" hem 26813 hem 26,813 olabilir. */
   function readNumber(body, lang) {
-    const sp = (body.match(/[   '’]/) || [''])[0], s = sp ? body.replace(/[   '’]/g, '') : body, tr = lang !== 'en';
+    const sp = (body.match(/[ \u00a0\u2009\u202f'’]/) || [''])[0], s = body.replace(/[ \u00a0\u2009\u202f'’]/g, ''), tr = lang !== 'en';
     if (/^\d+$/.test(s)) return [{ n: Number(s), k: 0, grp: sp, dec: tr ? ',' : '.' }];
-    const seps = s.match(/[.,]/g), last = seps[seps.length - 1], out = [];
+    const seps = s.match(/[.,]/g); if (!seps) return []; // okunamayan yazı sayı sayılmaz
+    const last = seps[seps.length - 1], out = [];
     if (!sp && /^[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*$/.test(s)) out.push({ n: Number(s.replace(/[.,]/g, '')), k: 0, grp: last, dec: last === '.' ? ',' : '.' });
     if (seps.filter(x => x === last).length === 1) { const i = s.lastIndexOf(last); out.push({ n: Number(s.slice(0, i).replace(/[.,]/g, '') + '.' + s.slice(i + 1)), k: s.length - i - 1, grp: sp || (seps.length > 1 ? seps[0] : ''), dec: last }); }
     return out;
   }
   /** Metindeki tutar olabilecek sayılar: { list:[{ index, text, neg, rs, mult, cur, pre, post }] }. Yüzde, saat, telefon, kod ve tarih parçası girmez. */
-  function amountsIn(str, skip = [], lang) {
+  function amountsIn(str, skip = [], lang, days) {
     const list = [], bad = skip.slice();
     for (const m of str.matchAll(NOT_AMOUNT)) bad.push([m.index, m.index + m[0].length]);
-    if (!skip.length) for (const d of datesIn(str)) bad.push([d.index, d.index + d.text.length]);
+    if (!skip.length) for (const d of days || datesIn(str)) bad.push([d.index, d.index + d.text.length]);
     // Çakışma araması: aralıklar başlangıca göre sıralı, önek en büyük bitişle ikili arama. Her sayıda bütün tarih ve
     // kod aralıklarını dolaşmak (bad.some) uzun yanıtta karesel büyüyordu: 200.000 satırlık CSV sekmeyi 20 dakika kilitledi.
     bad.sort((p, q) => p[0] - q[0]);
@@ -1590,16 +2255,19 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     const replace = (str, ms) => {
       const o = []; let last = 0;
       for (const m of ms) {
-        const e = entryFor(led, m); if (excluded.has(e.key)) continue;
+        const p = tagsFor(led, m, excluded, str); if (!p) continue; if (m.belki || m.bag) belki.push(m.bag ? { text: m.text, ayni: true } : { text: m.text });
         if (m.index > last) o.push(str.slice(last, m.index));
-        o.push({ t: e.token, v: m.text }); last = m.index + m.text.length; stats.spread++;
+        o.push(...p); last = m.index + m.text.length; stats.spread++;
       }
       if (!last) return null;
       if (last < str.length) o.push(str.slice(last));
       return o;
     };
-    const eachOpen = fn => { for (const os of outSheets) { const drop = new Set(os.dropped); os.out.forEach((row, r) => row.forEach((v, c) => { if (v == null || v === '' || typeof v === 'boolean' || drop.has(c) || os.x.holes.has(`${r},${c}`)) return; fn(os, row, r, c, v); })); } };
-    const autoCtx = cfg.auto ? { excluded, auto: true, cats: new Set(cfg.cats || DEFAULT_CATS), finder: makeFinder([]), fullNames: allEntries(key).filter(e => e.cat === 'AD' && !e.part && e.value.includes(' ') && e.key.startsWith('AD|')).map(e => e.value) } : null;
+    const belki = []; // hücrelerdeki "aynı adı taşıyan başka biri olabilir" anmaları
+    const eachOpen = fn => { for (const os of outSheets) { const drop = new Set(os.dropped); os.out.forEach((row, r) => row.forEach((v, c) => { if (v == null || v === '' || typeof v === 'boolean' || drop.has(c) || os.x.holes.has(`${r},${c}`)) return;
+      try { fn(os, row, r, c, v); } catch { const t = v.p ? v.p.map(p => (typeof p === 'string' ? p : String(p.v))).join('') : typeof v === 'string' ? v : cellText(os.x.sh.rows[r][c]); row[c] = { p: gizliParca(led, t, lang) }; os.changed++; } })); } }; // incelenemeyen hücre bütünüyle gizlenir
+    led.tekil = birKez(() => { const l = []; for (const os of outSheets) for (const row of os.x.sh.rows) for (const v of row) if (typeof v === 'string') l.push(v); return tekilAdlar(l, checkFinder.items.map(x => x.v)); });
+    const autoCtx = cfg.auto ? { excluded, hucre: true, tekil: led.tekil, auto: true, cats: new Set(cfg.cats || DEFAULT_CATS), finder: makeFinder([]), gizli: checkFinder.items, own: hitapSahibi(checkFinder.items), fullNames: allEntries(key).filter(e => e.cat === 'AD' && !e.part && e.value.includes(' ') && e.key.startsWith('AD|')).map(e => e.value) } : null;
     const wants = m => m.sure || (hideNear && !m.piece); // parça "belirsizleri de gizle" ile toptan gizlenmez: çoğu başka kişi, il ya da kurumdur
     // Adet sütunundaki 2000, gizlenen 2000 TL ile rastlantı olarak aynı olabilir: kendiliğinden etiketlenmez (miktarlar toplanabilsin), listelenir.
     const qtyCol = (os, c) => { os.qty = os.qty || {}; return c in os.qty ? os.qty[c] : (os.qty[c] = !os.sc.cols[c] && headKind(cellText(os.x.head[c])) === 'qty'); };
@@ -1620,11 +2288,11 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       let ms = free ? [] : inQty(os, r, c, v, prop ? findAll(v) : finder.find(v)).filter(wants);
       if (autoCtx && ms.length && /\d(?:[\s().\/-]{0,3}\d){9}/.test(v)) { const ids = findCandidates(v, ID_CTX); if (ids.length) ms = ms.filter(m => !insideId(ids, m.index, m.index + m.text.length, m.text)); }
       let parts = ms.length ? replace(v, ms) : null, hit = !!parts;
-      if (parts && !(os.sc.hdr && r === 0) && !ms.some(m => m.kind === 'date' || m.kind === 'number')) half(os, c, parts);
+      if (parts && !(os.sc.hdr && r === 0) && !ms.some(m => m.kind === 'date' || m.kind === 'number')) half(os, c, ms.length === 1 && ms[0].text === v ? [{ t: 1, v }] : parts); // "Demir, Ayşe" iki etikettir ama hücre bütünüyle tek addır
       if (autoCtx && !(os.sc.hdr && r === 0)) {
         parts = (parts || [v]).flatMap(p => {
           if (typeof p !== 'string' || !AUTO_WORTH.test(p)) return [p];
-          const a = analyzeString(p, key, led, {}, false, autoCtx), n = a.parts.filter(q => typeof q !== 'string').length;
+          const a = analyzeString(p, key, led, {}, false, autoCtx), n = a.parts.filter(q => typeof q !== 'string').length; belki.push(...a.maybe);
           if (n) { hit = true; stats.auto += n; }
           return a.parts;
         });
@@ -1633,14 +2301,34 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     });
     // Otomatik bulunan ad başka hücrede küçük harfle, büyük harfle ya da ekli geçiyorsa o da gizlenir ("ayşe yılmaz").
     const names = cfg.auto ? Object.values(led.fresh).filter(e => e.cat === 'AD' && !e.part && e.key.startsWith('AD|') && e.value.includes(' ')) : [];
-    if (names.length) {
-      const nf = makeFinder(names.map(e => ({ v: e.value, label: 'AD', key: e.key })));
+    // Önce yeni kuralın adları, sonra yalnız taban kuralının bulduğu adlar (değişmez kural öteki hücrelerde de geçerli).
+    const bilinen = new Set(names.map(e => e.key)), tabanAd = [...led.tabanAd].map(v => ({ value: v, key: keyOf('AD', v) })).filter(e => !bilinen.has(e.key) && !excluded.has(e.key));
+    for (const grup of [names, tabanAd]) if (grup.length) {
+      const nf = makeFinder(grup.map(e => ({ v: e.value, label: 'AD', key: e.key })));
       eachOpen((os, row, r, c, v) => {
         let hit = false; const was = !!v.p;
         const parts = (v.p || [v]).flatMap(p => { if (typeof p !== 'string') return [p]; const o = replace(p, nf.find(p).filter(m => m.sure)); if (o) hit = true; return o || [p]; });
         if (hit) { row[c] = { p: parts }; if (!was) os.changed++; }
       });
     }
+    if (led.tabanAd.size) { // taban adının parçası başka bir etiketle bölünmüş olsa da ("Deniz - Demir Emre") kalan ucu açık kalmaz
+      const koru = new Set([...checkFinder.items.map(x => String(x.v)), ...names.map(e => e.value)].flatMap(v => [...wordSet(v)]));
+      const tf = makeFinder([...led.tabanAd].filter(v => !excluded.has(keyOf('AD', v))).map(v => ({ v, label: 'AD', key: keyOf('AD', v) })));
+      eachOpen((os, row, r, c, v) => {
+        if (v.p ? !v.p.some(p => typeof p === 'string' && /\p{L}/u.test(p)) : typeof v !== 'string') return;
+        const str = v.p ? v.p.map(p => (typeof p === 'string' ? p : String(p.v))).join('') : v, k = (tf.find(str).kesin || []).slice(); let at = 0; for (const q of v.p || []) { if (typeof q === 'string' && /\p{L}/u.test(q)) for (const m of tf.find(q).kesin || []) k.push({ ...m, index: m.index + at }); at += (typeof q === 'string' ? q : String(q.v)).length; } if (GORUNMEZ.test(str)) { const yer = []; let duz = ''; for (let i = 0; i < str.length; i++) if (!GORUNMEZ.test(str[i])) { yer.push(i); duz += str[i]; } for (const m of tf.find(duz).kesin || []) { const a = yer[m.index], b = yer[endOf(m) - 1] + 1; k.push({ index: a, text: str.slice(a, b) }); } } if (!k.length) return; // hücrenin bütününde ve etiketler arasında kalan parçada: "Kaya" ayrılınca "FatihÇörekçi" tek başına kalır
+        const p = tabanKapat(v.p || [v], k, led, excluded, koru); if (p) { row[c] = Object.assign({}, v.p ? v : null, { p }); stats.auto++; if (!v.p) os.changed++; }
+      });
+    }
+
+    // Tam "Soyad, Ad" yazılışı en son yerleşir: buraya kadar gizlenen hiçbir harfi açmaz, yalnız açık kalanı kapatır.
+    const tornAt = new Map();
+    eachOpen((os, row, r, c, v) => {
+      if ((v.p ? v.raw !== undefined || os.sc.cols[c] : typeof v !== 'string') || leftOpen(os, r, c)) return;
+      const str = v.p ? v.p.map(p => (typeof p === 'string' ? p : String(p.v))).join('') : v; // cellText değil: o baştaki boşluğu atar, hücre bozulurdu
+      const y = placeParts(str, v.p || [str], prop ? findAll(str) : finder.find(str), m => tagsFor(led, m, excluded, str), led);
+      if (y.put) { row[c] = { p: y.parts }; stats.spread += y.put; if (!v.p) os.changed++; } if (y.open.length) tornAt.set(`${os.si},${r},${c}`, y.open);
+    });
 
     // 3. tur: gizli sütundan hesaplanan formül sonuçları (KDV = Tutar × 0,2 gerçek tutarı ele verir)
     const derived = derivedCells(book, sheetsIn);
@@ -1707,6 +2395,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       if (v.p) log.parts(v.p); else if (typeof v === 'number') { log.open(v); log.text(cellText(os.x.sh.rows[r][c])); } else if (v instanceof Date) { if (!isNaN(v)) log.openDay(dayKey(v.getFullYear(), v.getMonth() + 1, v.getDate())); } else log.text(v);
       if (leftOpen(os, r, c)) return;
       const where = { sheet: os.name, cell: cellAt(os, r, c) };
+      for (const m of tornAt.get(`${os.si},${r},${c}`) || []) if (!allowed(m)) PB.add(m, where, () => true, os.si + ':' + r);
       if (v.p) { for (const p of v.p) { const t = typeof p === 'string' ? p : p.k === 'g' ? String(p.x) : null; if (t) judge(findAll(t), where, os, r); } }
       else if (typeof v !== 'string') {
         const shown = cellText(os.x.sh.rows[r][c]), m = checkFinder.findRaw(v); if (m) judge(inQty(os, r, c, v, [{ ...m, text: shown }]), where, os, r);
@@ -1748,7 +2437,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     for (const k of Object.keys(led.counts)) {
       const e = led.find(k); if (led.counts[k] && e && slugLeaks(e.cat)) addLeak(e.cat, { label: e.token });
     }
-    return { sheets: sheetsOut, added: led.fresh, counts: led.counts, stats, leaks, near, keyUpdates: (log.end(), keyUpdates), formats };
+    return { sheets: sheetsOut, added: led.fresh, counts: led.counts, stats, leaks, near, maybe: belki, keyUpdates: (log.end(), keyUpdates), formats };
   }
   /**
    * Gizlenen sayı sütunu açık giden iki sütundan bulunabiliyor mu (Tutar = Adet × Birim Fiyat)? Satırların en az %90'ında, en az 2 satırda tutmalı.
@@ -1887,26 +2576,63 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   const asciiUp = s => foldText(s).toUpperCase();
   /** Etiketin yapay zekânın bozduğu yazılışları: "[OPERASYON 1]", "[operasyon-1]", "[Müşteri1]" → OPERASYON_1 */
   const tokenForm = s => asciiUp(s).replace(/[\s\\_‐-―-]+/g, '_').replace(/^_+|_+$/g, '').replace(/([A-Z])(\d+)((?:_(?:ILK|SON|FIRST|LAST))?)$/, '$1_$2$3');
+  /** "[AD1_SON_2]", "[AD_1_SON2]": yazılış ekli etiketin bitişik yazımı. */
+  const sideForm = tok => tok.replace(/_(ILK|SON|FIRST|LAST)(\d+)$/, '_$1_$2').replace(/([A-Z])(\d+)(_(?:ILK|SON|FIRST|LAST)_\d+)$/, '$1_$2$3');
   /** Etiketten girdiye dizin. Çok hücreli işte bir kez kurulup opts.T ile verilir; her hücrede kurmak süreyi satır sayısının karesiyle büyütür. */
   function tokenIndex(key) {
-    const map = new Map(), cats = new Set();
-    for (const e of Object.values(key.entries)) { map.set(e.token, e); cats.add(e.cat); cats.add(tokenType(e.token)); }
-    return { map, cats };
+    const map = new Map(), cats = new Set(), base = [];
+    for (const e of Object.values(key.entries)) { map.set(e.token, e); cats.add(e.cat); cats.add(tokenType(e.token)); if (e.canon) base.push(e); }
+    // "[AD_1_SON_2]" yanıtta "[AD_1_SON]" diye kısaltılırsa addaki asıl yazılış açılır.
+    for (const e of base) { const token = e.token.replace(/_\d+$/, ''); if (!map.has(token)) map.set(token, { ...e, key: e.key + '#', token, value: e.canon }); }
+    /** Etiketin girdisi. Parça eki öteki dilde, uzun ([AD_1_SOYAD]) ya da olmayan yazılış numarasıyla yazılmışsa aynı kişinin o parçası. */
+    const get = tok0 => {
+      const tok = map.has(tok0) ? tok0 : sideForm(tok0), e = map.get(tok), m = e ? null : tok.match(SIDE); if (!m || !map.has(m[1])) return e;
+      for (const x of SON_WORD.test(m[2]) ? ['SON', 'LAST'] : ['ILK', 'FIRST']) { const t = m[1] + '_' + x, y = (m[3] && map.get(t + m[3])) || map.get(t); if (y) return y; }
+      return undefined;
+    };
+    return { map, cats, get };
   }
-  const BRACKET = /\\?\[([^[\]\n]{1,160})\]|(?<![\p{L}\p{N}_[])([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST))?)(?![\p{L}\p{N}_])/gu;
+  const SON_WORD = /^(?:SON|LAST|SOY|SUR)/, SIDE = /^([A-Z][A-Z0-9_]*?_\d+)_(ILK|SON|FIRST|LAST|ILK_?ADI?|SON_?ADI?|SOY_?ADI?|SOY_?ISIM|ADI?|ISIM|FIRST_?NAME|LAST_?NAME|SURNAME|NAME)(_\d+)?$/;
+  const BRACKET = /\\?\[([^[\]\n]{1,160})\]|(?<![\p{L}\p{N}_[])([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?)(?![\p{L}\p{N}_])/gu;
   /** Köşeli parantezin içi: etiketler ve aralarındaki metin. "[OPERASYON_1, OPERASYON_2]" ve "[OPERASYON_1/2]" listedir. Dönüş: [{ e, tok, text } | metin] ya da null */
+  const LIST_SEP = /(\s*(?:[,;/&+]|\s(?:ve|ile|veya|and|or)\s)\s*)/u, SPACE_SEP = /(\s*(?:[,;/&+]|\s(?:ve|ile|veya|and|or)\s)\s*|(?<=\S)\s+(?=\p{L}[\p{L}\d]*(?:_[\p{L}\d]+)*_\d))/u;
   function bracketParts(inner, T) {
-    const bits = inner.split(/(\s*(?:[,;/&+]|\s(?:ve|ile|veya|and|or)\s)\s*)/u), out = []; let cat = null, hit = 0;
+    // Önce bütünü: sütun adından gelen etiketin içinde boşluk olabilir ("[Müşteri Adı_1]"). "[AD_1_SON AD_1_ILK]" ancak iki yanı da açılıyorsa boşluktan bölünür.
+    const e = T.get(tokenForm(inner)); if (e) return [{ e, tok: e.token, text: inner }];
+    const list = bracketList(inner, T, LIST_SEP); if (list && list.every(x => typeof x === 'string' || x.e)) return list;
+    const spaced = bracketList(inner, T, SPACE_SEP); return spaced && spaced.every(x => typeof x === 'string' || x.e) ? spaced : list;
+  }
+  function bracketList(inner, T, sep) {
+    const bits = inner.split(sep), out = []; let cat = null, hit = 0;
     for (let i = 0; i < bits.length; i++) {
       const b = bits[i]; if (i % 2) { out.push(b); continue; }
       let tok = tokenForm(b); if (/^\d+$/.test(tok) && cat) tok = cat + '_' + tok;
-      const ok = /^[A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST))?$/.test(tok), e = ok ? T.map.get(tok) : null, c = ok ? tok.replace(/_\d+(?:_(?:ILK|SON|FIRST|LAST))?$/, '') : null;
-      const strict = /^\s*\\?[A-Za-z][A-Za-z0-9\\]*(?:\\?_[A-Za-z0-9]+)*\\?_\d+(?:_(?:ILK|SON|FIRST|LAST))?\\?\s*$/i.test(b);
-      if (!e && !(ok && (strict || T.cats.has(c)))) return null;
+      const ok = /^[A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?$/.test(tok) || (SIDE.test(tok) && T.map.has(tok.match(SIDE)[1])), e = ok ? T.get(tok) : null;
+      const c = !ok ? null : e && !e.part ? e.token.slice(0, -String(e.num).length - 1) : tokenType(tok.replace(SIDE, '$1')); // "Hat 1 Son" sütunu: HAT_1_SON
+      const strict = /^\s*\\?[A-Za-z][A-Za-z0-9\\]*(?:\\?_[A-Za-z0-9]+)*\\?_\d+(?:_(?:ILK|SON|FIRST|LAST)(?:_\d+)?)?\\?\s*$/i.test(b);
+      if (!e && !(ok && (strict || SIDE.test(tok) || T.cats.has(c)))) return null;
       if (c) cat = c; hit++; out.push({ e, tok, text: b });
     }
     return hit ? out : null;
   }
+  /**
+   * Açılamayan köşeli yazının içinde bu anahtarın bir etiketi mi var? "[Müşteri Adı_1 aradı]", "[MüşteriAdı_1]", "[AD_7_SOYAD]". Alt çizgi yoksa yazı sıradan bir not da
+   * olabilir: tek sözcük ("[Hat 2 notu]"), anahtarda olmayan numara ve sayım ("[Müşteri adı 2 kez geçti]", "[Müşteri adı 2. sütunda]") etiket sayılmaz.
+   */
+  function holdsToken(inner, T, bare) {
+    if (!/\d/.test(inner)) return false; const u = asciiUp(inner), line = /[\p{L}\p{N}]\s*\\?_/u.test(inner);
+    for (const m of u.matchAll(/(?<![A-Z0-9])[A-Z0-9]/g)) { const rest = u.slice(m.index).replace(/[^A-Z0-9]+/g, '');
+      for (const c of T.cats) { const name = c.replace(/^S_(?=\d)/, '').replace(/_/g, ''); if (!rest.startsWith(name) || (!line && !c.includes('_'))) continue;
+        const n = rest.slice(name.length).match(/^\d+/); if (!n || (bare && bare[c + '_' + n[0]] !== undefined)) continue;
+        if (line) return true;
+        const after = (from, k) => { for (; k && from < u.length; from++) if (/[A-Z0-9]/.test(u[from])) k--; return from; }, a = after(m.index, name.length), b = after(a, n[0].length);
+        // "Bölge 3 2 aradı": addan sonra birden çok sayı olabilir; anahtarda karşılığı olan ilki etiketin numarasıdır.
+        const no = [...inner.slice(a, b).matchAll(/\d+/g)].find(g => T.map.has(c + '_' + g[0]));
+        if (/^\s*(?:$|[;'’\\]|,\s*\d)/.test(inner.slice(b)) || (no && !COUNT_TAIL.test(foldText(inner.slice(a + no.index + no[0].length))))) return true; } }
+    return false;
+  }
+  /** Sayıdan sonra birim, sıra noktası ya da başka sayı geliyor: "2 kez", "2. sütun", "2-5 arası". */
+  const COUNT_TAIL = new RegExp(`^(?:\\.\\s|\\s*(?:%|[-–/]\\s*\\d)|[.,]\\d|\\s?(?:${UNITS.filter(u => u !== 'm').concat('kere', 'tane', 'eksik', 'fazla', 'farkli').join('|')})(?:l[ae]r)?(?:[iu]|s[iu])?(?:n?[dt][ae]n?)?(?![\\p{L}\\d]))`, 'u');
   const WITH_MULT = /(?:^|[\s(])(?:bin|milyon|milyar|thousand|million|billion|mn|mr|bn)(?![\p{L}\p{N}])/iu, PCT_HEAD = /(?<!\p{L})(?:yuzde|percent|pct)/u;
   /** Aralıkta en çok üç anlamlı haneli bir katsayı var mı? KDV 0,2 · komisyon 0,035 · bölüşüm 1/12. Pay (1/toplam) böyle çıkmaz. */
   const roundIn = ([lo, hi]) => { const m = (lo + hi) / 2, near = x => Number(x.toPrecision(3)) >= lo && Number(x.toPrecision(3)) <= hi, u = Math.round(1 / Math.abs(m)); return near(m) || (u > 1 && u <= 366 && 1 / u >= Math.abs(lo) && 1 / u <= Math.abs(hi)); };
@@ -2159,8 +2885,8 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     };
     for (const m of text.matchAll(BRACKET)) {
       if (m[2] && key.rec && key.rec.bare && key.rec.bare[m[2]] !== undefined) continue; // girdide zaten köşesiz duruyordu (sütun adı): dokunulmaz
-      const list = m[2] ? (T.map.get(m[2]) ? [{ e: T.map.get(m[2]), tok: m[2], text: m[2] }] : null) : bracketParts(m[1].replace(/\\$/, ''), T);
-      if (!list) continue;
+      const list = m[2] ? (T.get(m[2]) ? [{ e: T.get(m[2]), tok: m[2], text: m[2] }] : null) : bracketParts(m[1].replace(/\\$/, ''), T);
+      if (!list) { if (m[1] && holdsToken(m[1], T, key.rec && key.rec.bare)) acc.unknown.add(m[1].trim()); continue; } // sessiz kalınmaz
       const toks = list.filter(x => typeof x !== 'string');
       for (const x of toks) if (!x.e) acc.unknown.add(x.tok); else if (off.has(x.e.cat)) acc.held.add(x.tok);
       const open = toks.filter(x => x.e && !off.has(x.e.cat)); if (!open.length) continue;
@@ -2244,7 +2970,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     const str = () => { TOK.lastIndex = i; const t = TOK.exec(src)[0], a = i; i += t.length; return { a, b: i, raw: t.slice(1, -1) }; };
     const text = ({ a, b, raw }, col) => {
       if (!/\d/.test(raw)) return;
-      const one = col && raw.match(/^\s*\[([^[\]\n]{1,80})\]\s*$/), e = one ? acc.T.map.get(tokenForm(one[1])) : null;
+      const one = col && raw.match(/^\s*\[([^[\]\n]{1,80})\]\s*$/), e = one ? acc.T.get(tokenForm(one[1])) : null;
       if (e && !acc.off.has(e.cat) && (e.n != null || e.lit)) { acc.done++; emit(a, b, [{ v: e.lit ? e.value : String(e.n), t: e.token, src: src.slice(a, b) }]); return; }
       const v = raw.includes('\\') ? JSON.parse('"' + raw + '"') : raw, sub = { ...acc, parts: [] }, whole = !!parseNumber(v, opts.lang) || !!parseDate(v);
       restorePlain(v, key, col ? { ...opts, place: { ...col, whole } } : { ...opts, numbers: false, dates: false, place: {} }, sub);
@@ -2314,7 +3040,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     if (typeof value !== 'string') return none;
     if (riskyLine(value)) return { value: neutralize(value), changed: 1, blocked: 1, unsure: [] };
     // Hücrenin tamamı tek etiketse ve değer Excel'de sayı ya da tarihse hücre yine sayı ya da tarih olur.
-    const one = (opts.typed || opts.at != null) && !(opts.off || []).length && value.match(/^\s*\\?\[([^[\]\n]{1,80})\]\s*$/), e1 = one ? (opts.T || tokenIndex(key)).map.get(tokenForm(one[1].replace(/\\$/, ''))) : null;
+    const one = (opts.typed || opts.at != null) && !(opts.off || []).length && value.match(/^\s*\\?\[([^[\]\n]{1,80})\]\s*$/), e1 = one ? (opts.T || tokenIndex(key)).get(tokenForm(one[1].replace(/\\$/, ''))) : null;
     const w = e1 ? writingAt(key, opts, e1.token, header) : undefined, [, lead, tail] = one ? value.match(/^(\s*)[\s\S]*?(\s*)$/) : [];
     if (w !== undefined) return { value: typeof w === 'string' ? lead + w.trim() + tail : w, changed: 1, entry: e1, unsure: [] };
     const form = opts.typed && e1 && formOf(key, e1, '', ''); if (form && form[0] !== TYPED) return { value: lead + form + tail, changed: 1, entry: e1, unsure: [] };
@@ -2461,7 +3187,9 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     return Object.assign(base, k, { scaled: heads(k.scaled), dated: heads(k.dated), sheetNames: k.sheetNames || {}, excluded: k.excluded || [] });
   }
   /** Yüklenen anahtarda bu oturumdakiyle aynı etiketi başka değere vermiş olanlar: [etiket]. Birleştirilince bu oturumun değeri geçerli kalır. */
-  function keyClashes(a, b) { const m = new Map(Object.values(a.entries).map(e => [e.token, e.key])); return Object.values(b.entries).filter(e => m.has(e.token) && m.get(e.token) !== e.key && !a.entries[e.key]).map(e => e.token); }
+  function keyClashes(a, b) { const other = clashOf(a); return Object.values(b.entries).filter(e => !a.entries[e.key] && other(e)).map(e => e.token); }
+  /** Girdinin etiketi, ya da ad parçasıysa kişisinin numarası, bu anahtarda başkasına mı ait? Parça yanlış kişinin numarasıyla girerse iki kişi karışırdı. */
+  function clashOf(key) { const m = new Map(Object.values(key.entries).map(e => [e.token, e.key])), is = (t, k) => m.has(t) && m.get(t) !== k; return e => is(e.token, e.key) || (!!e.parent && is(e.token.replace(/(_\d+)_(?:ILK|SON|FIRST|LAST)(?:_\d+)?$/, '$1'), e.parent)); }
   /** Birden çok anahtarı birleştirir (bu oturumda kullanıldıysa ilk anahtarın katsayısı ve kaydırması korunur). */
   function mergeKeys(into, other) {
     // Bu oturumda henüz sayı ölçeklenmediyse (tarih kaydırılmadıysa) yüklenen anahtarın katsayısı geçerli olur: eski dosyalar onunla açılır.
@@ -2470,10 +3198,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     if (!own('dated') && other.dated.headers.length) { into.dayShift = other.dayShift; into.dated.headers.push(...other.dated.headers); }
     for (const n in other.sheetNames) if (!into.sheetNames[n]) into.sheetNames[n] = other.sheetNames[n];
     if (other.rec) mergeRec(into, other.rec); else if (other.scaled.headers.length || other.dated.headers.length) mergeRec(into, { ...newRec(), partial: true });
-    for (const [k, e] of Object.entries(other.entries)) if (!into.entries[k]) {
-      const clash = Object.values(into.entries).some(x => x.token === e.token && x.key !== k);
-      if (!clash) into.entries[k] = e;
-    }
+    const other1 = clashOf(into), add = Object.entries(other.entries).filter(([k, e]) => !into.entries[k] && !other1(e)); for (const [k, e] of add) into.entries[k] = e;
     for (const k of other.excluded) if (!into.excluded.includes(k)) into.excluded.push(k);
     return into;
   }
@@ -2512,12 +3237,12 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     const reserved = new Set();
     for (const t of texts) reserve(reserved, t);
     const led = makeLedger(key, reserved, opts.lang);
-    const run = () => { const ctx = textCtx(key, led, opts); return { ctx, rows: texts.map(t => (t && /[\p{L}\p{N}]/u.test(t)) ? analyzeString(t, key, led, opts, false, ctx) : { parts: [t], near: [] }) }; };
+    const run = () => { const ctx = textCtx(key, led, opts); if (ctx.auto) { ctx.own = ownParts(ctx.finder.items); ctx.allText = texts.join('\n'); } ctx.tekil = led.tekil = birKez(() => tekilAdlar(texts, ctx.finder.items.map(x => x.v))); return { ctx, rows: texts.map(t => { if (!t || !/[\p{L}\p{N}]/u.test(t)) return { parts: [t], near: [] }; try { return analyzeString(t, key, led, opts, false, ctx); } catch { return { parts: gizliParca(led, t, opts.lang), near: [] }; } }) }; };
     run();
     for (const k in led.counts) led.counts[k] = 0;
     const { ctx, rows } = run(), parts = rows.map(r => r.parts);
     for (const k in led.counts) if (!led.counts[k]) delete led.counts[k];
-    const PT = pieceLog(), near0 = rows.flatMap((r, i) => r.near.filter(m => m.kind !== 'pieceSum' || (PT.merge({ kind: 'pieceSum', value: m.text, where: i, n: m.n, keys: m.keys }), false)).map(m => ({ i, value: m.word || m.text, label: m.item.label, kind: m.kind })));
+    const maybe = rows.flatMap((r, i) => (r.maybe || []).map(x => Object.assign({ i, text: x.text }, x.ayni ? { ayni: true } : null))), PT = pieceLog(), near0 = rows.flatMap((r, i) => r.near.filter(m => m.kind !== 'pieceSum' || (PT.merge({ kind: 'pieceSum', value: m.text, where: i, n: m.n, keys: m.keys }), false)).map(m => ({ i, value: m.word || m.text, label: m.item.label, kind: m.kind })));
     // Parça özeti paragraf başına değil belge başına tektir: "Demir: 3 adın parçası, 41 kez".
     const near = near0.filter(x => x.kind === 'piece').concat(PT.sums().map(e => ({ i: e.where, value: e.value, label: 'AD', kind: 'pieceSum', n: e.n, owners: e.owners })), near0.filter(x => x.kind !== 'piece'));
     // Gizlenen değer iki paragrafa bölünmüşse ("Zümrüt" / "Konak") tek tek bakınca görünmez: çıktı birleştirilip bir kez daha aranır.
@@ -2526,7 +3251,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       for (const m of ctx.finder.find(joined)) if (m.sure && m.text.includes('\n')) { while (at + outs[i].length < m.index) at += outs[i++].length + 1; near.push({ i, value: m.text.replace(/\s+/g, ' '), label: m.item.label, kind: 'split' }); }
     }
     const log = recorder(led); for (const ps of parts) log.parts(ps); log.end();
-    return { parts, added: led.fresh, counts: led.counts, keyUpdates: { rec: log.rec }, near, finder: ctx.finder, hidden: parts.reduce((a, ps) => a + ps.filter(p => typeof p !== 'string').length, 0) };
+    return { parts, added: led.fresh, counts: led.counts, keyUpdates: { rec: log.rec }, near, maybe, finder: ctx.finder, hidden: parts.reduce((a, ps) => a + ps.filter(p => typeof p !== 'string').length, 0) };
   }
 
   /* ---------------- 12. XML tarayıcı (biçimi koruyarak metin değiştirme) ---------------- */
@@ -2739,20 +3464,26 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       else if (r.action === 'drop') return undefined;
       return tag();
     }
-    const ctx = cfg.auto ? { excluded, auto: true, cats: new Set(cfg.cats || DEFAULT_CATS), finder: makeFinder([]), fullNames: allEntries(key).filter(e => e.cat === 'AD' && !e.part && e.value.includes(' ') && e.key.startsWith('AD|')).map(e => e.value) } : null;
+    led.tekil = birKez(() => { const l = []; eachValue((p, v) => { if (typeof v === 'string') l.push(v); }); return tekilAdlar(l, checkFinder.items.map(x => x.v)); });
+    const belki = [];
+    const ctx = cfg.auto ? { excluded, hucre: true, tekil: led.tekil, auto: true, cats: new Set(cfg.cats || DEFAULT_CATS), finder: makeFinder([]), gizli: checkFinder.items, own: hitapSahibi(checkFinder.items), fullNames: allEntries(key).filter(e => e.cat === 'AD' && !e.part && e.value.includes(' ') && e.key.startsWith('AD|')).map(e => e.value) } : null;
     const wants = m => m.sure || (hideNear && !m.piece); // parça "belirsizleri de gizle" ile toptan gizlenmez: çoğu başka kişi, il ya da kurumdur
+    const torn = []; // beş birimli adın açıkta kalan sözcükleri
     /** Seçilmemiş bir metni tarar: gizlenen değerler ve (istenirse) kişisel veriler. Dönüş: parçalar ya da null. */
-    const spreadParts = (s, auto = true) => {
+    const spreadParts = (s, auto = true) => { if (typeof s !== 'string' || !s) return null; try { return spreadParts0(s, auto); } catch { stats.spread++; return gizliParca(led, s, lang); } }; // incelenemeyen alan bütünüyle gizlenir
+    const spreadParts0 = (s, auto) => {
       if (typeof s !== 'string' || !s) return null;
       let parts = [s], hit = false; const o = []; let last = 0;
       for (const m of finder.find(s)) {
         if (!wants(m)) continue;
-        const e = entryFor(led, m); if (excluded.has(e.key)) continue;
+        const p = tagsFor(led, m, excluded, s); if (!p) continue; if (m.belki || m.bag) belki.push(m.bag ? { text: m.text, ayni: true } : { text: m.text });
         if (m.index > last) o.push(s.slice(last, m.index));
-        o.push({ t: e.token, v: m.text }); last = m.index + m.text.length; stats.spread++; hit = true;
+        o.push(...p); last = m.index + m.text.length; stats.spread++; hit = true;
       }
       if (hit) { if (last < s.length) o.push(s.slice(last)); parts = o; }
-      if (ctx && auto) parts = parts.flatMap(p => { if (typeof p !== 'string' || !AUTO_WORTH.test(p)) return [p]; const a = analyzeString(p, key, led, {}, false, ctx); const n = a.parts.filter(x => typeof x !== 'string').length; if (n) { hit = true; stats.auto += n; } return a.parts; });
+      if (ctx && auto) parts = parts.flatMap(p => { if (typeof p !== 'string' || !AUTO_WORTH.test(p)) return [p]; const a = analyzeString(p, key, led, {}, false, ctx); belki.push(...a.maybe); const n = a.parts.filter(x => typeof x !== 'string').length; if (n) { hit = true; stats.auto += n; } return a.parts; });
+      const y = placeParts(s, parts, finder.find(s), m => tagsFor(led, m, excluded, s), led);
+      if (y.put) { parts = y.parts; hit = true; stats.spread += y.put; } torn.push(...y.open);
       return hit ? parts : null;
     };
     /** Değerin tamamı gizli bir sayı ya da tarihse ve alan onu başka türde ya da yazılışta taşıyorsa ("412345.5" metni) kendi etiketini alır: geri açınca türü değişmez. */
@@ -2847,8 +3578,9 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       for (const [q, v] of mixedOut.values()) judge(checkFinder.find(v), q, v);
     }
     for (const p in sums) { const l = sums[p]; if (l.length < 2) continue; let m = 0, q = 0; for (const [a, b] of l) { m += a; q += b; } log.sum(m, q); log.sum(Math.round(m / l.length * 100) / 100, Math.round(q / l.length * 100) / 100); }
+    for (const m of torn) if (!excluded.has(m.item.key)) PS.add(m, { path: '' }, () => true, '');
     PS.into(near);
-    log.end(); return { masked: out, added: led.fresh, counts: led.counts, stats, keyUpdates, fields, leaks, near };
+    log.end(); return { masked: out, added: led.fresh, counts: led.counts, stats, keyUpdates, fields, leaks, near, maybe: belki };
   }
   /**
    * JSON ya da XML yanıtını geri açar. Alan, gönderildiği yoluyla tanınır: aynı adlı ama seçilmemiş alana (siparis.tutar ile iade.tutar) dokunulmaz.
@@ -2942,7 +3674,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     tl, clean, slug, colName, normHeader, foldText, makeFinder, decodeText, parseJSON, stringifyJSON,
     validTCKN, validVKN, validIBAN, luhn, isCodeLike,
     suggestColumns, openPersonal, openPersonalFields, suggestAction, identityColumn, newKey, randomFactor, checkFactor, setFactor, upgradeKey, mergeKeys, keyClashes, commit, keyWith, allEntries,
-    maskText, textNear, maskBook, toAOA, toTSV, numText, toCSV, cellValue, partsToText,
+    maskText, tabanAdlari, onlyAuto, textNear, maskBook, toAOA, toTSV, numText, toCSV, cellValue, partsToText,
     restoreText, riskyFormula, tokenIndex, spreadList, answerColumns, headAt, sentHead, sheetFor, restoreValue, restoreSerial, restoreFormula, restoredToText, dateOrder, isPct, isTotal,
     parseNumber, formatNumber, parseDate, formatDate, fmtLocal, addDays, niceStep, bucketLabel,
     makeProfile, applyProfile, profileScore, validProfile,

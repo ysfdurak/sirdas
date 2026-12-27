@@ -35,7 +35,8 @@ test('sirdas-tesvik-01: aynı soyadlı biri hemen önde yazılınca gizli kişin
   assert.deepEqual(b.parts.map(ps => ps.map(p => (typeof p === 'string' ? p : '[' + p.t + ']')).join('')), ['Fatma Demir, [AD_1]', 'Demir\t[AD_1]']);
   assert.deepEqual(b.near.map(n => [n.i, n.value, n.kind]), [[0, 'Demir', 'piece'], [1, 'Demir', 'piece']]);
   // Ters sıra kuralı yerinde: tek başına "Demir, Ayşe" yine aynı kişidir.
-  assert.equal(tablo(['Ayşe Demir'], 'Demir, Ayşe geldi').out, '[AD_1] geldi');
+  assert.equal(tablo(['Ayşe Demir'], 'Demir, Ayşe geldi').out, '[AD_1_SON], [AD_1_ILK] geldi');
+  assert.equal(tablo(['Ayşe Demir'], 'Demir, Ayşe geldi').geri, 'Demir, Ayşe geldi');
 });
 
 test('son güvence: gizlenen adın açıkta kalan her sözcüğü sayısıyla ve yeriyle bildirilir, sessiz geçilmez', () => {
@@ -58,6 +59,8 @@ test('son güvence: gizlenen adın açıkta kalan her sözcüğü sayısıyla ve
 const rastgele = tohum => () => { tohum |= 0; tohum = tohum + 0x6D2B79F5 | 0; let t = Math.imul(tohum ^ tohum >>> 15, 1 | tohum); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const ADLAR = 'Ayşe Ali Fatma Işıl İsmail Ilgın İpek Çağrı Şule Ömer Zeynep Irmak Mehmet Elif Gökhan Ümit Özge Hüseyin Iraz İlker'.split(' ');
 const SOYADLAR = 'Demir Kaya Yılmaz Işık İnce Çelik Şahin Öztürk Aydın Yıldız Ilıcak İnal Güneş Kılıç Özışık Irmak Şimşek Ünal Çınar Aksoy'.split(' ');
+const DIGER = [['Depo 45', ['Depo 45']], ['0532 123 45 67', ['0532 123 45 67', '05321234567', '+90 532 123 45 67', '(0532) 123-45-67']], ['a.demir7@ornek.com', ['a.demir7@ornek.com']],
+  ['684512', ['684512', '684.512', '684.512,00']], ["Sean O'Brien", ["Sean O'Brien", 'Sean O’Brien', "O'Brien, Sean", 'O’Brien, Sean']], ['MK-0071/B', ['MK-0071/B']]];
 const AYRAC = [', ', ',', '\n', '\t', ' ', '; ', ' ve ', '. ', ' / ', ', \n'], EK = ["'in", "'e", "'den", "'ın", "'i", "'ye"];
 const kucuk = s => s.toLocaleLowerCase('tr').replace(/ı/g, 'i'), duz = s => kucuk(String(s).normalize('NFC'));
 /** Bir örnek: gizli kişiler, aynı soyadlı açık kişiler ve bunlardan kurulan not. yerler: gizli tam adın nottaki [baş, son) konumları. */
@@ -73,24 +76,31 @@ function ornek(R) {
     else if (z < 0.85 && acik.length) { not += sec(acik); if (R() < 0.2) not += sec(EK); }
     else not += sec(gizli).split(' ')[1]; // yalnız soyadı: başka biri de olabilir
   }
-  return { gizli, not, yerler, buyuk };
+  return { gizli, diger: [], not, yerler, buyuk, baska: false };
+}
+/** Aynı örnek, sonuna ad dışındaki gizli değerlerle: rakam, @, telefon, kesme, tire. Konum metin kurulurken yazılır; koddan alınmaz.
+ *  baska: numaranın başka yazılışı da gizlenir ama geri açınca seçilen yazılışla döner; onlarda yalnız konum denetlenir. */
+function digerli(o, R) {
+  const sec = l => l[Math.floor(R() * l.length)], y2 = o.yerler.slice(), diger = []; let not = o.not, baska = false;
+  for (const [deger, yazilislar] of DIGER) if (R() < 0.35) { const y = R() < 0.5 ? deger : sec(yazilislar); if (y !== deger) baska = true; diger.push(deger); not += '; '; for (const p of y.split(', ')) { const a = not.length + y.indexOf(p); y2.push([a, a + p.length]); } not += y; } // "O'Brien, Sean": virgül yerinde kalır, iki yanı gizlidir
+  return { ...o, diger, not, yerler: y2, baska };
 }
 /** Parçalardan özgün metni ve açık kalan konumları kurar. */
 function acikKonumlar(parts) { let ozgun = ''; const acik = []; for (const p of parts) { const t = typeof p === 'string' ? p : p.v; if (typeof p === 'string') acik.push([ozgun.length, ozgun.length + t.length]); ozgun += t; } return { ozgun, acik }; }
 
 test('rastgele ad listeleri: gizli ad çıktıda geçmez, açıkta kalan parçası bildirilir, maskele → geri aç bayt bayt aynıdır', () => {
-  const N = +process.env.SIRDAS_FUZZ || 200, R = rastgele(20261227); let uyari = 0, gecis = 0, bayt = 0;
+  const N = +process.env.SIRDAS_FUZZ || 200, R = rastgele(20261227), R2 = rastgele(41); let uyari = 0, gecis = 0, bayt = 0;
   for (let n = 0; n < N; n++) {
-    const o = ornek(R);
-    for (const yol of [tablo, metin]) {
-      const x = yol(o.gizli, o.not), ne = `örnek ${n} (${yol.name}) gizli=${JSON.stringify(o.gizli)} not=${JSON.stringify(o.not)} çıktı=${JSON.stringify(x.out)}`;
+    const o1 = ornek(R);
+    for (const [yol, o] of [[tablo, o1], [metin, o1], ...[digerli(o1, R2)].flatMap(d => [[tablo, d], [metin, d]])]) {
+      const x = yol(o.gizli.concat(o.diger), o.not), ne = `örnek ${n} (${yol.name}) gizli=${JSON.stringify(o.gizli)} not=${JSON.stringify(o.not)} çıktı=${JSON.stringify(x.out)}`;
       // Büyük harfle yazılmış gizli ad ("AYŞE DEMİR") aynı etiketi alır ve geri açınca anahtardaki yazılışla ("Ayşe Demir") döner: bilinen, ayrı konu.
       // O örneklerde yalnız harf büyüklüğü dışında aynı olduğu, ötekilerde bayt bayt aynı olduğu denetlenir.
-      if (o.buyuk) assert.equal(duz(x.geri), duz(o.not), 'geri açınca (harf büyüklüğü dışında) aynı değil: ' + ne); else { bayt++; assert.equal(x.geri, o.not, 'geri açınca aynı değil: ' + ne); }
+      if (o.baska) assert.ok(x.geri.length); else if (o.buyuk) assert.equal(duz(x.geri), duz(o.not), 'geri açınca (harf büyüklüğü dışında) aynı değil: ' + ne); else { bayt++; assert.equal(x.geri, o.not, 'geri açınca aynı değil: ' + ne); }
       for (const g of o.gizli) assert.ok(!duz(x.out).includes(duz(g)), 'gizli ad çıktıda düz aramayla bulundu: ' + ne);
       const { ozgun, acik } = acikKonumlar(x.parts); assert.equal(ozgun, o.not, 'parçalar özgün metni vermiyor: ' + ne);
-      // Harf bazında: "[AD_1] [AD_1]" arasında kalan boşluk açıkta ad değildir.
-      for (const [a, b] of o.yerler) { gecis++; assert.ok(!acik.some(([p, q]) => p < b && q > a && /\p{L}/u.test(o.not.slice(Math.max(p, a), Math.min(q, b)))), `gizli adın ${a}-${b} arası açıkta: ` + ne); }
+      // Karakter bazında (harf, rakam, @, kesme, tire): gizli değerin hiçbir karakteri açıkta kalmaz. Yalnız boşluk sayılmaz: "[AD_1] [AD_1]" arasındaki boşluk ad değildir.
+      for (const [a, b] of o.yerler) { gecis++; assert.ok(!acik.some(([p, q]) => p < b && q > a && /\S/.test(o.not.slice(Math.max(p, a), Math.min(q, b)))), `gizli adın ${a}-${b} arası açıkta: ` + ne); }
       // Açıkta kalan ad parçaları: çıktıda sözcük olarak geçen her biri uyarı listesinde karşılık bulur.
       const parcalar = new Set(o.gizli.flatMap(g => g.split(' ').map(duz))), cikti = x.out.replace(/\[[A-Z_]+_\d+\]/g, ' ');
       const kalan = (cikti.match(/\p{L}+/gu) || []).filter(w => /\p{Lu}/u.test(w[0]) && parcalar.has(duz(w)));
@@ -100,5 +110,5 @@ test('rastgele ad listeleri: gizli ad çıktıda geçmez, açıkta kalan parças
       for (const w of kalan) assert.ok(bildirilen.includes(duz(w)), `"${w}" açıkta ama uyarı listesinde yok: ` + ne);
     }
   }
-  console.log(`# rastgele: ${N} örnek × 2 yol, gizli ad geçişi ${gecis}, açıkta kalıp bildirilen ad parçası ${uyari}, bayt bayt geri açılan ${bayt}/${N * 2}`);
+  console.log(`# rastgele: ${N} örnek × 2 yol, ad dışı değerlerle ve onlarsız, gizli ad geçişi ${gecis}, açıkta kalıp bildirilen ad parçası ${uyari}, bayt bayt geri açılan ${bayt}/${N * 4}`);
 });

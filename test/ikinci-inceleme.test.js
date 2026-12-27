@@ -65,7 +65,7 @@ test('N5: rakama, koda ya da büyük harfle başlayan sözcüğe bitişik ad giz
 
 test('N6: ters sıralı, tırnaklı, bölü işaretli ve e-postadaki ad gizlenir; araya ad giren ve virgüllü liste bildirilir', () => {
   for (const [v, t] of [['Mehmet Öztürk', 'Öztürk, Mehmet'], ['Mehmet Öztürk', 'ÖZTÜRK Mehmet'], ['Mavi Köprü', 'Köprü, Mavi'], ['Mavi Köprü', 'Mavi/Köprü'], ['Mavi Köprü', 'Mavi (Köprü)'], ['Mehmet Öztürk', 'mehmet.ozturk@x.com'], ['Ayşe Nur Kaya', 'Kaya, Ayşe Nur']]) {
-    const x = note('Ad', v, 'tag', t + ' geldi'); assert.match(x.out, /^\[AD_\d\](@x\.com)? geldi$/, t); assert.ok(green(x.r), t); if (t.includes('@')) assert.equal(x.back, t + ' geldi');
+    const x = note('Ad', v, 'tag', t + ' geldi'); assert.match(x.out, t.includes(',') ? /^\[AD_(\d)_SON\], \[AD_\1_ILK\] geldi$/ : /^\[AD_\d\](@x\.com)? geldi$/, t); assert.ok(green(x.r), t); if (/[@,]/.test(t)) assert.equal(x.back, t + ' geldi');
   }
   assert.equal(note('Proje', 'Zümrüt Konak', 'tag', 'Zümrüt “Konak” projesi').out, '[PROJE_1] projesi');
   assert.equal(note('Proje', 'Zümrüt Konak', 'tag', '"Zümrüt" Konak projesi').out, '[PROJE_1] projesi');
@@ -137,7 +137,7 @@ test('M74: kaynaştırma harfi eksik, fazla ve kesmesiz yazılmış ekler listel
 
 test('M82 + M83: İngilizce sayfada etiket adı ve tekil sayı İngilizcedir', () => {
   const key = S.newKey(), m = S.maskText('Dr. Maria García, john@acme.com, card 4111 1111 1111 1111. García wrote', key, { auto: true, lang: 'en' }); S.commit(key, m);
-  assert.equal(m.masked, 'Dr. [NAME_1], [EMAIL_1], card [CARD_1]. [NAME_1_LAST] wrote'); assert.equal(open(m.masked, key).text, 'Dr. Maria García, john@acme.com, card 4111 1111 1111 1111. García wrote');
+  assert.equal(m.masked, 'Dr. [NAME_1], [EMAIL_1], card [CARD_1]. [NAME_2] wrote'); assert.equal(open(m.masked, key).text, 'Dr. Maria García, john@acme.com, card 4111 1111 1111 1111. García wrote');
   assert.equal(S.maskText('ali@x.com', S.newKey(), { auto: true }).masked, '[EPOSTA_1]');
   const b = mask('Name / Blue Bridge', { 0: 'tag' }, { lang: 'en' }).key; assert.equal(S.maskText('Dr. Maria García', b, { auto: true, lang: 'en' }).masked, 'Dr. [NAME_2]', 'başlıktan gelen NAME ile çakışmaz');
   assert.equal(singular('{s} sheets · {r} rows', { s: 1, r: 6 }), '{s} sheet · {r} rows'); assert.equal(singular(STR.en.ck_nearLeft, { n: '1' }), STR.en.ck_nearLeft.replace('matches', 'match'));
