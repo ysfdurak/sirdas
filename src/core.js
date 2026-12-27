@@ -1392,7 +1392,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
   const acikSoz = w => { const t = tl(w); if (ACIK_SOZ.has(t)) return true; const f = foldText(w); for (const x of ACIK_SOZ) { const k = foldText(x); if (k.length > 2 && f.length > k.length && f.startsWith(k) && ACIK_EK.test(f.slice(k.length))) return true; } return false; };
   // İlk ad da olabilen sık soyadları: "Ali Yılmaz⇥Depo"da soyadı yazılmıştır.
   const SIK_SOYAD = new Set('yılmaz kaya demir şahin çelik yıldız yıldırım öztürk aydın özdemir arslan aslan doğan kılıç çetin kara koç kurt özkan şimşek polat korkmaz güneş yavuz erdoğan aksoy turan acar bulut toprak ateş bozkurt karaca yaman yalçın güler tekin taş keskin'.split(' '));
-  const ACIK_ARA = new RegExp(`(?<!\\p{L})(?:${[...ACIK_SOZ].map(w => [...w].map(c => `[${c}${c.toLocaleUpperCase('tr')}${c.toUpperCase()}]`).join('')).join('|')})\\p{L}*`, 'gu');
+  const ACIK_ARA = new RegExp(`(?<!\\p{L})(?=[nodarskpöbhNODARSKPÖBH])(?:${[...ACIK_SOZ].map(w => [...w].map(c => `[${c}${c.toLocaleUpperCase('tr')}${c.toUpperCase()}]`).join('')).join('|')})\\p{L}*`, 'gu');
   const AD_ONCE = /(?<![\p{L}\p{M}'’-])(\p{L}[\p{L}\p{M}'’-]*)(?:[^\S\t\r\n]|[\u00ad\u200b-\u200d\u2060])+$/u, AD_SONRA = new RegExp(`^(?:[ \\u00a0]{1,3}|,[ \\u00a0]?)(${NW}(?:[ \\u00a0]+${NW})*)`, 'u');
   /**
    * text[a..b] bir kişi adının parçası mı: arada noktalama olmadan hemen önünde ad var ("Hakan Paket", "Ayşe Nur Depo", "Ali Yılmaz Depo'da", "Ayşe⇥Paket"; tanınmayan büyük harfli sözcük de ad sayılır),
@@ -1403,7 +1403,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     if (TITLE_POST.test(ard) || TITLE_PRE.test(on) || /(?<!\p{L})\p{Lu}\.\s*$/u.test(on)) return true;
     for (let m; (m = on.match(AD_ONCE)); on = on.slice(0, m.index)) if (!acikSoz(m[1])) { if (adSozu(m[1]) || (/^\p{Lu}/u.test(m[1]) && !isPlain(m[1]))) return true; break; }
     // Sekme hücre ayırır: önceki hücrede yalnız ilk ad yazılıysa ("Ayşe⇥Paket", "Ayşe Nur⇥Paket") bu hücre soyadı olabilir; ad soyad yazılıysa bölümdür.
-    const h = text.slice(Math.max(0, a - 80), a).match(/(?:^|[\t\n\r;|,])[ ]*(\p{L}[^\t\n\r;|,]*?)[ ]*\t[ ]*$/u), hw = h && h[1].split(/[ \u00a0]+/);
+    const h = /\t[ ]*$/.test(text.slice(Math.max(0, a - 80), a)) && text.slice(Math.max(0, a - 80), a).match(/(?:^|[\t\n\r;|,])[ ]*(\p{L}[^\t\n\r;|,]*?)[ ]*\t[ ]*$/u), hw = h && h[1].split(/[ \u00a0]+/);
     if (hw && (hw.length === 1 ? adSozu(hw[0]) || (/^\p{Lu}/u.test(hw[0]) && !isPlain(hw[0]) && !acikSoz(hw[0])) : hw.every(nameish) && !SIK_SOYAD.has(tl(hw[hw.length - 1])))) return true;
     const s = ard.match(AD_SONRA); if (!s) return /^,[ \u00a0]?\p{Lu}\.(?!\p{L})/u.test(ard);
     const v = s[1].split(/[ \u00a0]+/); while (v.length > 1 && (isPlain(v[v.length - 1]) || acikSoz(v[v.length - 1]))) v.pop(); // "Paket, Ayşe Nur": yalnız ilk adlar; "Depo, Ali Yılmaz" ayrı kişidir
@@ -1413,7 +1413,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
   /** Belgenin herhangi bir yerinde ad parçası olarak geçen iş sözcükleri; öteki geçişleri de açılmaz. */
   function adOlanSozler(texts) {
     const o = new Set();
-    for (const t of texts) if (typeof t === 'string') for (const m of t.matchAll(ACIK_ARA)) if (acikSoz(m[0]) && adParcasi(t, m.index, m.index + m[0].length)) { const f = foldText(m[0]); for (const x of ACIK_SOZ) { const k = foldText(x); if (f === k || (k.length > 2 && f.startsWith(k))) o.add(k); } }
+    for (const t of texts) if (typeof t === 'string') for (const m of t.matchAll(ACIK_ARA)) { const f = foldText(m[0]); if (o.has(f) || !acikSoz(m[0]) || !adParcasi(t, m.index, m.index + m[0].length)) continue; for (const x of ACIK_SOZ) { const k = foldText(x); if (f === k || (k.length > 2 && f.startsWith(k))) o.add(k); } }
     return o;
   }
   /**
