@@ -144,3 +144,15 @@ test('alt alta listede iki ilk ad gibi okunan "DEMİR, SU" satırı da gizlenir;
   for (const t of ['DEMİR, SU\nKAYA, ALİ', '1. DEMİR, SU; 5 koli\n2. KAYA, ALİ; 3 koli', '- Demir, Su\n- Kaya, Ali']) { const x = metin(G, t); assert.deepEqual(numaralar(x.out), ['AD_1', 'AD_2'], x.out); assert.ok(!/DEM|SU|Su|KAYA|Kaya/.test(x.out), x.out); assert.equal(x.geri, t); }
   for (const t of ['DEMİR, SU', 'DEMİR, SU\nToplantı saat ikide']) { const x = metin(G, t); assert.equal(x.out, t); assert.ok(x.near.length); }
 });
+
+test('sirdas-5-02: soyadının önünde başka birinin adı varsa ("ali Koç, Elif Su") açık kişi bozulmaz, bildirilir; belirsiz yazılış gizli kalır', () => {
+  for (const t of ['ali Koç, Elif Su geldi', 'dün ayşe Koç, Elif Su ile görüştü', 'Av. Fatma "Fato" Koç, Elif Su', 'mehmet (muhasebe) Koç, Elif Su']) { const x = metin(['Elif Su Koç'], t); assert.equal(x.out, t); assert.ok(x.near.length, t + ' sessiz kaldı'); }
+  for (const [G, t] of [['Su Koç', 'Koç, Su içti.'], ['Elif Su Koç', 'bugün Koç, Elif Su geldi'], ['Elif Su Koç', 'Sayın Koç, Elif Su bugün izinli'], ['Elif Su Koç', 'depo sorumlusu Koç, Elif Su'], ['Elif Su Koç', 'deniz Koç, Elif Su']]) { const x = metin([G], t); assert.match(x.out, /\[AD_1_SON\], \[AD_1_ILK\]/, t); }
+});
+
+test('köşeli parantezdeki sıradan not etiket sanılmaz, bozuk etiket bildirilir', () => {
+  const k = S.newKey(), r = S.maskBook({ sheets: [S.makeSheet('S', [['Müşteri Adı'], ['Elif Demir'], ['Mavi Vana'], ['Kır Boru']])] }, k, CFG); S.commit(k, r);
+  const bil = t => S.restoreText(t, k, { lang: 'tr' }).unknown.length;
+  for (const t of ['[Müşteri adı 2 kez geçti]', '[Müşteri adı 2 kere yazılmış]', '[Müşteri adı 3 satırda boş]', '[Müşteri adı 2. sütunda]', '[Müşteri adı 2-3 arası]', '[Müşteri adı 40 karakterden uzun]']) assert.equal(bil(t), 0, t);
+  for (const t of ['[Müşteri Adı 1 aradı]', '[Müşteri Adı_1 aradı]', '[Müşteri Adı_2 kez]', '[Müşteri Adı_9 geldi]', '[MUSTERI_ADI_1_XYZ]', '[Müşteri Adı 9]', '[MüşteriAdı_1 geldi]']) assert.equal(bil(t), 1, t + ' sessiz kaldı');
+});

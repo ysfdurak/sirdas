@@ -349,6 +349,8 @@
       const upAt = p => /\p{Lu}/u.test(str[p]), a = ws[i].a, pre = str.slice(Math.max(0, a - 40), a), post = str.slice(b, b + 40);
       if (/[\p{L}\p{N}_@]$|[\p{L}\p{N}][-‐-―'’./\\]$|(?<!\p{L})\p{Lu}\p{M}*\.[ \u00a0]*$/u.test(pre) || /^(?:[@_/\\‐-―-]|\.[\p{L}\p{N}])/u.test(post)) return false;
       if (/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{M}'’-]*[ \u00a0]+$/u.test(pre) && x.units > 1 && !/(?<!\p{L})(?:Sayın|Bay|Bayan|Doktor|Mr|Mrs|Ms)[ \u00a0]+$/u.test(pre)) return false;
+      // Soyadının hemen önünde bilinen bir ilk ad var: "ali Koç, Elif Su", 'Fatma "Fato" Koç, Elif Su'. Soyadı o kişinindir; gizlenmez, bildirilir.
+      const before = x.cut && pre.match(/(?<![\p{L}\p{N}'’-])(\p{L}{3,})[ \u00a0]+(?:["“(][\p{L} .]{1,20}["”)][ \u00a0]+)?$/u); if (before && NAMES.has(tl(before[1]))) return false;
       if (!x.cut) return !(ws[i - 1] && ws[i - 1].w === x.last && /^\s*,/.test(str.slice(ws[i - 1].b, a))); // "Taş, Su D’Arcy Taş, Ali": ortadaki "Su D’Arcy Taş" iki ayrı kişinin parçası olabilir
       const group = (p, q) => { let any = false; for (let k = p; k < q; k++) { const u = upAt(ws[k].a); any = any || u; if (x.up[k - i] && !u) return false; } return any; };
       if (!group(i, i + x.cut) || !group(i + x.cut, j + 1) || /^[ \u00a0]+\p{Lu}/u.test(post) || /,[^\S\n]*$/.test(pre)) return false;
@@ -2089,14 +2091,22 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     }
     return hit ? out : null;
   }
-  /** Açılamayan köşeli yazının içinde bu anahtarın bir etiketi mi var? "[Müşteri Adı_1 aradı]", "[MüşteriAdı_1]", "[AD_7_SOYAD]". Alt çizgisiz tek sözcük ("[Hat 2 notu]") etiket sayılmaz. */
+  /**
+   * Açılamayan köşeli yazının içinde bu anahtarın bir etiketi mi var? "[Müşteri Adı_1 aradı]", "[MüşteriAdı_1]", "[AD_7_SOYAD]". Alt çizgi yoksa yazı sıradan bir not da
+   * olabilir: tek sözcük ("[Hat 2 notu]"), anahtarda olmayan numara ve sayım ("[Müşteri adı 2 kez geçti]", "[Müşteri adı 2. sütunda]") etiket sayılmaz.
+   */
   function holdsToken(inner, T, bare) {
     if (!/\d/.test(inner)) return false; const u = asciiUp(inner), line = /[\p{L}\p{N}]\s*\\?_/u.test(inner);
     for (const m of u.matchAll(/(?<![A-Z0-9])[A-Z0-9]/g)) { const rest = u.slice(m.index).replace(/[^A-Z0-9]+/g, '');
       for (const c of T.cats) { const name = c.replace(/^S_(?=\d)/, '').replace(/_/g, ''); if (!rest.startsWith(name) || (!line && !c.includes('_'))) continue;
-        const n = rest.slice(name.length).match(/^\d+/); if (n && !(bare && bare[c + '_' + n[0]] !== undefined)) return true; } }
+        const n = rest.slice(name.length).match(/^\d+/); if (!n || (bare && bare[c + '_' + n[0]] !== undefined)) continue;
+        if (line) return true;
+        let left = name.length + n[0].length, at = m.index; for (; left && at < u.length; at++) if (/[A-Z0-9]/.test(u[at])) left--; const tail = inner.slice(at); // numaradan sonrası ("Bölge 3 2 aradı": başlığın kendi sayısı da olabilir)
+        if (/^\s*(?:$|[;'’\\]|,\s*\d)/.test(tail) || (inner.slice(m.index, at).match(/\d+/g).some(g => T.map.has(c + '_' + g)) && !COUNT_TAIL.test(foldText(tail)))) return true; } }
     return false;
   }
+  /** Sayıdan sonra birim, sıra noktası ya da başka sayı geliyor: "2 kez", "2. sütun", "2-5 arası". */
+  const COUNT_TAIL = new RegExp(`^(?:\\.\\s|\\s*(?:%|[-–/]\\s*\\d)|[.,]\\d|\\s?(?:${UNITS.filter(u => u !== 'm').concat('kere', 'tane', 'eksik', 'fazla', 'farkli').join('|')})(?:l[ae]r)?(?:[iu]|s[iu])?(?:n?[dt][ae]n?)?(?![\\p{L}\\d]))`, 'u');
   const WITH_MULT = /(?:^|[\s(])(?:bin|milyon|milyar|thousand|million|billion|mn|mr|bn)(?![\p{L}\p{N}])/iu, PCT_HEAD = /(?<!\p{L})(?:yuzde|percent|pct)/u;
   /** Aralıkta en çok üç anlamlı haneli bir katsayı var mı? KDV 0,2 · komisyon 0,035 · bölüşüm 1/12. Pay (1/toplam) böyle çıkmaz. */
   const roundIn = ([lo, hi]) => { const m = (lo + hi) / 2, near = x => Number(x.toPrecision(3)) >= lo && Number(x.toPrecision(3)) <= hi, u = Math.round(1 / Math.abs(m)); return near(m) || (u > 1 && u <= 366 && 1 / u >= Math.abs(lo) && 1 / u <= Math.abs(hi)); };
