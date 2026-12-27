@@ -38,8 +38,8 @@ test('tek istisna: listede olmayan kişinin soyadı açık kalır, gizli kişini
   for (const [a, b] of [['Fatma', 'Ayşe'], ['Zorbey', 'Ayşe'], ['Hakan', 'Sinem'], ['Leyla', 'Kemal']]) assert.equal(calis(`${a} Demir, ${b} Demir geldi`, [`${b} Demir`], false).masked, `${a} Demir, [AD_1] geldi`);
 });
 test('kullanıcının açık bıraktığı adı taban yeniden gizlemez', () => {
-  const t = 'Müşteri: Gökhan Kılıç\nDün Emine Tosun aradı.', k = S.newKey(), m = S.maskText(t, k, { auto: true }); for (const e of Object.values(m.added)) k.excluded.push(e.key);
-  assert.equal(S.maskText(t, k, { auto: true }).masked, t);
+  for (const t of ['Müşteri: Gökhan Kılıç\nDün Emine Tosun aradı.', 'Alıcı: Bursa Depo', 'Halil Tezcan\tYork\t4']) { const k = S.newKey(), m = S.maskText(t, k, { auto: true }); for (const e of Object.values(m.added)) k.excluded.push(e.key);
+  assert.notEqual(m.masked, t); assert.equal(S.maskText(t, k, { auto: true }).masked, t); }
 });
 
 const KISI = ['Oya Bozkurt', 'Tahsin Keskin', 'Nermin Topçu', 'Kubilay Ergin', 'Sibel Uysal', 'Jale Balcı'];
@@ -54,7 +54,7 @@ test('önünde listede bilinen başka bir ad duran verilen ad ayrı kişidir (12
   for (const ad of KISI) for (const o of ['Hasan', 'Zeynep']) { const x = calis(`${ad} yazdı. Dün ${o} ${ad} aradı.`, [ad]), [, ikinci] = x.masked.split('yazdı.'); assert.ok(!ikinci.includes('[AD_1]') && !ikinci.includes('[AD_1_'), x.masked); assert.doesNotMatch(x.masked, new RegExp(ad.split(' ')[1])); }
 });
 test('etiketten sonra çok boşluk, bölünmez boşluk ve sekme: tek kişi, tek numara (40 girdi)', () => {
-  for (const ad of [...KISI, 'Gökhan Kılıç', 'Pınar Şentürk']) for (const b of ['  ', '   ', '\u00a0', ' \u00a0', '\t']) { const t = `Müşteri: ${ad.replace(' ', b)}\nTel yok`, x = calis(t); assert.match(x.masked, /^Müşteri: (?:\[AD_1\]|\[AD_1_ILK\]\t\[AD_1_SON\])\nTel yok$/, JSON.stringify([t, x.masked])); if (b === '\t') assert.equal(x.geri, t); }
+  for (const ad of [...KISI, 'Gökhan Kılıç', 'Pınar Şentürk']) for (const b of ['  ', '   ', '\u00a0', ' \u00a0', '\t']) { const t = `Müşteri: ${ad.replace(' ', b)}\nTel yok`, x = calis(t); assert.match(x.masked, /^Müşteri: (?:\[AD_1\]|\[AD_1_ILK\]\t\[AD_1_SON\])\nTel yok$/, JSON.stringify([t, x.masked])); if (b === '\t') { assert.match(x.masked, /_ILK\]\t\[AD_1_SON\]/); assert.equal(x.geri, t); } }
 });
 test('soyadı unvana benzeyen kişi tek numara alır; adı unvansız da geçen kişide unvan ada katılmaz (36 girdi)', () => {
   for (const ad of ['Halime', 'Sevda', 'Orhan', 'Emine Yaman', 'Tayfun', 'Jale']) for (const u of ['Usta', 'Hoca']) {
