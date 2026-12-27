@@ -290,7 +290,7 @@
       const upAt = p => /\p{Lu}/u.test(str[p]);
       for (let i = 0; i < ws.length; i++) {
         let node = root, best = null, piece = null;
-        const take = m => { if (m.piece && (!piece || m.text.length > piece.text.length)) piece = m; if (!best || (m.sure && !best.sure) || (m.sure === best.sure && (m.text.length > best.text.length || (m.text.length === best.text.length && best.variant && !m.variant)))) best = m; };
+        const take = m => { if (m.piece) { if (!piece || m.text.length > piece.text.length) piece = m; return; } if (!best || (m.sure && !best.sure) || (m.sure === best.sure && (m.text.length > best.text.length || (m.text.length === best.text.length && best.variant && !m.variant)))) best = m; };
         const consider = (t, j, cut, sfx) => {
           for (const x of t) {
             let gap = 0;
@@ -346,8 +346,32 @@
           if (best) break;
         }
         if (best) out.push(best);
-        if (piece && piece !== best) out.push(piece); // kesin eşleşme sonradan geri çekilirse (ters sıra) parça yine bildirilir; kesin olanla çakışan belirsiz zaten elenir
+        if (piece) out.push(piece); // ayrı tutulur: kesin eşleşme sonradan geri çekilirse (ters sıra) parça yine bildirilir; çakışan zaten elenir
       }
+    }
+    /**
+     * Çakışan kesin eşleşmelerden hangileri alınır: soldaki, uzun olan. Tek istisna aynı satırdaki "Soyad, Ad Soyad" dizilişidir ("Fatma Demir, Ayşe Demir"
+     * ya da "Ali Kaya, Ayşe Demir", Ayşe Kaya da gizliyken): ters sıra kuralı "Demir, Ayşe"yi alıp düz yazılmış adın soyadını açıkta bırakır; orada düz yazılış seçilir.
+     * Değişmez kural (27 Aralık 2026, üçüncü tur): bu istisna dışında soldan seçimin gizlediği hiçbir harf açıkta kalamaz. Bunu sağlayan:
+     * düz yazılış yalnız boşlukla ayrılmışsa sayılır (alt alta "Şahin, Mehmet / Korkmaz, Mehmet" listesindeki "Mehmet⏎Korkmaz" ya da "Brown, John / Hill, Rose" içindeki "John / Hill" bir ad değildir);
+     * çakışan küme ancak açtığı sözcük kadarını yeni gizliyorsa ve açılan sözcük yalnız düşen ters sıra eşleşmesinin soyadıysa değişir.
+     */
+    function settle(list, pick, str) {
+      let cur = pick(list, []); if (!cur.some(m => m.turned)) return cur;
+      const hit = (x, y) => x.index < y.index + y.text.length && y.index < x.index + x.text.length, same = (x, y) => x.item === y.item || foldText(x.item.v) === foldText(y.item.v);
+      const plain = list.filter(m => m.variant === false && /^[\p{L}\p{N}]\S*(?:[ \u00a0]+[\p{L}\p{N}]\S*)+$/u.test(m.text)), turned = list.filter(m => m.turned && plain.some(e => hit(e, m))); if (!turned.length) return cur;
+      for (const drop of [turned.filter(m => plain.some(e => same(e, m) && hit(e, m))), turned]) {
+        if (!drop.length) continue;
+        const off = new Set(drop), alt = pick(list.filter(m => !off.has(m)), []), spans = cur.concat(alt).sort((x, y) => x.index - y.index), out = [];
+        for (let i = 0; i < spans.length;) {
+          const a = spans[i].index; let b = a; while (i < spans.length && (b === a || spans[i].index < b)) { b = Math.max(b, spans[i].index + spans[i].text.length); i++; }
+          const inside = m => m.index >= a && m.index < b, B = cur.filter(inside), A = alt.filter(inside), over = (l, w) => l.some(m => m.index < w.b && m.index + m.text.length > w.a); let gain = 0, loss = 0;
+          for (const w of wordsOf(str.slice(a, b))) { w.a += a; w.b += a; const x = over(B, w), y = over(A, w); if (y && !x) gain++; else if (x && !y) loss += over(B.filter(m => !off.has(m)), w) ? Infinity : 1; }
+          out.push(...(gain && loss <= gain ? A : B));
+        }
+        cur = out;
+      }
+      return cur;
     }
     /** Bağlantıdaki "Mavi%20K%C3%B6pr%C3%BC" çözülerek aranır; eşleşen parça asıl yerine geri bağlanır. */
     function findEncoded(self, str, out) {
@@ -384,10 +408,9 @@
         if (!out.length) return out;
         const free = out.filter(m => !skip.some(([a, b]) => m.index < b && m.index + m.text.length > a));
         const pick = (list, taken) => { let last = -1, p = 0; return list.sort((x, y) => x.index - y.index || y.text.length - x.text.length).filter(m => { const e = m.index + m.text.length; while (p < taken.length && taken[p].index + taken[p].text.length <= m.index) p++; if (m.index < last || (p < taken.length && taken[p].index < e)) return false; last = e; return true; }); };
-        // "Demir, Ayşe Demir": ters sıra kuralı ("Soyad, Ad") soldan önce eşleşip asıl "Ayşe Demir"in soyadını açıkta bırakıyordu.
-        // Değerin kendi yazılışı (çevrilmemiş, tam) her zaman önce gelir; onunla çakışan ters sıra eşleşmesi düşer.
-        const exact = free.filter(m => m.sure && m.variant === false), sureAll = free.filter(m => m.sure && !(m.turned && exact.some(e => e !== m && e.index < m.index + m.text.length && e.index + e.text.length > m.index)));
-        const sure = pick(sureAll, []), near = pick(free.filter(m => !m.sure), sure);
+        const sure = settle(free.filter(m => m.sure), pick, str), byPos = l => l.sort((x, y) => x.index - y.index);
+        // Ad parçaları en son yerleşir: öteki belirsiz eşleşmelerin yerini almaz ("belirsizleri de gizle" onlara dokunmaz, almış olsa değer açıkta kalırdı).
+        const near0 = pick(free.filter(m => !m.sure && !m.piece), sure), near = near0.concat(pick(free.filter(m => m.piece), byPos(sure.concat(near0))));
         return sure.concat(near).sort((x, y) => x.index - y.index);
       },
       findRaw(v) {
@@ -849,6 +872,17 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       /** Haklı olanlar listenin başına, özetler arkasına; öteki uyarılar yerinde. total yalnız haklıları sayar. */
       into(near) { const sums = this.sums().map(({ keys, ...e }) => e); near.list = own.concat(sums, near.list); near.total += own.length; if (own.length || sums.length) near.piece = { rows: rows.size, n: own.length, words: sums.length, rest: sums.reduce((a, e) => a + e.n, 0) }; return near; }
     };
+  }
+  /**
+   * Serbest metnin parça uyarıları, tablodakiyle aynı biçimde ({ total, list, piece }): ekran ve MCP tek biçim okur. where: { line } (1'den başlar).
+   * ignored: kullanıcının "açık kalsın" dediği sözcükler (clean ile); listeden düşer, left'te sayılır. Parça yoksa list boştur.
+   */
+  function textNear(near, text, ignored) {
+    const ign = new Set(ignored || []), all = near.filter(x => x.kind === 'piece' || x.kind === 'pieceSum'), open = all.filter(x => !ign.has(clean(x.text)));
+    const line = at => { let n = 1; for (let i = text.indexOf('\n'); i >= 0 && i < at; i = text.indexOf('\n', i + 1)) n++; return n; };
+    const list = open.map(x => Object.assign({ value: x.text, kind: x.kind, where: { line: line(x.index) } }, x.kind === 'pieceSum' ? { n: x.n, owners: x.owners } : {}));
+    const own = list.filter(x => x.kind === 'piece'), sums = list.filter(x => x.kind === 'pieceSum'), left = all.filter(x => !open.includes(x)).reduce((a, x) => a + (x.n || 1), 0);
+    return { total: own.length, list, left, piece: { rows: new Set(own.map(x => x.where.line)).size, n: own.length, words: sums.length, rest: sums.reduce((a, x) => a + x.n, 0) } };
   }
   /** Girdide maskelemeden önce duran köşesiz etiket benzeri metin (sütun adı AD_1, {AD_1}, <TEL_1>): yeni etiket bu adı almaz, geri açma buna dokunmaz. */
   const BARE_TOKEN = /(?<![\p{L}\p{N}_[])([A-Z][A-Z0-9_]*_\d+(?:_(?:ILK|SON|FIRST|LAST))?)(?![\p{L}\p{N}_])/gu;
@@ -2908,7 +2942,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     tl, clean, slug, colName, normHeader, foldText, makeFinder, decodeText, parseJSON, stringifyJSON,
     validTCKN, validVKN, validIBAN, luhn, isCodeLike,
     suggestColumns, openPersonal, openPersonalFields, suggestAction, identityColumn, newKey, randomFactor, checkFactor, setFactor, upgradeKey, mergeKeys, keyClashes, commit, keyWith, allEntries,
-    maskText, maskBook, toAOA, toTSV, numText, toCSV, cellValue, partsToText,
+    maskText, textNear, maskBook, toAOA, toTSV, numText, toCSV, cellValue, partsToText,
     restoreText, riskyFormula, tokenIndex, spreadList, answerColumns, headAt, sentHead, sheetFor, restoreValue, restoreSerial, restoreFormula, restoredToText, dateOrder, isPct, isTotal,
     parseNumber, formatNumber, parseDate, formatDate, fmtLocal, addDays, niceStep, bucketLabel,
     makeProfile, applyProfile, profileScore, validProfile,

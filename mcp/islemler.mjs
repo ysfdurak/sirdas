@@ -25,7 +25,7 @@ const okuMetin = (m, file) => {
   try { return S.decodeText(new Uint8Array(oku(m, file))).text; } catch (e) { throw e?.code === 'not_text' ? new Error(m.metinDegil(path.basename(file))) : e; }
 };
 /** Uyarılar değerleri İÇERMEZ: yalnızca kaç tane, nerede ve neden. */
-const yer = (m, w) => (w.label ? m.etiket(w.label) : w.cell ? m.hucre(w.cell) : w.path ? m.alan(w.path) : w.place || (w.format ? m.sayiBicimi : m.sayfaAdi));
+const yer = (m, w) => (w.line ? m.satirNo(w.line) : w.label ? m.etiket(w.label) : w.cell ? m.hucre(w.cell) : w.path ? m.alan(w.path) : w.place || (w.format ? m.sayiBicimi : m.sayfaAdi));
 const acikKalan = (m, l) => (l && l.total ? { adet: l.total, yerler: [...new Set(l.list.map(x => yer(m, x.where)))].slice(0, 20) } : null);
 const bakilacak = (m, n) => {
   if (!n || (!n.total && !n.list.length)) return null;
@@ -221,7 +221,7 @@ export async function maskeleDosya(cfg, a) {
       S.commit(key, r); await anahtarKaydet(cfg, key);
       const out = hedef(a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli').replace(/\.pdf$/i, '.txt'));
       writeFileSync(out, r.masked);
-      return { cikti: out, not: m.pdfNot, ozet: { sayfa: pt.pages, gizlenen: r.parts.filter(p => typeof p !== 'string').length, supheli: r.suggestions.length }, onizleme: r.masked.slice(0, 60000) };
+      return { cikti: out, not: m.pdfNot, ozet: { sayfa: pt.pages, gizlenen: r.parts.filter(p => typeof p !== 'string').length, supheli: r.suggestions.length, bakilacak: bakilacak(m, S.textNear(r.near, pt.text)) }, onizleme: r.masked.slice(0, 60000) };
     }
     const r = await O.docMask(await zipOk(m, new Uint8Array(oku(m, file)), file), key, { auto: a.kisisel_veri !== false, manual: terms, lang: cfg.lang });
     S.commit(key, r.result); await anahtarKaydet(cfg, key);
@@ -232,11 +232,11 @@ export async function maskeleDosya(cfg, a) {
   if (TEXT.test(file)) {
     const prof = sablonBul(cfg, a.sablon);
     const terms = (prof ? prof.terms : []).concat((a.terimler || []).map(t => ({ term: t, label: 'OZEL' })));
-    const r = S.maskText(okuMetin(m, file), key, { auto: a.kisisel_veri !== false, manual: terms, lang: cfg.lang });
+    const metin = okuMetin(m, file), r = S.maskText(metin, key, { auto: a.kisisel_veri !== false, manual: terms, lang: cfg.lang });
     S.commit(key, r); await anahtarKaydet(cfg, key);
     const out = hedef(a.cikti ? izinliYol(cfg, a.cikti) : ciktiYolu(file, 'maskeli'));
     writeFileSync(out, r.masked);
-    return { cikti: out, ozet: { gizlenen: r.parts.filter(p => typeof p !== 'string').length, supheli: r.suggestions.length }, onizleme: r.masked.slice(0, 60000) };
+    return { cikti: out, ozet: { gizlenen: r.parts.filter(p => typeof p !== 'string').length, supheli: r.suggestions.length, bakilacak: bakilacak(m, S.textNear(r.near, metin)) }, onizleme: r.masked.slice(0, 60000) };
   }
   const book = await kitapOku(file, m);
   let applied = { cfg: Object.assign({ sheets: book.sheets.map(sh => ({ hdr: true, include: !sh.hidden, cols: {}, cells: [], holes: [] })) }, base), matched: [], missing: [] };

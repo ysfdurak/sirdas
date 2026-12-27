@@ -572,7 +572,7 @@
   async function scanOut(zip, finder, slideOf, excluded) {
     const found = [];
     if (!finder.size) return found;
-    const judge = (str, place, only) => { for (const m of finder.find(str)) { if (excluded.has('V|' + S.clean(m.text)) || excluded.has(m.item.key)) continue; if (only && !only(m)) continue; found.push({ value: m.word || m.text, sure: m.sure, kind: m.kind, ...place }); } };
+    const judge = (str, place, only) => { for (const m of finder.find(str)) { if (excluded.has('V|' + S.clean(m.text)) || excluded.has(m.item.key)) continue; if (only && !only(m)) continue; found.push({ value: m.word || m.text, sure: m.sure, kind: m.kind, piece: m.piece ? S.foldText(m.text) : '', ...place }); } };
     for (const name of Object.keys(zip.files)) {
       if (zip.files[name].dir) continue;
       judge(decodeUrl(name), { where: 'other' }, m => m.sure); // parça adı da dosyayla gider (word/media/<ad>.png)
@@ -645,13 +645,25 @@
     await scrub(zip, kind, rep, opts.lang);
     const leaks = { total: 0, list: [] }, near = { total: 0, list: [] }, seen = new Set();
     const add = (o, x) => { o.total++; if (o.list.length < 50) o.list.push(x); };
+    // Ad parçası (piece, pieceSum) belirsiz listesine tek tek girmez: aşağıda, tablodakiyle aynı biçimde (n, owners, near.piece) ayrı eklenir.
+    const isPiece = m => m.kind === 'piece' || m.kind === 'pieceSum', pcs = res.near.filter(isPiece), known = pcs.map(m => S.foldText(m.value)), extra = new Map();
     for (const f of await scanOut(zip, res.finder, slideOf, new Set(key.excluded))) {
+      if (f.piece && !f.sure) { // yalnız dosyanın kendisinde görünen parça (silinmiş metin): sözcük başına özet
+        if (!known.some(w => w.startsWith(f.piece))) { const e = extra.get(f.piece) || extra.set(f.piece, { value: f.value, kind: 'pieceSum', n: 0, owners: 1, where: { place: placeName(f, opts.lang) } }).get(f.piece); e.n++; }
+        continue;
+      }
       const place = placeName(f, opts.lang), id = place + '\u0001' + S.clean(f.value); if (!f.sure && seen.has(id)) continue; seen.add(id);
       add(f.sure ? leaks : near, { value: f.value, kind: f.kind, where: { place } });
     }
     const ign = new Set(opts.ignored || []);
-    for (const m of res.near) { const g = groups[m.i], place = placeName(g ? placeOf(g, slideOf) : { where: 'attr' }, opts.lang), id = place + '\u0001' + S.clean(m.value); if (seen.has(id)) continue; seen.add(id); add(near, { value: m.value, kind: m.kind, where: { place } }); }
+    const placeAt = i => placeName(groups[i] ? placeOf(groups[i], slideOf) : { where: 'attr' }, opts.lang);
+    for (const m of res.near) { if (isPiece(m)) continue; const place = placeAt(m.i), id = place + '\u0001' + S.clean(m.value); if (seen.has(id)) continue; seen.add(id); add(near, { value: m.value, kind: m.kind, where: { place } }); }
     near.list = near.list.filter(x => !ign.has(S.clean(x.value)) || (near.total--, false));
+    const allP = pcs.map(m => (m.kind === 'piece' ? { value: m.value, kind: 'piece', where: { place: placeAt(m.i) }, i: m.i } : { value: m.value, kind: 'pieceSum', n: m.n, owners: m.owners, where: { place: placeAt(m.i) } })).concat([...extra.values()]);
+    const openP = allP.filter(x => !ign.has(S.clean(x.value))), own = openP.filter(x => x.kind === 'piece'), sums = openP.filter(x => x.kind === 'pieceSum');
+    if (openP.length) near.piece = { rows: new Set(own.map(x => x.i)).size, n: own.length, words: sums.length, rest: sums.reduce((a, x) => a + x.n, 0) };
+    near.left = allP.filter(x => !openP.includes(x)).reduce((a, x) => a + (x.n || 1), 0);
+    near.list = own.map(({ i, ...x }) => x).concat(sums, near.list); near.total += own.length;
     const f = fullText(groups, groups.map((g, gi) => outs[gi].join('')), slideOf, opts.lang);
     const out = opts.dry ? null : await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
     return { bytes: out, kind, result: { keyUpdates: res.keyUpdates, added: { ...links.fresh, ...res.added }, counts: { ...links.counts, ...res.counts }, hidden: res.hidden, parts: groups.map((g, gi) => g.part.main ? res.parts[gi] : null).filter(Boolean) }, report: rep, preview: f.body, sections: f.sections, leaks, near };

@@ -507,12 +507,13 @@
       const d = document.createElement('details'), sm = document.createElement('summary'); sm.textContent = t('ck_pieceDet', { n: nf(pcs.length), w: nf(sums.length) }); d.append(sm);
       const by = new Map(); for (const x of pcs) { const k = x.value.toLocaleLowerCase(LANG); if (!by.has(k)) by.set(k, { v: x.value, at: [] }); by.get(k).at.push(whereText(x.where)); }
       const ul = document.createElement('ul');
-      for (const g of by.values()) { const li = document.createElement('li'); li.textContent = `${g.v} (${nf(g.at.length)}): ${g.at.join(', ')}`; ul.append(li); }
+      for (const g of by.values()) { const li = document.createElement('li'); li.textContent = `${g.v} (${nf(g.at.length)}): ${[...new Set(g.at)].join(', ')}`; ul.append(li); }
       if (sums.length) { const li = document.createElement('li'); li.textContent = t('ck_pieceOther'); ul.append(li); }
       for (const x of sums) { const li = document.createElement('li'); li.textContent = t('ck_pieceSum', { w: x.value, k: nf(x.owners), n: nf(x.n) }); ul.append(li); }
       d.append(ul); n.append(d); body.append(n);
-    }
-    if (!near.total) return false;
+    } else if (near.left) body.append(notice('info', t('ck_nearLeft', { n: nf(near.left) })));
+    // Açıkta ad parçası varken (başka satırda olsa da) "açık kalan yok" denmez: özet satırı durur, yeşil yazı çıkmaz.
+    if (!near.total) return !!(pcs.length || sums.length || near.left);
     const calc = near.calc || [], sig = JSON.stringify([near.total, near.list.filter(x => x.kind !== 'pieceSum'), (near.cols || []).map(c => [c.si, c.c]), calc.map(c => [c.si, c.c]), (near.half || []).map(c => [c.si, c.c, c.hidden, c.open])]);
     if (state.nearOk === sig) { body.append(notice('info', t('ck_nearLeft', { n: nf(near.total) }))); return true; }
     const hide = () => (state.propagate ? [[t('ck_fixNear'), () => { state.hideNear = true; refresh(); }], ok] : [ok]);
@@ -544,10 +545,18 @@
     }
     return true;
   }
-  const whereText = w => w.label ? t('ck_leakLabel', { t: w.label }) : w.place ? w.place : w.path ? w.path : w.format ? t('ck_format') : w.cell ? t('ck_leakAt', { s: w.sheet, c: w.cell }) : t('ck_leakSheet', { s: w.sheet });
+  const whereText = w => w.line ? t('ck_line', { n: nf(w.line) }) : w.label ? t('ck_leakLabel', { t: w.label }) : w.place ? w.place : w.path ? w.path : w.format ? t('ck_format') : w.cell ? t('ck_leakAt', { s: w.sheet, c: w.cell }) : t('ck_leakSheet', { s: w.sheet });
   const leakItems = L => L.list.map(l => `${l.value} (${whereText(l.where)})`);
   const extrasText = x => ['charts', 'shapes', 'pivots', 'images'].filter(k => x && x[k]).map(k => t('rep_' + k, { n: nf(x[k]) })).join(', ');
+  /** Kontrol paneli çizilemezse çıktı denetlenmemiş demektir: kopyalama ve indirme kapanır, hata panelde yazar (27 Aralık 2026: panel boş kalmış, indirme açıktı). */
   function renderCheck() {
+    try { drawCheck(); } catch (e) {
+      console.error(e); $('facts').textContent = ''; $('checkBody').textContent = '';
+      $('copyOut').disabled = $('saveXlsx').disabled = $('saveDoc').disabled = true;
+      $('checkBody').append(notice('', t('ck_failed')));
+    }
+  }
+  function drawCheck() {
     const facts = $('facts'), body = $('checkBody'); facts.textContent = ''; body.textContent = '';
     const r = cur(), copyBtn = $('copyOut'), xl = $('saveXlsx'), sd = $('saveDoc');
     xl.hidden = state.view !== 'table' || !canSave();
@@ -612,8 +621,9 @@
       facts.append(fact(t('f_textSug'), nf(r.suggestions.length), t('f_textSugD')));
       if (!hidden) body.append(notice('', t('ck_nothing')));
       else {
-        const c = state.doc ? state.doc.check : { leaks: { total: 0 }, near: null }; // belgede son söz indirilecek dosyanın denetiminde
-        if (r.suggestions.length) body.append(notice('', t('ck_textSug')));
+        const tn = S.textNear(r.near, $('source').value, state.ignored), c = state.doc ? state.doc.check : { leaks: { total: 0 }, near: tn }; // belgede son söz indirilecek dosyanın denetiminde
+        const inPiece = new Set(tn.list.filter(x => x.kind === 'piece').map(x => S.clean(x.value))); // parçanın kendi satırı var, ikinci satır açılmaz
+        if (r.suggestions.some(x => !inPiece.has(S.clean(x.value)))) body.append(notice('', t('ck_textSug')));
         if (!c) { body.append(notice('info', t('ck_docChecking'))); return; }
         if (c.fail) { body.append(notice('', t('ck_docFail'))); return; }
         if (c.leaks.total) body.append(notice('', t('ck_leaks', { n: nf(c.leaks.total) }), leakItems(c.leaks)));

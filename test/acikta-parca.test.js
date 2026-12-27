@@ -89,7 +89,8 @@ test('rastgele ad listeleri: gizli ad çıktıda geçmez, açıkta kalan parças
       if (o.buyuk) assert.equal(duz(x.geri), duz(o.not), 'geri açınca (harf büyüklüğü dışında) aynı değil: ' + ne); else { bayt++; assert.equal(x.geri, o.not, 'geri açınca aynı değil: ' + ne); }
       for (const g of o.gizli) assert.ok(!duz(x.out).includes(duz(g)), 'gizli ad çıktıda düz aramayla bulundu: ' + ne);
       const { ozgun, acik } = acikKonumlar(x.parts); assert.equal(ozgun, o.not, 'parçalar özgün metni vermiyor: ' + ne);
-      for (const [a, b] of o.yerler) { gecis++; assert.ok(!acik.some(([p, q]) => p < b && q > a), `gizli adın ${a}-${b} arası açıkta: ` + ne); }
+      // Harf bazında: "[AD_1] [AD_1]" arasında kalan boşluk açıkta ad değildir.
+      for (const [a, b] of o.yerler) { gecis++; assert.ok(!acik.some(([p, q]) => p < b && q > a && /\p{L}/u.test(o.not.slice(Math.max(p, a), Math.min(q, b)))), `gizli adın ${a}-${b} arası açıkta: ` + ne); }
       // Açıkta kalan ad parçaları: çıktıda sözcük olarak geçen her biri uyarı listesinde karşılık bulur.
       const parcalar = new Set(o.gizli.flatMap(g => g.split(' ').map(duz))), cikti = x.out.replace(/\[[A-Z_]+_\d+\]/g, ' ');
       const kalan = (cikti.match(/\p{L}+/gu) || []).filter(w => /\p{Lu}/u.test(w[0]) && parcalar.has(duz(w)));

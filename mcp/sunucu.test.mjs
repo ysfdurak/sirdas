@@ -143,3 +143,20 @@ test('MCP: her araç tanınmayan alanı reddeder ve geçerli alanları söyler',
     }
   } finally { await client.close(); }
 });
+
+// Üçüncü tur (27 Aralık 2026, sirdas-3-02 ve 3-03): Word özetinde "undefined kez" yazıyor, düz metinde ad parçası hiç söylenmiyordu.
+test('MCP: gizlenen adın açıkta kalan parçası Word’de ve düz metinde sayısıyla söylenir', async () => {
+  const JSZip = require('jszip'), tmp = mkdtempSync(path.join(os.tmpdir(), 'sirdas-')), dir = path.join(tmp, 'd'), home = path.join(tmp, 'ev'); mkdirSync(dir); mkdirSync(home);
+  const T = ['Ayşe Demir ile görüşüldü.', 'Demirin kapısı değişti.', 'Demirin faturası kesildi.'], z = new JSZip(); // "Demirin" 2 kez, sahibi başka satırda
+  z.file('word/document.xml', '<w:document><w:body>' + T.map(t => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`).join('') + '</w:body></w:document>');
+  writeFileSync(path.join(dir, 'b.docx'), await z.generateAsync({ type: 'uint8array' })); writeFileSync(path.join(dir, 'n.txt'), T.join('\n'));
+  const client = new Client({ name: 'test', version: '1' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(import.meta.dirname, 'sunucu.mjs'), dir], env: { ...process.env, SIRDAS_DIZIN: home }, stderr: 'pipe' }));
+  try {
+    for (const f of ['b.docx', 'n.txt']) {
+      const r = await client.callTool({ name: 'maskele_dosya', arguments: { dosya: path.join(dir, f), terimler: ['Ayşe Demir'], kisisel_veri: false } }), txt = r.content.map(c => c.text).join('');
+      assert.ok(!r.isError, txt); assert.ok(!/undefined|NaN/.test(txt), f + ': ' + txt);
+      assert.deepEqual(JSON.parse(txt).ozet.bakilacak.ad_parcasi.baska_satirlarda, ['Demir: gizlenen 1 adın parçası, başka satırlarda 2 kez'], f);
+    }
+  } finally { await client.close(); }
+});

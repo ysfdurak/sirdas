@@ -280,7 +280,7 @@ Hayır, yayma turu orada da etiketler. Emin olunamayan yazılış varsa listelen
 
 | Tarih | Ne oldu |
 |---|---|
-| Sıradaki sürüm (yayımlanmadı) | Sızıntı düzeltmesi (sirdas-tesvik-01): `Demir, Ayşe Demir` artık `Demir, [AD_1]` çıkar (eskiden `[AD_1] Demir`: gizli kişinin soyadı açıkta kalıyordu). Son güvence: gizlenen adın tek başına açıkta kalan her sözcüğü "adın bir parçası" diye sayısıyla ve yeriyle bildirilir, kendiliğinden gizlenmez (`test/acikta-parca.test.js`, tohumlu rastgele test) |
+| Sıradaki sürüm (yayımlanmadı) | Sızıntı düzeltmesi (sirdas-tesvik-01): `Demir, Ayşe Demir` artık `Demir, [AD_1]` çıkar (eskiden `[AD_1] Demir`: gizli kişinin soyadı açıkta kalıyordu). Son güvence: gizlenen adın tek başına açıkta kalan her sözcüğü "adın bir parçası" diye sayısıyla ve yeriyle bildirilir, kendiliğinden gizlenmez (`test/acikta-parca.test.js`, tohumlu rastgele test). Alt alta "Soyad, Ad" listesinde satır sonunu aşan eşleşme gizli adı açıkta bırakmaz; açık parça varken yeşil yazı çıkmaz, metin ekranında ve MCP'de de tek satırla söylenir; Word kontrol paneli çizilemezse kopyalama ve indirme kapanır (`test/ucuncu-tur.test.js`) |
 | 2026-12-24 | 1.3.11: MCP iletileri `SIRDAS_DIL=en` iken İngilizce (SIR-04); yanlış parola artık nedenini söylüyor. Kişisel veri ölçümü üç grup, README sahadaki oranı yazıyor (SIR-03) |
 | 2026-12-24 | Bu belge yazıldı. Test sayısı README'den çıktı, sürüm eşitliği testle denetleniyor, `tests/` siteye yüklenmiyor |
 | 2026-12-23 | 1.3.7–1.3.10: sahadaki yazılışlar, seçilmeyen kişisel sütun sorusu, yarı gizli sütun uyarısı |
