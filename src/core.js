@@ -820,6 +820,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   const ID_CATS = new Set(['IBAN', 'KART', 'TCKN', 'VKN', 'TEL']);
   const insideId = (ids, a, b, v) => /^[\d\s.,-]+$/.test(v) && ids.some(x => a >= x.a && b <= x.b && b - a < x.b - x.a);
   const ID_CTX = { auto: true, cats: ID_CATS, manual: [], fullNames: [], finder: { find: () => [] } };
+  const GROUP_RE = new RegExp(`${L}${CAP}(?: ${CAP}){1,4}`, 'gu');
   function findCandidates(text, ctx) {
     const cands = [];
     const add = (prio, cat, a, b, extra) => cands.push({ prio, cat, a, b, value: text.slice(a, b), ...extra });
@@ -926,7 +927,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       // Bulunan ad metnin başka yerinde küçük harfle ya da ekli geçiyorsa ("ayşe yılmaz", "Mehmet Öztürkün") o da aynı kişidir.
       // "Mehmet Öztürkün" ayrı bir kişi sayılmaz: başka bir adın ekli hali listeden çıkar, aynı etiketi alır.
       // Gizli "Ilgın Naz Güneş"in ilk adları bir arada ("Ilgın Naz Bey"): listede olmayan "Ilgın" açıkta kalmasın.
-      if (ctx.own) scan(new RegExp(`${L}${CAP}(?: ${CAP}){1,4}`, 'gu'), m => { const w = m[0].split(' '); let a = m.index; while (w.length && isPlain(w[0])) a += w.shift().length + 1; while (w.length && isPlain(w[w.length - 1])) w.pop(); const v = w.join(' '), h = w.length > 1 && ctx.own.get(foldText(v)); if (h && h.side === 'ILK' && !besideName(text, a, a + v.length, ctx.own)) add(38, 'AD', a, a + v.length); });
+      if (ctx.own && ctx.own.pairs && (f => ctx.own.pairs.length > 200 || ctx.own.pairs.some(k => f.includes(k)))(foldText(text))) scan(GROUP_RE, m => { const w = m[0].split(' '); let a = m.index; while (w.length && isPlain(w[0])) a += w.shift().length + 1; while (w.length && isPlain(w[w.length - 1])) w.pop(); const v = w.join(' '), h = w.length > 1 && ctx.own.get(foldText(v)); if (h && h.side === 'ILK' && !besideName(text, a, a + v.length, ctx.own)) add(38, 'AD', a, a + v.length); });
       cands.fulls = [...fullNames];
       const list = [...fullNames], bare = list.filter(n => !list.some(o => o !== n && foldText(n).startsWith(foldText(o)) && SFX.test(foldText(n).slice(o.length))));
       if (bare.length) search(makeFinder(bare.map(v => ({ v, label: 'AD', key: keyOf('AD', v) }))), 39);
@@ -1175,7 +1176,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
   function ownParts(items) {
     const o = new Map(), put = (k, item, side) => { const h = o.get(k); if (h === undefined) o.set(k, { item, side }); else if (h && dotKey(h.item.v) !== dotKey(item.v)) o.set(k, null); };
     for (const it of items) { const v = normValue(it.v), w = v.split(' '); if (w.length < 2 || w.length > 4 || !w.every(x => /^\p{L}{2,}$/u.test(x) && !LEGAL.has(foldText(x)))) continue; for (let n = 1; n < w.length; n++) put(foldText(w.slice(0, n).join(' ')), it, 'ILK'); put(foldText(w[w.length - 1]), it, 'SON'); }
-    return o;
+    for (const k of o.keys()) if (k.includes(' ')) (o.pairs = o.pairs || []).push(k); return o;
   }
   const CITY_ONE = new RegExp(`^(?:${CITY})$`, 'u');
   /**
@@ -1267,8 +1268,8 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       if (ctx.cats.has('AD')) for (const m of text.matchAll(new RegExp(`${L}(\\p{Ll}{4,})[ \\t]+\\p{Ll}{3,}${R}`, 'gu'))) if (NAMES.has(m[1]) && !all.near.some(x => x.index < m.index + m[0].length && x.index + x.text.length > m.index) && free(m.index, m.index + m[0].length)) addSug(m[0], 'AD', 'name');
       // "Şule Şimşek ile Ilgın Şimşek": soyadı gizlendi, listede olmayan "Ilgın" açık kaldı. Cümle ortasında büyük harfle yazılmışsa sorulur.
       if (ctx.cats.has('AD')) for (const s of accepted) if (s.part === 'SON') { const m = text.slice(Math.max(0, s.a - 60), s.a).match(/[^\s.!?:;,"“(•*-][ ]+(\p{Lu}\p{Ll}{2,})[ ]$/u); if (m && !isPlain(m[1]) && !nameish(m[1])) addSug(m[1], 'AD', 'name'); }
-      const heads = headerLines(text), pairRe = new RegExp(`${L}\\p{Lu}\\p{Ll}{2,}[ \\t]+\\p{Lu}\\p{Ll}{2,}(?:[ \\t]+\\p{Lu}\\p{Ll}{2,})?${R}`, 'gu');
-      for (const m of text.matchAll(pairRe)) { const w = m[0].split(/\s+/); if (free(m.index, m.index + m[0].length) && !w.some(x => STOP.has(tl(x))) && !notName(m[0]) && !heads.some(([a, b]) => m.index >= a && m.index < b)) addSug(m[0], 'AD', 'name'); }
+      let heads = null; const pairRe = new RegExp(`${L}\\p{Lu}\\p{Ll}{2,}[ \\t]+\\p{Lu}\\p{Ll}{2,}(?:[ \\t]+\\p{Lu}\\p{Ll}{2,})?${R}`, 'gu');
+      for (const m of text.matchAll(pairRe)) { const w = m[0].split(/\s+/); if (free(m.index, m.index + m[0].length) && !w.some(x => STOP.has(tl(x))) && !notName(m[0]) && !(heads || (heads = headerLines(text))).some(([a, b]) => m.index >= a && m.index < b)) addSug(m[0], 'AD', 'name'); }
     }
     return { parts, near, suggestions: suggestions.slice(0, 8) };
   }
