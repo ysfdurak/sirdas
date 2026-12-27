@@ -2101,8 +2101,10 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       for (const c of T.cats) { const name = c.replace(/^S_(?=\d)/, '').replace(/_/g, ''); if (!rest.startsWith(name) || (!line && !c.includes('_'))) continue;
         const n = rest.slice(name.length).match(/^\d+/); if (!n || (bare && bare[c + '_' + n[0]] !== undefined)) continue;
         if (line) return true;
-        let left = name.length + n[0].length, at = m.index; for (; left && at < u.length; at++) if (/[A-Z0-9]/.test(u[at])) left--; const tail = inner.slice(at); // numaradan sonrası ("Bölge 3 2 aradı": başlığın kendi sayısı da olabilir)
-        if (/^\s*(?:$|[;'’\\]|,\s*\d)/.test(tail) || (inner.slice(m.index, at).match(/\d+/g).some(g => T.map.has(c + '_' + g)) && !COUNT_TAIL.test(foldText(tail)))) return true; } }
+        const after = (from, k) => { for (; k && from < u.length; from++) if (/[A-Z0-9]/.test(u[from])) k--; return from; }, a = after(m.index, name.length), b = after(a, n[0].length);
+        // "Bölge 3 2 aradı": addan sonra birden çok sayı olabilir; anahtarda karşılığı olan ilki etiketin numarasıdır.
+        const no = [...inner.slice(a, b).matchAll(/\d+/g)].find(g => T.map.has(c + '_' + g[0]));
+        if (/^\s*(?:$|[;'’\\]|,\s*\d)/.test(inner.slice(b)) || (no && !COUNT_TAIL.test(foldText(inner.slice(a + no.index + no[0].length))))) return true; } }
     return false;
   }
   /** Sayıdan sonra birim, sıra noktası ya da başka sayı geliyor: "2 kez", "2. sütun", "2-5 arası". */
