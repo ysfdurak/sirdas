@@ -1034,7 +1034,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
           if (ascii || nameish(w[i]) || zorla) {
             const take = [w[i]]; let j = i + 1;
             // Dört sözcük: "Mehmet Ali Can Yıldırım" üç ad bir soyaddır; ortadakiler ad değilse üçte durulur.
-            while (j < w.length && (take.length < 3 || (take.length === 3 && (nameish(take[1]) || take[1].length < 5) && (nameish(take[2]) || (!w[j + 1] && !m[0].includes('\t') && !CITY_ONE.test(w[j]))))) && !isPlain(w[j]) && !(take.length > 1 && acikSoz(w[j]) && (!soyadBekler(take) || !ACIK_SOZ.has(tl(w[j])) || ctx.tekil().has(foldText(take.join(' '))))) && !titleWord(take, w[j], text, w[j + 1], ctx.own) && !tabStop(take, w[j]) && !(take.length > 1 && KISALTMA.test(w[j]))) take.push(w[j++]);
+            while (j < w.length && (take.length < 3 || (take.length === 3 && (nameish(take[1]) || take[1].length < 5) && (nameish(take[2]) || (!w[j + 1] && !m[0].includes('\t') && !CITY_ONE.test(w[j]))))) && !isPlain(w[j]) && !titleWord(take, w[j], text, w[j + 1], ctx.own) && !tabStop(take, w[j]) && !(take.length > 1 && KISALTMA.test(w[j]))) take.push(w[j++]);
             // "Burak Deniz Aktaş Doğan": iki ilk ad, iki soyadı. Üç sözcüklü okuyuşun soyadı da ("Aktaş") metnin başka yerinde yine aranır.
             const hucre = j < w.length && take.length < 3 && !isStop(w[j]) && !(j - i > 1 && tabStop(take.slice(0, 1), take[1])), yan = hucre && tabStop(take, w[j]), tek = zorla || (hucre && take.length === 1 && (gizliSoz().has(foldText(take[0])) || (yan && nameish(w[j]))));
             if (take.length === 4 && j === w.length - 1 && nameish(w[j]) && !isPlain(w[j]) && !m[0].includes('\t')) take.push(w[j++]);
@@ -1385,35 +1385,46 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
   function tabanAdi(text, i) { let a = i, b = i; while (a && HARF.test(text[a - 1])) a--; while (b < text.length && HARF.test(text[b])) b++; const w = tl(text.slice(a, b)); return TABAN_NAMES.has(w) || TABAN_AMBIG.has(w); }
   /*
    * Taban kuralının TEK istisnası (kullanıcı kararı, 27 Aralık 2026): bu 13 iş sözcüğü tek başına kişi sanıldığında açılır. KAPALI LİSTE; büyütmek ürün kararıdır.
-   * Bedeli: soyadı bu sözcüklerden biri olan ve tam adıyla hiç geçmeyen, listeye de yazılmamış bir kişinin tek başına anılan soyadı açık kalabilir.
+   * Bedeli: soyadı bu sözcüklerden biri olan, belgede adıyla yan yana hiç yazılmamış ve listeye konmamış kişinin tek başına anılan soyadı açık kalır ("Müşteri: Rampa").
    */
   const ACIK_SOZ = new Set('nakliye ofis depo aş raf sevkiyat kat kalite rampa paket öğle belediye hasarlı'.split(' ')), ACIK_EK = /^(?:l[ae]r[iu]?|(?:l[ae]r)?(?:[iu]n?)?[dt][ae](?:n|ki)?)$/;
   /** "Depo", "DEPO", "Depoda", "Raflar" */
   const acikSoz = w => { const t = tl(w); if (ACIK_SOZ.has(t)) return true; const f = foldText(w); for (const x of ACIK_SOZ) { const k = foldText(x); if (k.length > 2 && f.length > k.length && f.startsWith(k) && ACIK_EK.test(f.slice(k.length))) return true; } return false; };
-  // İlk ad da olabilen sık soyadları: "Ali Yılmaz Depo"da soyadı yazılmıştır, Depo soyadı değildir.
+  // İlk ad da olabilen sık soyadları: "Ali Yılmaz⇥Depo"da soyadı yazılmıştır.
   const SIK_SOYAD = new Set('yılmaz kaya demir şahin çelik yıldız yıldırım öztürk aydın özdemir arslan aslan doğan kılıç çetin kara koç kurt özkan şimşek polat korkmaz güneş yavuz erdoğan aksoy turan acar bulut toprak ateş bozkurt karaca yaman yalçın güler tekin taş keskin'.split(' '));
-  /** Bu sözcüklerden sonra gelen söz soyadı olabilir mi: yalnız ilk adlar yazılmışsa evet. */
-  const soyadBekler = p => p.length > 0 && p.every(adSozu) && !(p.length > 1 && SIK_SOYAD.has(tl(p[p.length - 1])));
+  const ACIK_ARA = new RegExp(`(?<!\\p{L})(?:${[...ACIK_SOZ].map(w => [...w].map(c => `[${c}${c.toLocaleUpperCase('tr')}${c.toUpperCase()}]`).join('')).join('|')})\\p{L}*`, 'gu');
+  const AD_ONCE = /(?<![\p{L}\p{M}'’-])(\p{L}[\p{L}\p{M}'’-]*)(?:[^\S\t\r\n]|[\u00ad\u200b-\u200d\u2060])+$/u, AD_SONRA = new RegExp(`^(?:[ \\u00a0]{1,3}|,[ \\u00a0]?)(${NW}(?:[ \\u00a0]+${NW})*)`, 'u');
   /**
-   * text[a..b] yalnız bu sözcüklerden oluşuyorsa ve kişi adının parçası olduğuna dair kanıt yoksa true. Kanıt (gizli kalır): kullanıcının verdiği ya da belgede bulunan bir ad soyadda geçiyor
-   * (koru), hemen önünde soyadı yazılmamış bilinen ilk ad var ("Hakan Paket"), arkasında tek bir soyadı var ("Kat Demir"), unvanı var ("Paket Hanım", "Sayın Depo") ya da soyadı sütununda duruyor.
+   * text[a..b] bir kişi adının parçası mı: arada noktalama olmadan hemen önünde ad var ("Hakan Paket", "Ayşe Nur Depo", "Ali Yılmaz Depo'da", "Ayşe⇥Paket"; tanınmayan büyük harfli sözcük de ad sayılır),
+   * ardında yalnız ad var ("Kat Demir", "Paket, Ali", "Paket, Ayşe Nur"), kısaltılmış adı ("M. Paket") ya da unvanı var ("Paket Hanım", "Sayın Depo").
+   */
+  function adParcasi(text, a, b) {
+    let on = text.slice(Math.max(0, a - 80), a); const ard = text.slice(b, b + 60);
+    if (TITLE_POST.test(ard) || TITLE_PRE.test(on) || /(?<!\p{L})\p{Lu}\.\s*$/u.test(on)) return true;
+    for (let m; (m = on.match(AD_ONCE)); on = on.slice(0, m.index)) if (!acikSoz(m[1])) { if (adSozu(m[1]) || (/^\p{Lu}/u.test(m[1]) && !isPlain(m[1]))) return true; break; }
+    // Sekme hücre ayırır: önceki hücrede yalnız ilk ad yazılıysa ("Ayşe⇥Paket", "Ayşe Nur⇥Paket") bu hücre soyadı olabilir; ad soyad yazılıysa bölümdür.
+    const h = text.slice(Math.max(0, a - 80), a).match(/(?:^|[\t\n\r;|,])[ ]*(\p{L}[^\t\n\r;|,]*?)[ ]*\t[ ]*$/u), hw = h && h[1].split(/[ \u00a0]+/);
+    if (hw && (hw.length === 1 ? adSozu(hw[0]) || (/^\p{Lu}/u.test(hw[0]) && !isPlain(hw[0]) && !acikSoz(hw[0])) : hw.every(nameish) && !SIK_SOYAD.has(tl(hw[hw.length - 1])))) return true;
+    const s = ard.match(AD_SONRA); if (!s) return /^,[ \u00a0]?\p{Lu}\.(?!\p{L})/u.test(ard);
+    const v = s[1].split(/[ \u00a0]+/); while (v.length > 1 && (isPlain(v[v.length - 1]) || acikSoz(v[v.length - 1]))) v.pop(); // "Paket, Ayşe Nur": yalnız ilk adlar; "Depo, Ali Yılmaz" ayrı kişidir
+    const virgul = ard[0] === ',', ad = x => !isPlain(x) && !acikSoz(x) && !CITY_ONE.test(x) && (adSozu(x) || (virgul && v.length === 1));
+    return v.every(ad) && (v.length === 1 || (virgul && !SIK_SOYAD.has(tl(v[v.length - 1]))));
+  }
+  /** Belgenin herhangi bir yerinde ad parçası olarak geçen iş sözcükleri; öteki geçişleri de açılmaz. */
+  function adOlanSozler(texts) {
+    const o = new Set();
+    for (const t of texts) if (typeof t === 'string') for (const m of t.matchAll(ACIK_ARA)) if (acikSoz(m[0]) && adParcasi(t, m.index, m.index + m[0].length)) { const f = foldText(m[0]); for (const x of ACIK_SOZ) { const k = foldText(x); if (f === k || (k.length > 2 && f.startsWith(k))) o.add(k); } }
+    return o;
+  }
+  /**
+   * text[a..b] yalnız bu sözcüklerden oluşuyor ve TEK BAŞINA duruyorsa true. Gizli kalır: ad parçasıysa (adParcasi), aynı sözcük belgenin başka yerinde ad parçasıysa,
+   * kullanıcının verdiği ya da belgede bulunan bir adda geçiyorsa (koru), ad ya da soyadı sütunundaysa.
    */
   function acilir(text, a, b, koru, soyadHucre, tekil) {
     const w = text.slice(a, b).split(/[ \u00a0]+/); if (!w.length || !w.every(acikSoz)) return false;
-    if (w.some(x => { const f = foldText(x); for (const k of koru) if (f === k || (ACIK_SOZ.has(k) || f.startsWith(k)) && ACIK_EK.test(f.slice(k.length)) && f.startsWith(k)) return true; return false; })) return false;
-    if (soyadHucre && soyadHucre.has(a)) return false;
-    const on = text.slice(Math.max(0, a - 80), a), ard = text.slice(b, b + 60); if (TITLE_POST.test(ard) || TITLE_PRE.test(on)) return false;
-    const yer = ACIK_EK.test(foldText((ard.match(/^['’](\p{Ll}+)/u) || [])[1] || '')) || !ACIK_SOZ.has(tl(w[w.length - 1])); // "Hakan Depo'da": yer bildirir
-    const m = on.match(new RegExp(`((?:${NW}[ \\u00a0]{1,3})+)$`, 'u')); if (m && !yer) { const p = m[1].trim().split(/[ \u00a0]+/); while (p.length && isPlain(p[0])) p.shift(); if (soyadBekler(p) && !(p.length > 1 && tekil && tekil.has(foldText(p.join(' '))))) return false; }
-    const s = ard.match(new RegExp(`^[ \\u00a0]{1,3}(${NW})(?![ \\u00a0]+\\p{Lu})`, 'u')); if (s && !(m && m[1].trim()) && !isPlain(s[1]) && !acikSoz(s[1]) && !CITY_ONE.test(s[1]) && adSozu(s[1])) return false;
-    // "Paket, Ali" ve "Ayşe⇥Paket" (önceki hücrede yalnız ilk ad, ondan önce soyadı yok): soyadı ayrı yazılmış olabilir.
-    const t = ard.match(new RegExp(`^,[ \\u00a0]?(${NW})(?![ \\u00a0]+\\p{Lu})`, 'u')); if (t && nameish(t[1]) && !isPlain(t[1])) return false;
-    if (/(?<!\p{L})\p{Lu}\.[ \u00a0]?$/u.test(on)) return false; // "M. Paket"
-    const h = on.match(new RegExp(`(?:(\\p{Lu}[\\p{L}'’-]*)[ \\u00a0\\t]+)?(?<![\\p{L}'’-])(${NW})[ ]*\\t[ ]*$`, 'u')); if (h && adSozu(h[2]) && !isPlain(h[2]) && !(h[1] && !isPlain(h[1]))) return false;
-    return true;
+    const gecer = x => { const f = foldText(x); for (const l of tekil ? [koru, tekil.acik()] : [koru]) for (const k of l) if (f === k || (f.startsWith(k) && ACIK_EK.test(f.slice(k.length)))) return true; return false; };
+    return !(soyadHucre && soyadHucre.has(a)) && !w.some(gecer) && !adParcasi(text, a, b);
   }
-  /** Taban adının başındaki ve sonundaki iş sözcükleri kişi adı değildir: "Ali Yılmaz Depo" öteki hücrelerde "Ali Yılmaz" olarak aranır. */
-  const adKirp = v => { const w = v.split(' '); while (w.length > 2 && acikSoz(w[w.length - 1])) w.pop(); while (w.length > 2 && acikSoz(w[0])) w.shift(); return w.every(acikSoz) ? '' : w.join(' '); };
   const GORUNMEZ = /[\u00ad\u200b-\u200d\u2060\ufeff]/;
   const TABAN_PARCA = /[\p{L}\p{N}](?:[^\t\r\n,;|]*[\p{L}\p{N}\p{M}])?/gu;
   const birKez = f => { let v; return () => v || (v = f()); };
@@ -1489,7 +1500,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
   const AD_DIZISI = new RegExp(`(?<![\\p{L}\\p{N}'’-])${NW}(?:[ \\u00a0]{1,3}${NW}){1,6}`, 'gu'), TERS_AD = new RegExp(`(?<![\\p{L}\\p{N}'’-])(${NW}),[ \\u00a0]?(${NW}(?: ${NW})?)(?![\\p{L}'’-])`, 'gu');
   /** Metinlerde kendi başına duran ad soyad yazılışları (katlanmış): önünde büyük harfli başka söz olmayan ya da iki ayrı sözden sonra gelenler. */
   function tekilAdlar(metinler, verilen) {
-    const o = new Set(), once = new Map(); for (const v of verilen || []) if (typeof v === 'string' && v.length < 80 && /\p{L}[ ]\p{L}/u.test(v)) o.add(foldText(normValue(v)));
+    const o = new Set(), once = new Map(); o.acik = birKez(() => adOlanSozler(metinler)); for (const v of verilen || []) if (typeof v === 'string' && v.length < 80 && /\p{L}[ ]\p{L}/u.test(v)) o.add(foldText(normValue(v)));
     for (const t of metinler) try { if (typeof t !== 'string' || !/\p{Lu}/u.test(t)) continue;
       for (const m of t.matchAll(AD_DIZISI)) {
         const w = m[0].split(/[ \u00a0]+/); while (w.length > 1 && isPlain(w[0])) w.shift(); while (w.length > 1 && isPlain(w[w.length - 1])) w.pop();
@@ -1609,7 +1620,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     const ekler = new Set(taban ? taban.filter(c => c.prio === 39 && HARF.test(text[c.b - 1]) && HARF.test(text[c.b] || '')).map(c => c.b) : []);
     // Ad adayları arasında eleme yapılmaz: biri ötekiyle çakıştı diye harfi açık kalmaz. E-postanın ucu da gizli bir adla çakıştı diye açılmaz ("James Koç-a@b.test"). Öteki türlerde (firma, adres) 1.3.11'in seçtiği parça geçerlidir.
     if (taban) for (const c of sec(taban.slice()).kabul.filter(c => c.cat !== 'AD' && c.cat !== 'EPOSTA').concat(taban.filter(c => c.cat === 'EPOSTA'), taban.filter(c => c.cat === 'AD')).sort((x, y) => x.a - y.a || y.b - x.b)) {
-      if (!c.entity && c.cat === 'AD' && c.prio !== 41 && /\s/.test(c.value)) { const v = adKirp(normValue(c.value)); if (v.includes(' ')) led.tabanAd.add(v); }
+      if (!c.entity && c.cat === 'AD' && c.prio !== 41 && /\s/.test(c.value)) led.tabanAd.add(normValue(c.value));
       if (excluded.has(c.entity ? c.entity.item.key : c.key || keyOf(c.cat, c.value))) continue;
       for (let i = c.a; i < c.b; i++) if (!taken[i]) {
         let j = i; while (j < c.b && !taken[j]) j++;

@@ -24,11 +24,19 @@ test('istisna listesi yalnız 13 sözcüktür', () => {
   const src = fs.readFileSync(path.join(__dirname, '../src/core.js'), 'utf8'); assert.deepEqual(src.match(/const ACIK_SOZ = new Set\('([^']+)'\.split/)[1].split(' '), ONUC);
 });
 const buyuk = x => x.toLocaleUpperCase('tr'), bas = x => (x === 'aş' ? 'AŞ' : x[0].toLocaleUpperCase('tr') + x.slice(1));
-test('13 iş sözcüğü tek başına kişi sanılınca açılır: ad arkasında, sütunda, etikette, büyük harfle ve ekle (13 sözcük)', () => {
-  for (const x of ONUC) for (const w of new Set([bas(x), buyuk(x)])) for (const [t, b] of [[`Ali Çelikel ${w} çıkışında`, `# ${w} çıkışında`], [`Ali Yılmaz ${w} tarafında`, `# ${w} tarafında`], [`Ali Çelikel\t${w}\t4\nOya Tezcan\t${w}\t5`, `#\t${w}\t4\n#\t${w}\t5`], [`Sorumlu: ${w}\nTel yok`, `Sorumlu: ${w}\nTel yok`], [`Ali Çelikel ${w}'da bekliyor`, `# ${w}'da bekliyor`]]) {
-    if (x === 'aş' && /^Ali .*AŞ/.test(t)) continue; // "Ali Çelikel AŞ" şirket adıdır, firma kuralı gizler
+test('13 iş sözcüğü tek başına kişi sanılınca açılır: etikette, sütunda ve büyük harfle (13 sözcük)', () => {
+  for (const x of ONUC) for (const w of new Set([bas(x), buyuk(x)])) for (const [t, b] of [[`Ali Çelikel\t${w}\t4\nOya Tezcan\t${w}\t5`, `#\t${w}\t4\n#\t${w}\t5`], [`Sorumlu: ${w}\nTel yok`, `Sorumlu: ${w}\nTel yok`], [`Ali Yılmaz geldi. Teslim alan: ${w}`, `# geldi. Teslim alan: ${w}`]]) {
+    if (x === 'aş' && t.includes('\t')) continue; // "Ali Çelikel⇥AŞ" şirket adı olarak gizlenir
     const y = calis(t); assert.equal(y.masked.replace(/\[AD_\d+\]/g, '#'), b, t); assert.equal(y.geri, t); }
-  for (const w of ['Depoda', 'Rampadan', 'Raflar', 'Ofiste', 'Pakette']) assert.equal(calis(`Ali Çelikel ${w} bekliyor`).masked, `[AD_1] ${w} bekliyor`);
+});
+test('bir adın hemen ardındaki iş sözcüğü açılmaz, aynı belgedeki öteki geçişleri de: metin, Word, tablo (12 sözcük × 10 ad × 7 yazılış; "Ayşe AŞ" şirket adıdır)', () => {
+  const ACIK = (S_, w) => new RegExp(`(?<!\\p{L})${w}(?!\\p{L})`, 'iu').test(S_), KISILER = ['Ayşe', 'Ayşe Nur', 'Mehmet Ali', 'Hakan', 'Kemal', 'Zeynep', 'Fatma Zehra', 'Sinem', 'Deniz', 'Elif Su'];
+  for (const x of ONUC) if (x !== 'aş') for (const ad of KISILER) for (const w of [bas(x), buyuk(x)]) { const a = w === bas(x) ? ad : buyuk(ad);
+    for (const t of [`${a} ${w} geldi.`, `${a} ${w}`, `${a} ${w}'in notu var.`, `Dün ${a}  ${w} aradı.`, `${a} ${w} geldi. ${w}'in notu var.`, `Sorumlu: ${w}\n${a} ${w} geldi.`, `${a} ${w} geldi. Dün ${w} imzaladı. Müşteri: ${w}`]) {
+      const tablo = S.maskBook({ sheets: [S.makeSheet('S', [['Kod', 'Not'], ['a', t], ['b', `Sorumlu: ${w}`]])] }, S.newKey(), { auto: true, propagate: true, lang: 'tr', sheets: [{ hdr: true, include: true, cols: {}, cells: [], holes: [] }] });
+      const cikti = [calis(t).masked, S.partsToText(S.maskTexts([t], S.newKey(), { auto: true }).parts[0]), ...S.toAOA(tablo.sheets[0]).slice(1).map(r => String(r[1]))];
+      // "Dün Depo imzaladı" gibi yerler taban kuralının da açık bıraktığı yerlerdir: yalnız adın ardındaki, ekli ve etiketli geçişe bakılır.
+      for (const c of cikti) assert.ok(!ACIK(c.replace(new RegExp(`Dün ${w} `, 'gu'), ''), w), `${JSON.stringify(t)} → ${c}`); } }
 });
 test('sözcük kişi adıysa gizli kalır: listeye yazılmış, tam adın parçası, unvanlı, soyadı sütununda (13 sözcük)', () => {
   for (const x of ONUC) { const w = bas(x), W = buyuk(x);
