@@ -997,8 +997,9 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
             if (take.length > 3) fulls.push(take.slice(0, 3).join(' '));
             const real = text.slice(off).match(new RegExp('^' + take.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[ \\t\\u00a0]+'), 'u'));
             if (real) { // "Oscar O'Connor", "Jack Lloyd-Webb", "Wendy MacLeod": büyük harfle süren soyadı adın parçasıdır; cümle ortasında listede olmayan ön ad da ("yerine Umay Han Ateş")
-              const son = text.slice(off + real[0].length).match(/^(?:[ ]\p{Lu}['’]\p{Lu}\p{L}+|-\p{Lu}\p{L}+|\p{Lu}\p{Ll}+)(?:-\p{Lu}\p{L}+)?/u); if (son && !isPlain(son[0].slice(1))) { real[0] += son[0]; if (son[0][0] === ' ') take.push(son[0].slice(1)); }
-              const on1 = i > 0 && w[i - 1], sol = on1 && !isPlain(on1) && !nameish(on1) && !CITY_ONE.test(on1) && take.length > 1 && text.slice(0, off).endsWith(on1 + ' ') && !(on1 === on1.toLocaleUpperCase('tr') && take[0] === take[0].toLocaleUpperCase('tr'));
+              const son = text.slice(off + real[0].length).match(/^(?:[ ]\p{Lu}['’]\p{Lu}\p{L}+|-\p{Lu}\p{L}+|\p{Lu}\p{Ll}+)(?:-\p{Lu}\p{L}+)?/u); if (son && !isPlain(son[0].slice(1))) { if (take.length > 1) fulls.push(take.join(' ')); real[0] += son[0]; if (son[0][0] === ' ') take.push(son[0].slice(1)); }
+              const bag = text.slice(Math.max(0, off - 30), off).match(/(?<!\p{L})\p{Lu}[\p{L}'’]*-$/u); if (bag && !isPlain(bag[0].slice(0, -1))) { off -= bag[0].length; real[0] = bag[0] + real[0]; } // "YILMAZ-KAYA Ece": tireli soyadının ilk yarısı da
+              const on1 = !bag && i > 0 && w[i - 1], sol = on1 && !isPlain(on1) && !nameish(on1) && !CITY_ONE.test(on1) && take.length > 1 && text.slice(0, off).endsWith(on1 + ' ') && !(on1 === on1.toLocaleUpperCase('tr') && take[0] === take[0].toLocaleUpperCase('tr'));
               if (sol && /[\p{Ll}\p{N},;:(]["“ ]*$/u.test(text.slice(Math.max(0, off - on1.length - 6), off - on1.length - 1))) { off -= on1.length + 1; real[0] = on1 + ' ' + real[0]; }
             }
             if (real && !icinde(off, off + real[0].length) && (take.length > 1 || !(ascii || AMBIG.has(lw)))) name(off, real[0], take.length > 1);
