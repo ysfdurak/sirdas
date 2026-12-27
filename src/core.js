@@ -883,7 +883,8 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
       if (!h) return false; const line = text.slice(h.a, (i => (i < 0 ? text.length : i))(text.indexOf('\n', h.a))), sonra = line.slice(h.b - h.a);
       if (COMPANY.test(line.slice(0, h.b - h.a + 14).replace(/[:;].*/su, '')) && !/^[ ]*[-–—,.;(]/.test(sonra) || CITY_ONE.test(text.slice(h.a, h.b))) return false;
       if (h.n < 2 && !h.own && !one) { ask.push({ a: h.a, b: h.b }); return false; } hits.push(h); return true; };
-    if (/[:：]/.test(text)) for (const m of text.matchAll(PERSON_LABEL)) { let at = m.index + m[0].length; const list = LIST_LABEL.test(m[0]);
+    const etiketler = []; for (let i = 0, j; i < text.length; i = j + 1) { j = text.indexOf('\n', i); if (j < 0) j = text.length; const l = text.slice(i, j); if (/[:：]/.test(l)) for (const m of l.matchAll(PERSON_LABEL)) etiketler.push([i + m.index, m[0]]); } // yalnız iki nokta taşıyan satırlar
+    for (const [bas, etiket] of etiketler) { let at = bas + etiket.length; const list = LIST_LABEL.test(etiket);
       for (let k = 0; k < (list ? 40 : 1); k++) { const h = nameAt(text, at, list, false, own); if (!h) break; // "Müşteri: Gökhan⇥Kılıç": etiketli tek ad, satırın kalanında yalnız soyadı var
         const s = !h.soy && h.n === 1 && h.own && text.slice(h.b).match(SOYAD_SEKME); if (s && !isPlain(s[1]) && !CITY_ONE.test(s[1])) { h.b += s[0].length; h.n = 2; h.sekme = true; } put(h); const e = list && text.slice(h.b, h.b + 12).match(/^[ ]*(?:<[^>\n]*>)?[ ]*(?:[,;][ ]*|[ ](?:ve|and|&)[ ])(?=\p{Lu})/u); if (!e) break; at = h.b + e[0].length; } }
     let pos = 0, rows = [], baslik = '';
@@ -1070,9 +1071,9 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
       if (ctx.own && ctx.own.pairs && (f => ctx.own.pairs.length > 200 || ctx.own.pairs.some(k => f.includes(k)))(foldText(text))) scan(GROUP_RE, m => { const w = m[0].split(' '); let a = m.index; while (w.length && isPlain(w[0])) a += w.shift().length + 1; while (w.length && isPlain(w[w.length - 1])) w.pop(); const v = w.join(' '), h = w.length > 1 && ctx.own.get(foldText(v)); if (h && h.side === 'ILK' && !besideName(text, a, a + v.length, ctx.own)) add(38, 'AD', a, a + v.length); });
       cands.fulls = [...fullNames];
       const list = [...fullNames], bare = list.filter(n => !list.some(o => o !== n && foldText(n).startsWith(foldText(o)) && SFX.test(foldText(n).slice(o.length)))), adAra = adlar => makeFinder(adlar.map(v => ({ v, label: 'AD', key: keyOf('AD', v) })));
-      // Adın ilk ve son sözcüğü metinde yalnız bu yazılışın içinde geçiyorsa ekli ya da küçük harfli başka yazılışı yoktur, aranmaz.
-      let duz = null; const kac = (t, x) => { let n = 0; for (let i = t.indexOf(x); i >= 0; i = t.indexOf(x, i + x.length)) n++; return n; };
-      const baskaYazilis = x => { duz = duz || foldText(text); const w = x.split(/\s+/), n = kac(text, x); return kac(duz, foldText(w[0])) !== n || kac(duz, foldText(w[w.length - 1])) !== n; };
+      // Adın ilk ve son sözcüğü bu yazılışın dışında da geçmiyorsa ekli ya da küçük harfli başka yazılışı yoktur, aranmaz ("A. Demir" kısaltması varsa biri yeter).
+      let duz = null; const kisa = /(?<!\p{L})\p{L}\./u.test(text), kac = (t, x) => { let n = 0; for (let i = t.indexOf(x); i >= 0; i = t.indexOf(x, i + x.length)) n++; return n; };
+      const baskaYazilis = x => { duz = duz || foldText(text); const w = x.split(/\s+/), n = kac(text, x); const ilk = kac(duz, foldText(w[0])) > n, son = kac(duz, foldText(w[w.length - 1])) > n; return (ilk && son) || (kisa && (ilk || son)); };
       let son = null; if (bare.length) { son = adAra(bare); const bul = son.find, tut = son; son.find = (x, y) => (tut.sonuc = bul.call(tut, x, y)); search(son, 39); }
       if (/\p{Lu}/u.test(text)) cands.taban = tabanAdlari(text, ctx.tabanAd ? [...ctx.tabanAd, ...(ctx.fullNames || [])] : ctx.fullNames || [], yerler, adlar => { const f = adlar.filter(x => !bare.includes(x) && baskaYazilis(x)), kesin = r => r.kesin || []; return (son ? kesin(son.sonuc) : []).concat(f.length ? kesin(adAra(f).find(text)) : []); }); // birbiriyle çakışan eşleşmeler elenmez: biri ötekini düşürüp harfini açmasın
     }
