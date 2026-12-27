@@ -80,6 +80,9 @@
   const LEGAL = new Set('a s as ltd sti san tic ve limited sirketi anonim sanayi ticaret pazarlama holding inc llc llp gmbh ag corp corporation co company plc bv nv sa srl spa'.split(' '));
   const SOFT = /^(?:\s*|[-_‐-―/.·]|\s[-‐-―/]\s)$/;
   const LINK = /[\s_\u2010-\u2015-]/g; // "C++ Ekibi" ile "C++-Ekibi" arasındaki fark yalnız bunlardır
+  const APOS = /['’‘ʼ`´]/g, evenApos = x => x.replace(APOS, "'"); // O'Brien ile O’Brien aynı yazılıştır
+  /** Adın iki sözcüğü arası, tam ad aramasında: boşluk boşluktur, tire yerine boşluk yazılmış olabilir, kesme işaretinin türü önemsizdir. */
+  const joins = (st, sp) => (sp === ' ' ? /^[ \u00a0]{1,3}$/.test(st) : evenApos(sp) === "'" ? evenApos(st) === "'" : /^(?:[ \u00a0]?[-‐-―][ \u00a0]?|[ \u00a0])$/.test(st));
   const QUOTED = /^(?=.{1,4}$)(?:[\s"'“”„«»‘’()/\\·*]+|\.)$/u, LISTED = /^(?=.{1,4}$)[\s"'“”„«»‘’(),;:.&+|-]+$/u;
   /** İki sözcüğün arası, değerdekine göre: 0 aynı · 1 yazım farkı (Mavi-Köprü, Mavi "Köprü", mavi.kopru) · 2 belirsiz (Mavi, Köprü: liste de olabilir) · 3 başka */
   function gapClass(st, sep) {
@@ -185,13 +188,38 @@
    * lang: "12.500" gibi iki okumalı gizli sayının hangi değer olduğunu dil belirler (Türkçede 12500)
    * find(str) → [{ index, text, item, sure, kind }] (sıralı, çakışmaz) · findRaw(sayı|tarih) → { item, sure, kind } | null
    */
+  const endOf = m => m.index + m.text.length, overlaps = (x, y) => x.index < endOf(y) && y.index < endOf(x), covers = (x, y) => x.index <= y.index && endOf(x) >= endOf(y);
+  /**
+   * Tam "Soyad, Ad" eşleşmelerini (find sonucundaki reversed) bitmiş gizlemenin üstüne yerleştirir. DEĞİŞMEZ KURAL yapıdan gelir: öteki kuralların
+   * gizlediği parçanın yerini ancak onun bütün harf ve rakamlarını birlikte örten eşleşmeler alır (alt alta "Öz, Ali / Öz, Ali" listesinde satır sonunu aşan "Ali⏎Öz"),
+   * yoksa eşleşme uygulanmaz; gizlenmiş hiçbir harf açılmaz.
+   * spans: gizli parçalar ({ index, text }). Dönüş: uygulanacaklar ve beş birimli adın açıkta kalan sözcükleri (bildirilir).
+   */
+  function placeReversed(hits, spans) {
+    let put = hits.reversed || [];
+    const held = s => { if (!put.some(m => overlaps(m, s))) return true; for (let i = 0; i < s.text.length; i++) if (/[\p{L}\p{N}@]/u.test(s.text[i]) && !put.some(m => m.index <= s.index + i && endOf(m) > s.index + i)) return false; return true; };
+    for (let n = -1; n !== put.length;) { n = put.length; const cut = spans.filter(s => !held(s)); put = put.filter(m => !cut.some(s => overlaps(s, m))); }
+    const all = spans.concat(put), open = [];
+    const told = hits.whole && hits.whole.length ? all.concat(hits.filter(m => m.piece)) : all; for (const m of hits.whole || []) for (const w of m.words) if (w.text.length > 1 && !told.some(s => overlaps(s, w)) && !open.some(o => o.index === w.index)) open.push({ ...w, item: m.item, sure: false, kind: 'name', piece: true, torn: true });
+    return { put, open };
+  }
+  /** Aynı iş, parçalara bölünmüş metin için (tablo hücresi, JSON ve XML alanı): tag(m) etiketi verir ya da null (kullanıcı açık bıraktı). */
+  function placeParts(str, parts, hits, tag) {
+    if (!(hits.reversed || []).length && !(hits.whole || []).length) return { parts, put: 0, open: [] };
+    let at = 0; const spans = []; for (const p of parts) { const text = typeof p === 'string' ? p : String(p.v); if (typeof p !== 'string') spans.push({ index: at, text, p }); at += text.length; }
+    if (at !== str.length) return { parts, put: 0, open: [] };
+    const r = placeReversed(hits, spans), done = []; for (const m of r.put) { const p = tag(m); if (!p) return { parts, put: 0, open: r.open }; done.push({ index: m.index, text: m.text, p }); }
+    if (!done.length) return { parts, put: 0, open: r.open };
+    const o = []; let last = 0; for (const s of spans.filter(s => !done.some(d => overlaps(d, s))).concat(done).sort((x, y) => x.index - y.index)) { if (s.index > last) o.push(str.slice(last, s.index)); o.push(s.p); last = endOf(s); }
+    if (last < str.length) o.push(str.slice(last)); return { parts: o, put: done.length, open: r.open };
+  }
   function makeFinder(items, lang) {
     const root = { k: new Map(), t: null }, nums = new Map(), days = new Map(), runs = new Map(), monthDays = new Map();
     let size = 0, sortedNums = null;
     const putDay = (d, it) => { if (!days.has(d)) days.set(d, it); const k = d.slice(d.indexOf('-') + 1); if (!monthDays.has(k)) monthDays.set(k, it); };
     const put = (ws, seps, o) => { let n = root; for (const w of ws) { let x = n.k.get(w); if (!x) n.k.set(w, x = { k: new Map(), t: null }); n = x; } n.t = n.t || [];
       // Aynı ilk sözcüğü paylaşan binlerce firma ("Firma 1 … A.Ş.") tek düğümde birikmesin: ad parçası için bir temsilci yeter.
-      const id = o.kind + (o.cap ? 'c' : '') + (o.order ? 'o' : '') + (o.variant ? 'v' : o.cs + o.pre + o.post) + seps.join('|'); if (n.ids && n.ids.has(id)) return; (n.ids = n.ids || new Set()).add(id);
+      const id = o.kind + (o.cap ? 'c' : '') + (o.order ? 'o' : '') + (o.strict ? 's' + o.cut : '') + (o.variant ? 'v' : o.cs + o.pre + o.post) + seps.join('|'); if (n.ids && n.ids.has(id)) return; (n.ids = n.ids || new Set()).add(id);
       n.t.push(Object.assign(o, { seps, n: ws.length })); size++; };
     const addNum = (n, it) => {
       if (!isFinite(n) || n === 0) return;
@@ -231,9 +259,19 @@
       }
       // Son güvence: gizlenen çok sözcüklü adın her sözcüğü ("Ayşe Demir" → Ayşe, Demir) tek başına da aranır. Kendiliğinden gizlenmez
       // (aynı soyadı taşıyan başka biri olabilir), ama açıkta kaldığı her yer sayısıyla ve yeriyle "bak" listesine düşer; karar kullanıcınındır.
-      if (key.length >= 2 && key.length <= 4 && key.every(w => /^\p{L}{2,}$/u.test(w) && !LEGAL.has(w))) {
+      // Kesmeli ve tireli soyadı tek birimdir: "Sean O'Brien" iki, "Mehmet Ali Can Er-Yurt" dört birim. Kesmeden önceki tek harf (O', D') tek başına aranmaz.
+      const apos = i => key[i].length === 1 && /^['’‘ʼ`´]$/.test(seps[i] || ''), starts = [...key.keys()].filter(i => !i || seps[i - 1] === ' ');
+      const nameLike = key.length <= 8 && starts.length <= 5 && key.every((w, i) => /^\p{L}+$/u.test(w) && !LEGAL.has(w) && (w.length > 1 || apos(i))) && seps.every(x => /^(?: |[-‐-―]|['’‘ʼ`´])$/.test(x));
+      if (nameLike) {
+        // Tam "Soyad, Ad" yazılışı ("Koç, Elif Su", "O'Brien, Sean", "Kaya Demir, Mehmet Ali"): bütün sözcükler yerinde, virgül tam soyadının arkasında (cut).
+        // Kesme işareti başka yazılmış tam ad ("Sean O’Brien") da böyle aranır (cut 0). İkisi de find'ın sonucuna karışmaz, "reversed" listesinde ayrı döner.
+        const n = key.length, up = ws.map(w => /\p{Lu}/u.test(v[w.a])), long = n < 4 && key.every(w => w.length > 2), all = [...key.keys()], units = starts.length;
+        for (const s of starts.slice(1)) put(all.slice(s).concat(all.slice(0, s)).map(i => key[i]), seps.slice(s).concat(' ', seps.slice(0, s - 1)), Object.assign({}, base, { pre: '', post: '', variant: true, sure: true, kind: 'order', strict: true, cut: n - s, units, long, front: starts.filter(i => i >= s).length, up: up.slice(s).concat(up.slice(0, s)) }));
+        if (units === 5 || seps.some(x => evenApos(x) === "'")) put(key, seps, Object.assign({}, base, { pre: '', post: '', variant: true, sure: true, kind: 'name', strict: true, cut: 0, units, front: 0, up, last: key[n - 1] }));
+      }
+      if (key.length >= 2 && ((key.length <= 4 && key.every(w => /^\p{L}{2,}$/u.test(w) && !LEGAL.has(w))) || (nameLike && starts.length >= 2 && starts.length <= 4))) {
         const core = Object.assign({}, base, { pre: '', post: '', variant: true, sure: false, kind: 'name', piece: true });
-        for (const w of new Set(key)) put([w], [], Object.assign({}, core, { cs: w, len: w.length })); // iki harfli ad (Su, Er, Öz) da: yalnız büyük harfle ve eksiz yazılmışsa
+        for (const w of new Set(key)) if (w.length > 1) put([w], [], Object.assign({}, core, { cs: w, len: w.length })); // iki harfli ad (Su, Er, Öz) da: yalnız büyük harfle ve eksiz yazılmışsa
       }
       // "Yıldırım İnşaat A.Ş." → "yıldırım inşaat" (aynı firma); tek sözcüğe inerse ("Yıldırım") belirsizdir.
       let n = key.length; while (n > 1 && LEGAL.has(key[n - 1])) n--;
@@ -285,14 +323,40 @@
       return any ? o : null;
     }
     function findWords(str, f, out) { const ws = wordsOf(f); walk(str, f, ws, out, false); const sp = splitWords(str, ws); if (sp) walk(str, f, sp, out, true); }
+    /**
+     * Tam ad yazılışı kesin mi: ws[i..j] gizli adın bütün sözcükleridir. Komşu sözcük başka bir ada ait olabilirse kesin değildir
+     * ("Fatma Koç, Elif Su", "Ali Er, Ferhat Kaya", "Elif, Deniz, Su" listesi): gizlenmez, bildirilir. Yoksa açık kişinin adı bozulurdu.
+     */
+    function exactName(str, ws, i, j, b, x) {
+      const upAt = p => /\p{Lu}/u.test(str[p]), a = ws[i].a, pre = str.slice(Math.max(0, a - 40), a), post = str.slice(b, b + 40);
+      if (/[\p{L}\p{N}_@]$|[\p{L}\p{N}][-‐-―'’./\\]$|(?<!\p{L})\p{Lu}\p{M}*\.[ \u00a0]*$/u.test(pre) || /^(?:[@_/\\‐-―-]|\.[\p{L}\p{N}])/u.test(post)) return false;
+      if (/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{M}'’-]*[ \u00a0]+$/u.test(pre) && x.units > 1 && !/(?<!\p{L})(?:Sayın|Bay|Bayan|Doktor|Mr|Mrs|Ms)[ \u00a0]+$/u.test(pre)) return false;
+      if (!x.cut) return !(ws[i - 1] && ws[i - 1].w === x.last && /^\s*,/.test(str.slice(ws[i - 1].b, a))); // "Taş, Su D’Arcy Taş, Ali": ortadaki "Su D’Arcy Taş" iki ayrı kişinin parçası olabilir
+      const group = (p, q) => { let any = false; for (let k = p; k < q; k++) { const u = upAt(ws[k].a); any = any || u; if (x.up[k - i] && !u) return false; } return any; };
+      if (!group(i, i + x.cut) || !group(i + x.cut, j + 1) || /^[ \u00a0]+\p{Lu}/u.test(post) || /,[^\S\n]*$/.test(pre)) return false;
+      const first = !x.long && x.front === 1 && x.cut === 1 && (w => NAMES.has(w) || AMBIG.has(w))(tl(str.slice(a, ws[i].b)));
+      if (x.units === 2 && first) return false; // "Deniz, Su aradı": iki ilk ad da olabilir. Bütün sözcükleri üç harf ve üstü olan ad (long) ters sıra kuralıyla zaten gizlenir
+      return !((x.units === 2 || first) && /^(?:[^\S\n]*,\s*|[^\S\n]+(?:ve|ile|and|&)[^\S\n]+)\p{Lu}/u.test(post));
+    }
     /** glue: sözcükler bölünmüş halde; yalnız bir ucu bölünme yerine denk gelen eşleşme alınır. */
     function walk(str, f, ws, out, glue) {
       const upAt = p => /\p{Lu}/u.test(str[p]);
       for (let i = 0; i < ws.length; i++) {
-        let node = root, best = null, piece = null;
+        let node = root, best = null, piece = null, strict = null;
         const take = m => { if (m.piece) { if (!piece || m.text.length > piece.text.length) piece = m; return; } if (!best || (m.sure && !best.sure) || (m.sure === best.sure && (m.text.length > best.text.length || (m.text.length === best.text.length && best.variant && !m.variant)))) best = m; };
         const consider = (t, j, cut, sfx) => {
           for (const x of t) {
+            if (x.strict) {
+              if (glue || (cut != null && (sfx !== 1 || cut < 3))) continue;
+              const b = cut == null ? ws[j].b : ws[j].a + cut, text = str.slice(ws[i].a, b);
+              let loose = false; const sep = q => str.slice(ws[i + q].b, ws[i + q + 1].a), comma = x.cut && /^[ \u00a0]?,[ \u00a0]{0,3}$/.test(sep(x.cut - 1));
+              if (!x.seps.every((sp, q) => (q === x.cut - 1 && comma) || joins(sep(q), sp) || (x.units === 5 && (loose = /^[ ,\u00a0]{1,3}$/.test(sep(q)))))) continue;
+              const sure = !loose && !!(comma || !x.cut) && exactName(str, ws, i, j, b, x);
+              if ((!sure && x.units < 5) || (strict && strict.sure && (!sure || strict.text.length >= text.length))) continue; // öteki kurallar sözcüklerini zaten bildirir
+              // Beş birimli adın sözcükleri tek tek aranmaz (uzun kurum adlarında gürültü olurdu): gizlenemiyorsa açıkta kalan sözcükleri bildirilir (whole).
+              strict = { index: ws[i].a, text, item: x.item, sure, kind: x.kind, variant: true, strict: true, words: x.units < 5 ? null : ws.slice(i, j + 1).map(w => ({ index: w.a, text: str.slice(w.a, Math.min(w.b, b)) })), word: sfx ? str.slice(ws[i].a, ws[j].b) : undefined };
+              continue;
+            }
             let gap = 0;
             for (let q = 0; q < x.seps.length && gap < 3; q++) { const st = f.slice(ws[i + q].b, ws[i + q + 1].a).replace(/\s+/g, ' '); gap = Math.max(gap, (x.order && /^,\s?$/.test(st)) || (x.init && /^\.\s?$/.test(st)) ? 0 : gapClass(st, x.seps[q])); }
             if (gap === 3) continue;
@@ -346,6 +410,7 @@
           if (best) break;
         }
         if (best) out.push(best);
+        if (strict) out.push(strict);
         if (piece) out.push(piece); // ayrı tutulur: kesin eşleşme sonradan geri çekilirse (ters sıra) parça yine bildirilir; çakışan zaten elenir
       }
     }
@@ -376,7 +441,7 @@
     /** Bağlantıdaki "Mavi%20K%C3%B6pr%C3%BC" çözülerek aranır; eşleşen parça asıl yerine geri bağlanır. */
     function findEncoded(self, str, out) {
       const D = decodePercent(str); if (!D) return;
-      for (const m of self.find(D.text, true)) { const a = D.at[m.index], b = D.at[m.index + m.text.length], src = str.slice(a, b); if (!/%[0-9a-f]{2}/i.test(src)) continue; out.push({ ...m, index: a, text: src, kind: m.sure ? 'url' : m.kind, own: true, word: undefined }); }
+      for (const m of self.find(D.text, true)) { if (m.strict) continue; const a = D.at[m.index], b = D.at[m.index + m.text.length], src = str.slice(a, b); if (!/%[0-9a-f]{2}/i.test(src)) continue; out.push({ ...m, index: a, text: src, kind: m.sure ? 'url' : m.kind, own: true, word: undefined }); }
     }
     return {
       size: size + nums.size + days.size, items,
@@ -408,10 +473,14 @@
         if (!out.length) return out;
         const free = out.filter(m => !skip.some(([a, b]) => m.index < b && m.index + m.text.length > a));
         const pick = (list, taken) => { let last = -1, p = 0; return list.sort((x, y) => x.index - y.index || y.text.length - x.text.length).filter(m => { const e = m.index + m.text.length; while (p < taken.length && taken[p].index + taken[p].text.length <= m.index) p++; if (m.index < last || (p < taken.length && taken[p].index < e)) return false; last = e; return true; }); };
-        const sure = settle(free.filter(m => m.sure), pick, str), byPos = l => l.sort((x, y) => x.index - y.index);
+        const byPos = l => l.sort((x, y) => x.index - y.index), sure = settle(free.filter(m => m.sure && !m.strict), pick, str);
         // Ad parçaları en son yerleşir: öteki belirsiz eşleşmelerin yerini almaz ("belirsizleri de gizle" onlara dokunmaz, almış olsa değer açıkta kalırdı).
-        const near0 = pick(free.filter(m => !m.sure && !m.piece), sure), near = near0.concat(pick(free.filter(m => m.piece), byPos(sure.concat(near0))));
-        return sure.concat(near).sort((x, y) => x.index - y.index);
+        const near0 = pick(free.filter(m => !m.sure && !m.piece && !m.strict), sure), near = near0.concat(pick(free.filter(m => m.piece), byPos(sure.concat(near0))));
+        // Belirsiz eşleşme altındaki ad parçalarını taşır: bir ucu otomatik gizlenip eşleşme bütünüyle düşerse açıkta kalanı yine bildirilir (torn).
+        const pieces = near0.length ? free.filter(p => p.piece) : [];
+        if (pieces.length) for (const m of near0) { const u = pick(pieces.filter(p => overlaps(p, m)), sure); if (u.length) m.under = u; }
+        const res = byPos(sure.concat(near)); res.reversed = pick(free.filter(m => m.strict && m.sure && !sure.some(s => covers(s, m))), []); res.whole = free.filter(m => m.strict && m.words);
+        return res;
       },
       findRaw(v) {
         if (isDate(v)) return dayHit([dayKey(v.getFullYear(), v.getMonth() + 1, v.getDate())]);
@@ -693,7 +762,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
 
     // Elle eklenen ifadeler ve anahtardaki değerler: kesin eşleşen gizlenir, belirsiz olan cands.near ile kontrole düşer.
     cands.near = [];
-    const search = (finder, prio) => { for (const m of finder.find(text)) if (m.sure) add(m.item.force ? 0 : prio, m.item.label, m.index, m.index + m.text.length, { entity: m }); else cands.near.push(m); };
+    const search = (finder, prio) => { const hits = finder.find(text); if (finder === ctx.finder) { cands.reversed = hits.reversed; cands.whole = hits.whole; } for (const m of hits) if (m.sure) add(m.item.force ? 0 : prio, m.item.label, m.index, m.index + m.text.length, { entity: m }); else cands.near.push(m); };
     search(ctx.finder, 1);
     if (!ctx.auto) return cands;
 
@@ -793,7 +862,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     }
     // Gizlenen bir sayı (Adet 1005) IBAN'ın ya da telefonun içindeki dört haneyle aynıysa numarayı bölmez: numaranın bütünü gizlenir.
     const ids = cands.filter(c => !c.entity && ID_CATS.has(c.cat));
-    if (ids.length) { const near = cands.near, keep = cands.filter(c => !(c.entity && insideId(ids, c.a, c.b, c.value))); keep.near = near; return keep; }
+    if (ids.length) { const near = cands.near, keep = cands.filter(c => !(c.entity && insideId(ids, c.a, c.b, c.value))); keep.near = near; keep.reversed = cands.reversed; keep.whole = cands.whole; return keep; }
     return cands;
   }
   /** "0532 123 45 67", "+90 532 123 45 67" ve "532.123.45.67" aynı numaradır. */
@@ -987,6 +1056,12 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       if (c.b <= c.a || taken.some(t => c.a < t.b && c.b > t.a)) continue;
       taken.push({ a: c.a, b: c.b }); accepted.push(c);
     }
+    const hits0 = Object.assign(all.near.slice(), { reversed: (all.reversed || []).filter(m => !excluded.has(m.item.key)), whole: all.whole }), rev = placeReversed(hits0, accepted.map(c => ({ index: c.a, text: text.slice(c.a, c.b) })));
+    for (const m of rev.put) {
+      const a = m.index, b = endOf(m), inside = x => x.a < b && x.b > a;
+      for (const l of [taken, accepted]) for (let i = l.length; i--;) if (inside(l[i])) l.splice(i, 1);
+      taken.push({ a, b }); accepted.push({ a, b, value: m.text, cat: m.item.label, entity: m });
+    }
     accepted.sort((x, y) => x.a - y.a);
     const free = (a, b) => !taken.some(t => a < t.b && b > t.a);
     const parts = []; let last = 0;
@@ -998,11 +1073,14 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       last = s.b;
     }
     if (last < text.length) parts.push(text.slice(last));
-    let near = all.near.filter(m => free(m.index, m.index + m.text.length) && !excluded.has(m.item.key));
+    let near = all.near.filter(m => free(m.index, endOf(m)) && !excluded.has(m.item.key));
+    // "KOÇ Elif Su": "Elif Su" ayrı bir ad diye gizlenince belirsiz eşleşme bütünüyle düşer; açıkta kalan "KOÇ" yine bildirilir.
+    const torn = rev.open.concat(all.near.filter(m => m.under && !near.includes(m) && !excluded.has(m.item.key)).flatMap(m => m.under)).filter(p => free(p.index, endOf(p)) && !excluded.has(p.item.key) && !near.some(x => overlaps(x, p)));
+    if (torn.length) near = near.concat(torn.map(p => ({ ...p, torn: true }))).sort((x, y) => x.index - y.index);
     if (near.some(m => m.piece)) { // parça: sahibi aynı satırda gizliyse tek tek, değilse sözcük başına tek özet
       const P = pieceLog(), lines = new Map();
       const hidden = a => { let h = lines.get(a); if (!h) { let b = text.indexOf('\n', a); if (b < 0) b = text.length; h = new Set(); for (const s of accepted) if (s.a < b && s.b > a) for (const w of wordSet(s.value)) h.add(w); lines.set(a, h); } return h; };
-      const keep = []; for (const m of near) { if (!m.piece) { keep.push(m); continue; } const a = text.lastIndexOf('\n', m.index - 1) + 1, h = hidden(a); P.add(m, m.index, w => h.has(w), a); }
+      const keep = []; for (const m of near) { if (!m.piece) { keep.push(m); continue; } const a = text.lastIndexOf('\n', m.index - 1) + 1, h = hidden(a); P.add(m, m.index, w => m.torn || h.has(w), a); }
       near = P.own.map(x => ({ index: x.where, text: x.value, item: { label: 'AD' }, sure: false, kind: 'piece', row: x.where })).concat(P.sums().map(e => ({ index: e.where, text: e.value, item: { label: 'AD' }, sure: false, kind: 'pieceSum', n: e.n, owners: e.owners, keys: e.keys })), keep);
     }
     if (!withSuggestions) return { parts, near };
@@ -1642,6 +1720,15 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       });
     }
 
+    // Tam "Soyad, Ad" yazılışı en son yerleşir: buraya kadar gizlenen hiçbir harfi açmaz, yalnız açık kalanı kapatır.
+    const tornAt = new Map();
+    eachOpen((os, row, r, c, v) => {
+      if ((v.p ? v.raw !== undefined || os.sc.cols[c] : typeof v !== 'string') || leftOpen(os, r, c)) return;
+      const str = v.p ? v.p.map(p => (typeof p === 'string' ? p : String(p.v))).join('') : v; // cellText değil: o baştaki boşluğu atar, hücre bozulurdu
+      const y = placeParts(str, v.p || [str], prop ? findAll(str) : finder.find(str), m => { const e = entryFor(led, m); return excluded.has(e.key) ? null : { t: e.token, v: m.text }; });
+      if (y.put) { row[c] = { p: y.parts }; stats.spread += y.put; if (!v.p) os.changed++; } if (y.open.length) tornAt.set(`${os.si},${r},${c}`, y.open);
+    });
+
     // 3. tur: gizli sütundan hesaplanan formül sonuçları (KDV = Tutar × 0,2 gerçek tutarı ele verir)
     const derived = derivedCells(book, sheetsIn);
     const near = { total: 0, list: [], cols: [], half: [] };
@@ -1707,6 +1794,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       if (v.p) log.parts(v.p); else if (typeof v === 'number') { log.open(v); log.text(cellText(os.x.sh.rows[r][c])); } else if (v instanceof Date) { if (!isNaN(v)) log.openDay(dayKey(v.getFullYear(), v.getMonth() + 1, v.getDate())); } else log.text(v);
       if (leftOpen(os, r, c)) return;
       const where = { sheet: os.name, cell: cellAt(os, r, c) };
+      for (const m of tornAt.get(`${os.si},${r},${c}`) || []) if (!allowed(m)) PB.add(m, where, () => true, os.si + ':' + r);
       if (v.p) { for (const p of v.p) { const t = typeof p === 'string' ? p : p.k === 'g' ? String(p.x) : null; if (t) judge(findAll(t), where, os, r); } }
       else if (typeof v !== 'string') {
         const shown = cellText(os.x.sh.rows[r][c]), m = checkFinder.findRaw(v); if (m) judge(inQty(os, r, c, v, [{ ...m, text: shown }]), where, os, r);
@@ -2741,6 +2829,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
     }
     const ctx = cfg.auto ? { excluded, auto: true, cats: new Set(cfg.cats || DEFAULT_CATS), finder: makeFinder([]), fullNames: allEntries(key).filter(e => e.cat === 'AD' && !e.part && e.value.includes(' ') && e.key.startsWith('AD|')).map(e => e.value) } : null;
     const wants = m => m.sure || (hideNear && !m.piece); // parça "belirsizleri de gizle" ile toptan gizlenmez: çoğu başka kişi, il ya da kurumdur
+    const torn = []; // beş birimli adın açıkta kalan sözcükleri
     /** Seçilmemiş bir metni tarar: gizlenen değerler ve (istenirse) kişisel veriler. Dönüş: parçalar ya da null. */
     const spreadParts = (s, auto = true) => {
       if (typeof s !== 'string' || !s) return null;
@@ -2753,6 +2842,8 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       }
       if (hit) { if (last < s.length) o.push(s.slice(last)); parts = o; }
       if (ctx && auto) parts = parts.flatMap(p => { if (typeof p !== 'string' || !AUTO_WORTH.test(p)) return [p]; const a = analyzeString(p, key, led, {}, false, ctx); const n = a.parts.filter(x => typeof x !== 'string').length; if (n) { hit = true; stats.auto += n; } return a.parts; });
+      const y = placeParts(s, parts, finder.find(s), m => { const e = entryFor(led, m); return excluded.has(e.key) ? null : { t: e.token, v: m.text }; });
+      if (y.put) { parts = y.parts; hit = true; stats.spread += y.put; } torn.push(...y.open);
       return hit ? parts : null;
     };
     /** Değerin tamamı gizli bir sayı ya da tarihse ve alan onu başka türde ya da yazılışta taşıyorsa ("412345.5" metni) kendi etiketini alır: geri açınca türü değişmez. */
@@ -2847,6 +2938,7 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
       for (const [q, v] of mixedOut.values()) judge(checkFinder.find(v), q, v);
     }
     for (const p in sums) { const l = sums[p]; if (l.length < 2) continue; let m = 0, q = 0; for (const [a, b] of l) { m += a; q += b; } log.sum(m, q); log.sum(Math.round(m / l.length * 100) / 100, Math.round(q / l.length * 100) / 100); }
+    for (const m of torn) if (!excluded.has(m.item.key)) PS.add(m, { path: '' }, () => true, '');
     PS.into(near);
     log.end(); return { masked: out, added: led.fresh, counts: led.counts, stats, keyUpdates, fields, leaks, near };
   }
