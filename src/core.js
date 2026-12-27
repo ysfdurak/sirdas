@@ -898,6 +898,8 @@ yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldır
             const take = [w[i]]; let j = i + 1;
             // Dört sözcük: "Mehmet Ali Can Yıldırım" üç ad bir soyaddır; ortadakiler ad değilse üçte durulur.
             while (j < w.length && (take.length < 3 || (take.length === 3 && nameish(take[1]) && (nameish(take[2]) || (nameish(w[j]) && !w[j + 1] && !m[0].includes('\t'))))) && !isStop(w[j])) take.push(w[j++]);
+            // "Burak Deniz Aktaş Doğan": iki ilk ad, iki soyadı. Üç sözcüklü okuyuşun soyadı da ("Aktaş") metnin başka yerinde yine aranır.
+            if (take.length === 4 && !nameish(take[2])) fulls.push(take.slice(0, 3).join(' '));
             const real = text.slice(off).match(new RegExp('^' + take.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[ \\t]+'), 'u'));
             if (real && (take.length > 1 || !(ascii || AMBIG.has(lw)))) name(off, real[0], take.length > 1);
             i = j; off += real ? real[0].length : take.join(' ').length; skipSpace(); continue;
