@@ -607,7 +607,7 @@ kimberly margaret donna michelle amanda melissa deborah stephanie rebecca laura 
 katherine christine debra rachel carolyn janet maria olivia heather diane julie joyce ruth lauren kelly christina joan evelyn judith andrea hannah megan cheryl jacqueline
 martha teresa gloria sara janice abigail alice sophia sophie isabella charlotte amelia mia chloe lucy ella zoe wendy fiona gemma claire louise nora naomi molly eleanor
 harriet imogen paige michael david luke lewis owen fatima omar maya priya ravi anita sanjay`.split(/\s+/));
-  const AMBIG = new Set(`han ada akın aras arslan arzu aslan atlas ay ayaz ayla aziz bahar barış bilge bora buket can cemre cennet ceylan cihan damla defne demir deniz dilek doruk
+  const AMBIG = new Set(`grace kate han ada akın aras arslan arzu aslan atlas ay ayaz ayla aziz bahar barış bilge bora buket can cemre cennet ceylan cihan damla defne demir deniz dilek doruk
 doğan dursun duru ela emel emin emir ender esin ezgi fidan fırat gönül görkem gül güneş güven hacı hakkı hatun hayati hediye hikmet hilal ilkim inci
 kader kamil kaya kudret kumsal kuzey kıymet mahir mehtap meltem mesut metin mine mutlu nail nazlı nehir neşe nilüfer nimet nur onur oya pembe polat
 poyraz reyhan rüya saadet sadık safa savaş sedef sefa serap sevgi sevinç simge su sultan tayfun temel toprak tufan tuna ufuk ulaş umut veli yalın
@@ -793,7 +793,7 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
           const sat = block.slice(1).map(row => ({ o: row.o, c: splitCells(row.s, delim[0]) })), adlar = new Map();
           if (on('AD') && delim[1] < 40) for (let i = 0; i < cols.length; i++) if (cols[i] === 'AD' || !cols[i]) {
             let n = 0, ad = 0; const h = sat.map(x => { const c = x.c[i]; if (!c || x.c.length !== cols.length) return null; const q = c.t.match(/^[\s"]*/)[0].length, v = c.t.slice(q).replace(/[\s"]+$/, ''); if (!v) return null; n++; const a = x.o + c.a + q, m = nameAt(text, a), tam = m && m.b === a + v.length; if (tam && m.own && m.n > 1) ad++; return tam ? m : null; });
-            if (cols[i] ? n > 0 : n > 2 && ad * 10 >= n * 6) { if (!cols[i]) cols[i] = 'KISI'; for (const m of h) if (m && (m.soy || (cols[i] === 'KISI' && m.n > 1))) adlar.set(m.a, m); }
+            if (cols[i] ? n > 0 : n > 2 && ad * 10 >= n * 6) { if (!cols[i]) cols[i] = 'KISI'; for (const m of h) if (m && (m.soy || m.n > 1)) adlar.set(m.a, m); }
           }
           if (cols.some(Boolean)) for (const row of block.slice(1)) {
             for (const [i, c] of splitCells(row.s, delim[0]).entries()) {
@@ -801,7 +801,7 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
               let a = c.a, b = c.b;
               while (a < b && /[\s"]/.test(row.s[a])) a++;
               while (b > a && /[\s"]/.test(row.s[b - 1])) b--;
-              const kisi = adlar.get(row.o + a); if (kisi) addName(kisi); else if (b > a && cols[i] !== 'KISI') add(10, cols[i], row.o + a, row.o + b);
+              const kisi = adlar.get(row.o + a); if (kisi) addName(kisi); if (b > a && cols[i] !== 'KISI' && !(kisi && kisi.soy)) add(10, cols[i], row.o + a, row.o + b);
             }
           }
         }
@@ -891,10 +891,11 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
     // Noktalı virgülle ya da eğik çizgiyle ayrılmış "Soyad, Ad" dizisi: "Gök, Songül; Bayram, Bilge".
     for (const m of text.matchAll(new RegExp(`${L}${NW}(?: ${NW})?, ${NW}(?: ${NW}){0,2}(?:[ ]*[;/][ ]*${NW}(?: ${NW})?, ${NW}(?: ${NW}){0,2})+(?![\\p{L}])`, 'gu'))) { let at = m.index; const l = []; for (const x of m[0].split(/[ ]*[;/][ ]*/)) { at = text.indexOf(x, at); const h = nameAt(text, at, false, true); if (h && h.soy && h.b === at + x.length) l.push(h); at += x.length; } if (l.length > 1 && l.filter(h => h.own).length * 2 >= l.length) l.forEach(h => put(h)); }
     // Cümle içinde "işlerini Bal, Damla yürütecek", satır başında "ÖZDEMİR, Ramazan söyledi". Virgülün solu da ilk ad olabiliyorsa ("Deniz, Ayşe") iki ayrı numara alır.
-    for (const m of text.matchAll(new RegExp(`(?<=^|[.!?:\\n][ ]*|[-•*][ ]|(?<![\\p{L}'’])[\\p{Ll}\\d]+ )(${NW}(?: ${NW})?), (${NW}(?: ${NW}){0,2})(?=['’]\\p{Ll}|[ ]\\p{Ll}|[.;)]?[ ]*(?:\\n|$)|[.;)])`, 'gu'))) {
+    for (const m of text.matchAll(new RegExp(`(?<=^|[.!?:\\n][ ]*|[-•*][ ]|(?<![\\p{L}'’])\\p{Lu}?[\\p{Ll}\\d]+ )(${NW}(?: ${NW})?), (${NW}(?: ${NW}){0,2})(?=['’]\\p{Ll}|[ ]\\p{Ll}|[.;)]?[ ]*(?:\\n|$)|[.;)])`, 'gu'))) {
       const s = m[1].split(' '), g = m[2].split(' '), a = m.index, c = a + m[0].length - m[2].length; if (s.some(isPlain) || g.some(isPlain) || !nameish(g[0]) || CITY_ONE.test(m[1]) || COMPANY.test(m[1])) continue;
+      const onceki = text.slice(Math.max(0, a - 30), a).match(/(?<![\p{L}'’])(\p{Lu}[\p{Ll}\d]+) $/u); if (onceki && !isPlain(onceki[1])) continue;
       const orta = /[\p{Ll}\d] $/u.test(text.slice(Math.max(0, a - 2), a)), buyuk = m[1].length > 1 && m[1] === m[1].toLocaleUpperCase('tr') && /\p{Ll}/u.test(m[2]), soy = { a, b: a + m[1].length, w: s }, ad = { a: c, b: c + m[2].length, w: g };
-      if (buyuk && (m[1].length > 3 || orta || nameish(s[0]))) put({ a, b: ad.b, soy, ad, n: 3 }); else if (nameish(s[0])) { if (s.length === 1 && g.length < 4) hits.push({ a, b: soy.b, n: 1, own: true }, { a: c, b: ad.b, n: g.length, own: true }); } else if (orta) put({ a, b: ad.b, soy, ad, n: 3 }); else ask.push(soy);
+      if (buyuk && (m[1].length > 3 || orta || nameish(s[0]))) put({ a, b: ad.b, soy, ad, n: 3 }); else if (nameish(s[0])) { if (s.length === 1 && g.length < 4) hits.push({ a, b: soy.b, n: 1, own: true }, { a: c, b: ad.b, n: g.length, own: true }); } else if (orta) put({ a, b: ad.b, soy, ad, n: 3 }); else { ask.push(soy); hits.push({ a: c, b: ad.b, n: g.length, own: true }); }
     }
     // "Kadir Hanım da (Küçükali) imzaladı": ayraçtaki soyadı.
     for (const m of text.matchAll(new RegExp(`(?:Bey|Hanım)(?: d[ae])? \\((${NW})\\)`, 'gu'))) { const a = m.index + m[0].length - m[1].length - 1, x = { a, b: a + m[1].length, n: 1, own: true }; if (!isPlain(m[1]) && !CITY_ONE.test(m[1]) && !COMPANY.test(m[1])) (nameish(m[1]) ? hits : ask).push(x); }
