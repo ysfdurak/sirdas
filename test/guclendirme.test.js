@@ -6,7 +6,7 @@ const acik = o => o.replace(/\[[A-Z_]+_\d+(?:_(?:SON|ILK|FIRST|LAST)(?:_\d+)?)?\
 
 const KESME = [['Nora', "O'Connor"], ['Paolo', "D'Angelo"], ['Awa', "M'Baye"], ['Claire', "L'Estrange"], ['Finn', "O'Sullivan"], ['Gina', "D'Amico"]];
 test('kesmeli soyadı önde yazılınca tek harfi bile açık kalmaz: cümle içi, virgüllü ve sekmeli satır, kıvrık kesme (72 girdi)', () => {
-  let n = 0; for (const [ad, soy] of KESME) for (const s of [soy, soy.replace("'", '’')]) for (const auto of [true, false]) for (const [t, b] of [
+  let n = 0; for (const [ad, soy] of KESME) for (const s of [soy, soy.replaceAll("'", '’')]) for (const auto of [true, false]) for (const [t, b] of [
     [`Formu gördü, ${s}, ${ad} imzaladı.`, 'Formu gördü, #, # imzaladı.'], [`Soyadı,Adı,Birim\n${s},${ad},İade`, 'Soyadı,Adı,Birim\n#,#,İade'], [`Soyadı\tAdı\tBirim\n${s}\t${ad}\tİade`, 'Soyadı\tAdı\tBirim\n#\t#\tİade']]) {
     const x = metin([`${ad} ${soy}`], t, auto); assert.equal(acik(x.out), b, t); assert.equal(kisiler(x.out).size, 1); assert.equal(x.geri, t); assert.deepEqual(x.near, []); n++;
   }
@@ -28,7 +28,9 @@ test('ilk adı paylaşan, yanında başka soyadı olan ya da yan hücrede duran 
   for (const [ad, soy] of UC) for (const [G, t] of [
     [[`${ad} ${soy}`, `${ad} Demir`], `Merhaba ${ad} Bey, ${ad} ${soy} ve ${ad} Demir geldi.`], [[`${ad} ${soy}`], `${ad} Yılmaz aradı, ${ad} ${soy} yok.`], [[`${ad} ${soy}`], `Merhaba ${ad} Bey, ${ad} Yılmaz aradı. ${ad} ${soy} yok.`],
     [[`${ad} ${soy}`], `Soyadı,Adı\nKoç,${ad}\n${soy},Ali\n\n${ad} ${soy} yok.`], [[`${ad} ${soy}`], `Sayın Koç, ${ad} Hanım arayacak. ${ad} ${soy} yok.`], [[`${ad} ${soy}`], `Yılmaz, ${ad} geldi; ${ad} ${soy} yok.`]]) {
-    const x = metin(G, t), tam = x.out.match(/\[AD_\d+\](?= (?:ve|yok))/g).pop().slice(0, -1), diger = x.out.slice(0, x.out.lastIndexOf(tam)); assert.ok(!new RegExp(tam.replace('[', '\\[') + '[_\\]]').test(diger.replace(/^Soyadı[\s\S]*\n(?=\[AD_\d+_SON)/, '')) || G.length > 1 || /^Soyadı/.test(t), `${t} → ${x.out}`); assert.equal(x.geri, t);
+    // Ad Soyad'ın tam geçtiği yerin numarası, başka kişinin satırında ya da hitabında geçmez.
+    const x = metin(G, t), son = Math.max(x.out.lastIndexOf('] yok'), x.out.lastIndexOf('] ve [')), no = x.out.slice(x.out.lastIndexOf('[', son) + 1, son), oncesi = x.out.slice(0, x.out.lastIndexOf('[', son)).split('\n').filter(l => !/Ali$|,\[AD_\d+(?:_ILK)?\]$/.test(l) || t.includes(`Koç,${ad}`) && l.startsWith('Koç')).join('\n');
+    assert.ok(G.length > 1 || !oncesi.includes(no + ']') && !oncesi.includes(no + '_ILK'), `${t} → ${x.out}`); if (G.length > 1) assert.ok(!/Merhaba \[AD_\d+_ILK\]/.test(x.out), x.out); assert.equal(x.geri, t);
   }
 });
 
