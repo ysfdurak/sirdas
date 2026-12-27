@@ -51,7 +51,7 @@ test('soyadı gizlenen satırda önündeki bilinmeyen ad sessiz kalmaz', () => {
 
 test('iki ilk adlı, iki soyadlı kişi bütünüyle gizlenir; üç sözcüklü okuyuşun soyadı da aranmaya devam eder', () => {
   for (const [ad, s1, s2] of [['Burak Deniz', 'Aktaş', 'Doğan'], ['Mehmet Ali', 'Tosun', 'Demir'], ['Ayşe Su', 'Berker', 'Kaya']]) { const t = `${ad} ${s1} ${s2} geldi. ${s1} Bey ve ${s2} Bey aradı.`, x = metin([], t); assert.ok(!x.out.includes(s1) && !x.out.includes(s2), x.out); assert.equal(x.geri, t); }
-  assert.match(metin([], 'Mehmet Ali Yılmaz Depo sorumlusu').out, / Depo sorumlusu$/); // dördüncü sözcük ad değilse açık kalır
+  assert.match(metin([], 'Mehmet Ali Berker Depo sorumlusu').out, / Depo sorumlusu$/); // dördüncü sözcük ad değilse açık kalır
 });
 
 test('aynı açık parça bir kez sayılır; "ER Seda" tek kişiye bağlı iki etikettir ve aynen döner', () => {
