@@ -125,7 +125,7 @@ test('sirdas-6-04: önceden duran etiket, açık bırakılan parça, yarı gizli
 });
 
 test('sirdas-7-01: sütun adından gelen etiket yanıtta boşlukla yazılsa da açılır, açılamayan bildirilir', () => {
-  const B = ['Müşteri Adı', 'Satış Temsilcisi', 'Hat', 'Hat 2 Adı', 'Hat1 Son', 'Fiyat-Adet', 'Ürün.Kod', 'Customer Name', 'First Name'], D = ['Elif Demir', 'Mavi Vana', 'Kır Boru'], deger = (i, j) => `${D[i]} ${'KLMNPRSTV'[j]}${'QWX'[i]}`;
+  const B = ['Müşteri Adı', 'Satış Temsilcisi', 'Hat', 'Hat 2 Adı', 'Hat1 Son', 'Fiyat-Adet', 'Ürün.Kod', 'Ad ve Soyad', 'First Name'], D = ['Elif Demir', 'Mavi Vana', 'Kır Boru'], deger = (i, j) => `${D[i]} ${'KLMNPRSTV'[j]}${'QWX'[i]}`;
   const k = S.newKey(), r = S.maskBook({ sheets: [S.makeSheet('S', [B, ...D.map((_, i) => B.map((_b, j) => deger(i, j)))])] }, k, { ...CFG, sheets: [{ hdr: true, include: true, cols: Object.fromEntries(B.map((_, j) => [j, { action: 'tag' }])), cells: [], holes: [] }] }); S.commit(k, r);
   const o = S.toAOA(r.sheets[0]), ac = t => { const x = S.restoreText(t, k, { lang: 'tr' }); return [S.restoredToText(x.parts), x.unknown]; };
   B.forEach((h, j) => D.forEach((_, i) => {
