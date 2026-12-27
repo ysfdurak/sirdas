@@ -352,6 +352,7 @@
      */
     function exactName(str, ws, i, j, b, x) {
       const upAt = p => /\p{Lu}/u.test(str[p]), a = ws[i].a, pre = str.slice(Math.max(0, a - 40), a), post = str.slice(b, b + 40);
+      if (x.cut && /(?:şirket|firma|marka|ürün|proje|mağaza|bölge|company|brand|product|project)(?: ad[ıi]| name)? $/iu.test(pre)) return false; // "Şirket adı Er, Kerem": söylenen kişi değil
       if (/[\p{L}\p{N}_@]$|[\p{L}\p{N}][-‐-―'’./\\]$|(?<!\p{L})\p{Lu}\p{M}*\.[ \u00a0]*$/u.test(pre) || /^(?:[@_/\\‐-―-]|\.[\p{L}\p{N}])/u.test(post)) return false;
       if (/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{M}'’-]*[ \u00a0]+$/u.test(pre) && x.units > 1 && !/(?<!\p{L})(?:Sayın|Bay|Bayan|Doktor|Mr|Mrs|Ms)[ \u00a0]+$/u.test(pre) && !introduces(pre.match(/([\p{L}\p{M}'’-]+)[ \u00a0]+$/u)[1])) return false;
       // Soyadının hemen önünde bilinen bir ilk ad var: "ali Koç, Elif Su", 'Fatma "Fato" Koç, Elif Su'. Soyadı o kişinindir; gizlenmez, bildirilir.
@@ -1010,7 +1011,8 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
       const fullNames = new Set(fulls.concat(ctx.fullNames || []));
       let dizin = null; // metindeki her sözcüğün yerleri: ad başına metni baştan taramak yerine bir kez kurulur
       const yerler = f => { if (!/^[\p{L}\p{N}]+$/u.test(f)) { const o = []; scan(new RegExp(`${L}${escLit(f)}${R}`, 'gu'), m => o.push(m.index)); return o; } if (!dizin) { dizin = new Map(); for (const m of text.matchAll(/[\p{L}\p{N}]+/gu)) { const l = dizin.get(m[0]); if (l) l.push(m.index); else dizin.set(m[0], [m.index]); } } return dizin.get(f) || []; };
-      for (const full of fullNames) {
+      // "Umut Yılmaz-Kaya" bulununca yalnız "Yılmaz" yazılan yer de açık kalmaz.
+      for (const full of [...fullNames, ...[...fullNames].filter(x => /\p{L}-[^\s]*$/u.test(x) && x.includes(' ')).map(x => x.replace(/-[^\s]*$/, ''))]) {
         const w = words(full), parent = keyOf('AD', full);
         for (const [part, word] of [['ILK', w[0]], ['SON', w[w.length - 1]]]) {
           if (word.length < 3) continue;
