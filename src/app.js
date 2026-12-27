@@ -616,7 +616,8 @@
       const pers = renderPersonal(body, r);
       if (!hidden && !s.dropped.length) { body.prepend(notice('', t('ck_nothing'))); return; }
       if (r.leaks.total) body.append(notice('', t('ck_leaks', { n: nf(r.leaks.total) }), leakItems(r.leaks), state.propagate ? [] : [[t('ck_fixProp'), () => { state.propagate = true; $('propChk').checked = true; refresh(); }]]));
-      const open = renderNear(body, r.near); if (autoOnly()) body.prepend(notice('info', t('ck_autoOnly'))); else if (!open && !r.leaks.total && !pers) body.prepend(notice('ok', t('ck_ok')));
+      const open = renderNear(body, r.near);
+      if (autoOnly()) body.prepend(notice('info', t('ck_autoOnly'))); else if (!open && !r.leaks.total && !pers) body.prepend(notice('ok', t('ck_ok')));
     } else {
       const uniq = new Set(r.parts.filter(p => typeof p !== 'string').map(p => p.t)).size;
       facts.append(fact(t('f_textHidden'), nf(hidden), t('f_textHiddenD', { n: nf(uniq) })));

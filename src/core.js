@@ -233,6 +233,7 @@
     if (last < str.length) o.push(str.slice(last)); return { parts: o, put: done.length, open: r.open };
   }
   // "Sayın Çelik, Pınar Hanım sizi arayacak": hitap edilen Çelik ile Pınar Hanım ayrı kişilerdir.
+  const SENTENCE_WORD = /^(?=\p{L}{6})(?!\p{Lu}{2}).*(?:y[aeıiuü]|n[ıiuü]|[dt][ae]n?|[ıiuü])$|^(?!\p{Lu}{2}).{8,}$/u; // "Toplantıya", "Siparişi": cümle başındaki ekli sözcük ad değildir
   const HITAP_PRE = /(?:Sayın|Sn\.|Merhaba|Sevgili|Dear)[ \u00a0]+$/u, HITAP_POST = /^[ \u00a0]+(?:Bey|Hanım)(?!\p{L})/u;
   function makeFinder(items, lang) {
     const root = { k: new Map(), t: null }, nums = new Map(), days = new Map(), runs = new Map(), monthDays = new Map();
@@ -563,7 +564,8 @@
   // Sık Türkçe ilk adlar (19 Aralık 2026: TÜİK'in il ve yıl bazında yayımladığı en sık 30 ad tabloları (genel ve yeni doğan)
   // ile yaygın adlardan derlendi). Sözcük anlamı da olan adlar AMBIG'de: yalnız arkasından büyük harfli bir sözcük gelince ad sayılır.
   // Ay ve gün adı olan adlar (Kasım, Eylül, Cuma, Şaban, Bayram) bilerek yok: "15 Kasım Pazartesi" ad sanılır.
-  const NAMES = new Set(`berker abdulbaki abdulkadir abdulkerim abdullah abdulsamet abdurrahim abdurrahman abdülkadir adem adnan ahmet akif aleyna ali almina alp alparslan alpaslan
+  const NAMES = new Set(`victor diana paula marcus felix edgar edith clara irene julian adrian dominic fraser hamish rory nina tara yvonne zara audrey beatrice bernard cecilia clive desmond doris dorothy ernest esther freya geoffrey gilbert gordon heidi hilary howard hugo ingrid isaac jasper jill jonah josephine keira leah leonard lydia mabel marjorie maureen maxwell melvin mildred nadine nathaniel neville norma penelope phoebe priscilla reginald rhys roland rosemary rupert sebastian seth sheila sylvia tessa tina ursula valerie vera wanda wilfred winifred
+berker abdulbaki abdulkadir abdulkerim abdullah abdulsamet abdurrahim abdurrahman abdülkadir adem adnan ahmet akif aleyna ali almina alp alparslan alpaslan
 alper alperen alya anıl arda asaf asel aslı atakan aybars aygül aykut aylin aynur aysel aysu aysun aytaç ayten ayşe ayşegül ayşen azade azize azra
 bahadır baran bartu batuhan batın bedriye bekir belgin belma berat berfin beril berk berkan berkay berke berna berrin betül beyza bilal birkan birol
 burak burcu burhan buse bülent bünyamin büşra cafer cahit canan caner cansu celal celalettin cem cemal cemil cemile cengiz cenk ceren cevdet ceyda
@@ -614,7 +616,7 @@ poyraz reyhan rüya saadet sadık safa savaş sedef sefa serap sevgi sevinç sim
 yaman yaprak yavuz yaz yağmur yaşar yeter yetkin yiğit yonca yüksel yıldırım yıldız zümrüt çağlar çağrı çiğdem çınar ömür öykü özgür ülkü ümit ırmak
 ışıl şafak şahin şebnem şeref şirin şükran
 adalet adil alev baki bayram coşkun çetin derin doğa ekin elmas eser evren evrim ferah gözde günay hale inan kamer medine memnune müjde nadir naz nazik nil okay satılmış
-seçkin server servet sıla tansu turan umay zafer tuğ irmak    ilgaz ılgaz rüzgar aydan scott frank jack austin jordan logan juan wayne mason roy leo harry
+seçkin  servet sıla tansu turan umay zafer tuğ irmak    ilgaz ılgaz rüzgar aydan scott frank jack austin jordan logan juan wayne mason roy leo harry
 carol victoria virginia madison mark chen wei`.split(/\s+/));
   const STOP = new Set('mah mahallesi cad caddesi sok sokak sokağı bulvarı apt apartmanı bey hanım efendi bankası bank üniversitesi hastanesi holding şirketi lojistik teknoloji yazılım sigorta ticaret sanayi yetkili ilgili müşterimiz müdürüm müdür hocam ad soyad adı soyadı telefon şehir adres tarih türkiye istanbul ankara izmir'.split(' '));
   // Türkçe harf kullanılmadan yazılan ad ("SUKRU CELIK", "Ozgur Ozturk"): yalnız tam ad biçiminde (arkasında soyadı varken) ad sayılır.
@@ -973,16 +975,16 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
       const fulls = [...new Set(yapi.filter(h => h.n > 1).map(h => h.v))], icinde = (a, b) => yapi.some(h => a < h.b && b > h.a);
       const name = (a, value, isFull) => {
         if (value.includes('\t')) { let at = a; for (const x of value.split('\t')) { const v = x.trim(); if (v) add(40, 'AD', at + x.indexOf(v), at + x.indexOf(v) + v.length); at += x.length + 1; } return; } // iki hücre: ikisi de gizlenir, tek kişi sayılmaz
-        add(isFull ? 40 : 42, 'AD', a, a + value.length); if (isFull) fulls.push(value); };
+        add(isFull ? 40 : 42, 'AD', a, a + value.length); if (isFull) fulls.push(value.replace(/\u00a0/g, ' ')); };
       const words = s => s.split(/\s+/);
       const trimStop = s => { const keep = []; for (const x of words(s)) { if (isStop(x)) break; keep.push(x); } return keep.join(' '); };
       const labelRe = new RegExp(`(?:${L}(?:Sayın|Sn\\.|Dr\\.|Av\\.|Prof\\.|Doç\\.|Uzm\\.|Op\\.)\\s+|${L}(?:Ad(?:ı)?\\s*(?:ve\\s*)?Soyad(?:ı)?|İsim|Müşteri|Hasta|Danışan|Çalışan|Personel|Yetkili|Gönderen|Alıcı|Kişi|Sorumlu)\\s*:\\s*)(${CAP}(?:[ \\t]+${CAP}){0,2})`, 'gu');
       scan(labelRe, m => { const v = trimStop(m[1]); if (v && !words(v).every(x => isPlain(x) || CITY_ONE.test(x)) && !(COMPANY.test(v) && !words(v).some(nameish))) { const a = m.index + m[0].length - m[1].length; name(a, text.slice(a, a + v.length), v.includes(' ')); } });
-      scan(new RegExp(`${L}${CAP}(?:[ \\t]+${CAP}){0,5}`, 'gu'), m => {
+      scan(new RegExp(`${L}${CAP}(?:[ \\t\\u00a0]+${CAP}){0,5}`, 'gu'), m => {
         const w = words(m[0]); let off = m.index, i = 0;
         // Sekme hücre sınırıdır: yalnız "Ad⇥Soyad" (tek sözcük, sonra soyadı) aşılır; "James Baker⇥York" içindeki York ad değildir.
         const tabStop = (take, next) => m[0].includes('\t') && (() => { const q = text.slice(off).match(new RegExp('^' + take.map(escLit).join('[ \\t]+') + '([ \\t]+)' + escLit(next), 'u')); return !!q && q[1].includes('\t') && (take.length > 1 || CITY_ONE.test(next)); })();
-        const skipSpace = () => { off += text.slice(off).match(/^[ \t]*/)[0].length; };
+        const skipSpace = () => { off += text.slice(off).match(/^[ \t\u00a0]*/)[0].length; };
         if (/(?<!\p{L})\p{Lu}['’]$/u.test(text.slice(Math.max(0, off - 3), off))) { off += w[0].length; i = 1; skipSpace(); } // "O'Connor": soyadının içindeki Connor ayrı ad değildir
         while (i < w.length) {
           const lw = tl(w[i]);
@@ -992,8 +994,9 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
             // Dört sözcük: "Mehmet Ali Can Yıldırım" üç ad bir soyaddır; ortadakiler ad değilse üçte durulur.
             while (j < w.length && (take.length < 3 || (take.length === 3 && (nameish(take[1]) || take[1].length < 5) && (nameish(take[2]) || (!w[j + 1] && !m[0].includes('\t') && !CITY_ONE.test(w[j]))))) && !isPlain(w[j]) && !tabStop(take, w[j]) && !(take.length > 1 && w[j].length < 4 && /^\p{Lu}{2,}$/u.test(w[j]) && /\p{Ll}/u.test(take[take.length - 1]) && !nameish(w[j]))) take.push(w[j++]);
             // "Burak Deniz Aktaş Doğan": iki ilk ad, iki soyadı. Üç sözcüklü okuyuşun soyadı da ("Aktaş") metnin başka yerinde yine aranır.
-            if (take.length === 4 && !nameish(take[2])) fulls.push(take.slice(0, 3).join(' '));
-            const real = text.slice(off).match(new RegExp('^' + take.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[ \\t]+'), 'u'));
+            if (take.length === 4 && j === w.length - 1 && nameish(w[j]) && !isPlain(w[j]) && !m[0].includes('\t')) take.push(w[j++]);
+            if (take.length > 3) fulls.push(take.slice(0, 3).join(' '));
+            const real = text.slice(off).match(new RegExp('^' + take.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[ \\t\\u00a0]+'), 'u'));
             if (real) { // "Oscar O'Connor", "Jack Lloyd-Webb", "Wendy MacLeod": büyük harfle süren soyadı adın parçasıdır; cümle ortasında listede olmayan ön ad da ("yerine Umay Han Ateş")
               const son = text.slice(off + real[0].length).match(/^(?:[ ]\p{Lu}['’]\p{Lu}\p{L}+|-\p{Lu}\p{L}+|\p{Lu}\p{Ll}+)(?:-\p{Lu}\p{L}+)?/u); if (son && !isPlain(son[0].slice(1))) { real[0] += son[0]; if (son[0][0] === ' ') take.push(son[0].slice(1)); }
               const on1 = i > 0 && w[i - 1], sol = on1 && !isPlain(on1) && !nameish(on1) && !CITY_ONE.test(on1) && take.length > 1 && text.slice(0, off).endsWith(on1 + ' ') && !(on1 === on1.toLocaleUpperCase('tr') && take[0] === take[0].toLocaleUpperCase('tr'));
@@ -1253,7 +1256,7 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
    */
   const apart = (m, str) => {
     if (!/[,\t\n]/.test(m.text) || !m.kind || m.kind === 'date' || m.kind === 'number' || !/\p{L}/u.test(m.text)) return false; const ters = m.turned || m.strict, pre = str.slice(Math.max(0, m.index - 40), m.index), post = str.slice(endOf(m), endOf(m) + 8);
-    if (/\n/.test(m.text)) return !!m.turned || /^ ?,/.test(post) || /\n[ \t]*[^\s\p{L}]/u.test(m.text) || /\p{Lu}[\p{L}'’-]*[ \u00a0]+$/u.test(pre); if (!ters && !/\t/.test(m.text)) return false;
+    if (/\n/.test(m.text)) return !!m.turned || /^ ?,/.test(post) || /\n[ \t]*[^\s\p{L}]/u.test(m.text) || HITAP_PRE.test(pre) || /(?:Diğer|Öbür|Öteki|Other)[ ]+$/u.test(pre); if (!ters && !/\t/.test(m.text)) return false;
     const once = pre.match(/(\p{Lu}[\p{L}'’-]*)[ \u00a0]+$/u); const sonra = str.slice(endOf(m), endOf(m) + 40).match(/^[ \u00a0]+(\p{Lu}[\p{L}'’-]*)/u); return HITAP_POST.test(post) || (ters && !!sonra && !isPlain(sonra[1])) || (!!once && (!isPlain(once[1]) || (/\t/.test(m.text) && HITAP_PRE.test(pre)))) || (!ters && /^ ?,/.test(post));
   };
   function tagsFor(led, m, excluded, str) {
@@ -1261,9 +1264,9 @@ carol victoria virginia madison mark chen wei`.split(/\s+/));
     const name = m.vague ? normValue(m.text.split(BREAKS).filter((b, i) => !(i % 2)).reverse().join(' ')) : '', e = m.vague ? led.get(m.item.label, name, 'P|?=' + clean(name)) : entryFor(led, m);
     if (excluded.has(e.key) || (e.parent && excluded.has(e.parent))) return null;
     // "Hasan Burak Berkmen" içindeki "Burak Berkmen": bitişikte bilinen bir ad daha var, başka biri olabilir. Gizli kalır, kişinin numarasını almaz.
-    if (!m.own && !e.part && m.text === str.slice(m.index, endOf(m)) && /^\p{L}+(?:[ \u00a0-]\p{L}+)+$/u.test(m.text) && !m.vague) { const once = str.slice(Math.max(0, m.index - 30), m.index).match(/(?<![\p{L}'’-])(\p{Lu}\p{L}+)[ \u00a0]$/u), sonra = str.slice(endOf(m), endOf(m) + 30).match(/^[ \u00a0](\p{Lu}\p{L}+)(?![\p{L}'’])/u), ad = q => q && nameish(q[1]) && !isPlain(q[1]);
+    if (!m.own && !e.part && m.text === str.slice(m.index, endOf(m)) && /^\p{L}+(?:[ \u00a0-]\p{L}+)+$/u.test(m.text) && !m.vague) { const once = str.slice(Math.max(0, m.index - 40), m.index).match(/(?<!\p{Lu}[\p{L}'’-]*[ \u00a0])(?<![\p{L}'’-])(\p{Lu}\p{L}+)[ \u00a0]$/u), sonra = str.slice(endOf(m), endOf(m) + 30).match(/^[ \u00a0](\p{Lu}\p{L}+)(?![\p{L}'’])/u), ad = q => q && nameish(q[1]) && !isPlain(q[1]);
       // Listede olmayan ön ad ("Boysan Hasan Tosyalı") cümle ortasında ya da yalnız addan oluşan satırda da böyledir; cümle başındaki "Siparişi Ayşe Demir aldı" değil.
-      const bilinmez = once && !m.caps && !isPlain(once[1]) && !CITY_ONE.test(once[1]) && (!/(?:^|[.!?\n])[ ]*$/u.test(str.slice(Math.max(0, m.index - once[0].length - 3), m.index - once[0].length)) || /^[ ]*(?:$|[,;\n\t])/.test(str.slice(endOf(m), endOf(m) + 6)));
+      const bilinmez = once && !m.caps && !isPlain(once[1]) && !CITY_ONE.test(once[1]) && (!/(?:^|[.!?\n])[ ]*$/u.test(str.slice(Math.max(0, m.index - once[0].length - 3), m.index - once[0].length)) || /^[ ]*(?:$|[\n\t])/.test(str.slice(endOf(m), endOf(m) + 6)) || (/^[ ]*[,;]/.test(str.slice(endOf(m), endOf(m) + 6)) && !SENTENCE_WORD.test(once[1])));
       if ((ad(once) && !m.caps) || bilinmez || (ad(sonra) && !wordSet(e.value).has(foldText(sonra[1])))) { led.counts[e.key]--; return [{ t: led.get(e.cat, m.text, 'AD|' + clean(m.text) + '\u0002').token, v: m.text }]; } }
     if (m.caps && !m.own && !e.part) { led.counts[e.key]--; const soy = m.text.slice(0, m.caps), ad = m.text.slice(m.caps + 1); return [[soy, true], [ad, false]].flatMap(([v, ilk], i) => { const p = led.piece(e, v, ilk), q = excluded.has(p.key) ? v : { t: p.token, v }; return i ? [m.text[m.caps], q] : [q]; }); } // "ER Seda" → [AD_1_SON_2] [AD_1_ILK]: yazılış aynen döner
     if (m.own || e.part || /\d/.test(m.text) || !(keepsBreak(m, str) || apart(m, str)) || BREAKS.test(e.value)) return [{ t: e.token, v: m.text }];
