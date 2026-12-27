@@ -21,7 +21,7 @@ test('kesmeli soyadı başkasının olabiliyorsa gizlenmez, "O\'Connor" bütün 
 
 const UC = [['Bahar Nur', 'Ekşioğlu'], ['Mehmet Can', 'Tosunoğlu'], ['Ilgaz Naz', 'Berker'], ['Elif Ece', 'Çınaroğlu'], ['Ali Kaan', 'Sezgin'], ['Tuğçe Su', 'Varol']];
 test('gizli kişinin tek başına geçen ilk adları gizlenir ama kendi numarasını alır: başka biri de olabilir (54 girdi)', () => {
-  for (const [ad, soy] of UC) for (const t of [`Merhaba ${ad} Bey, ${ad} ${soy} formu imzaladı.`, `İade formu ${ad} ${soy} adına.\nDün ${ad} ile konuştuk.`, `Kayıt;Not\n${ad} ${soy};bekliyor\n12;${ad} Hanım aradı`,
+  for (const [ad, soy] of UC) for (const t of [`Dün ${ad} aradı, ${ad} ${soy} formu imzaladı.`, `İade formu ${ad} ${soy} adına.\nDün ${ad} ile konuştuk.`, `Kayıt;Not\n${ad} ${soy};bekliyor\n12;${ad} aradı`,
     `${ad} ${soy} formu doldurdu. Komşu depodan ${ad} Hanım da (Duman) imzaladı.`, `${ad} ${soy} geldi. Diğer ${ad} izinliydi.`, `Kaydı alan: ${ad} ${soy}\nMüşteri: ${ad} Bey, Polat Ticaret sahibi.`, `${ad} ${soy} geldi. ${soy} Bey yarın yok.`, `Sayın ${soy}, ${ad} Hanım sizi arayacak. ${ad} ${soy} toplantıda.`, `Ekip: Pınar ${soy}, ${ad} Keskinel, ${ad} ${soy}.`]) {
     const k = S.newKey(), m = S.maskText(t, k, { lang: 'tr', auto: true, manual: [{ term: `${ad} ${soy}`, label: 'AD' }] }), K = S.keyWith(k, m), tam = [...Object.values(K.entries)].find(e => e.key.startsWith('V|')).token; let at = 0, n = 0;
     for (const p of m.parts) { const v = typeof p === 'string' ? p : p.v; if (typeof p !== 'string' && p.t.startsWith(tam) && !/^\d/.test(p.t.slice(tam.length))) { n++; assert.equal(v, `${ad} ${soy}`, `${t} → ${m.masked}`); } at += v.length; }
