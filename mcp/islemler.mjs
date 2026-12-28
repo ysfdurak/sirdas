@@ -127,6 +127,8 @@ export async function kitapOku(file, m = metin()) {
   if (TABLE.test(file)) return { sheets: [S.makeSheet(path.basename(file), S.parseTable(okuMetin(m, file)) || [])] };
   throw new Error(m.tabloDegil);
 }
+/** CSV'de alan sayısı başlıkla tutmayan satırlar (core.js › tutmayanSatir) */
+const kayikUyari = (m, book) => { const u = book.sheets.map(s => s.tutmayan).find(Boolean); return u ? m.kayik(u.n, u.ilk, u.beklenen) : undefined; };
 const ciktiYolu = (file, ek) => { const { dir, name, ext } = path.parse(file); return path.join(dir, `${name}.${ek}${ext}`); };
 
 /*
@@ -178,7 +180,7 @@ export async function basliklar(cfg, dosya) {
   const m = metin(cfg), file = izinliYol(cfg, dosya);
   if (STRUCT.test(file)) return { alanlar: S.structFields(okuMetin(m, file), structKind(file)).map(f => ({ yol: f.path, adet: f.count, tur: m.veri[f.type] })) };
   const book = await kitapOku(file, m);
-  return { sayfalar: book.sheets.map((sh, i) => ({
+  return { uyari: kayikUyari(m, book), sayfalar: book.sheets.map((sh, i) => ({
     sayfa: i + 1, gizli: sh.hidden || undefined, satir: sh.rows.length - 1,
     sutunlar: (sh.rows[0] || []).map((h, c) => {
       let n = 0, num = 0, date = 0;
@@ -267,7 +269,7 @@ export async function maskeleDosya(cfg, a) {
   if (TABLE.test(out)) {
     // Ayırıcı: .tsv'de sekme; .csv'de kaynak dosyanınki (okurken seçilenle aynı: ortak paketin ayracBul'u), bilinmiyorsa ;
     const src = TABLE.test(file) ? okuMetin(m, file) : '';
-    const d = out.endsWith('.tsv') ? '\t' : src.trim() ? S.iceAktarma.ayracBul(src) : ';';
+    const d = out.endsWith('.tsv') ? '\t' : src.trim() ? S.tabloAyraci(src) : ';';
     writeFileSync(out, S.toCSV(res.sheets.find(s => s.include), cfg.lang, d));
   }
   else if (PRESERVE.test(file) && a.bicimi_koru !== false) {
@@ -285,6 +287,7 @@ export async function maskeleDosya(cfg, a) {
   return {
     cikti: out,
     ozet: {
+      uyari: kayikUyari(m, book),
       ayri_numara: belki(res), ayni_numara: bagli(res),
       sayfa: res.sheets.filter(s => s.include).length, satir: st.rows, gizlenen_hucre: st.hidden, metin_icinde: st.spread, otomatik: st.auto,
       olceklenen: st.scaled, araliga: st.bucketed, kaydirilan_tarih: st.dated, gruplanan: st.grouped, cikarilan_sutunlar: st.dropped,
@@ -320,7 +323,7 @@ export async function geriAcDosya(cfg, a) {
   }
   const text = okuMetin(m, file);
   if (!TABLE.test(file)) { const r = S.restoreText(text, key, opts); writeFileSync(out, S.restoredToText(r.parts)); return bitti({ ...r, done: r.done + r.dates + r.nums }); }
-  const rows = S.parseTable(text) || [], d = text.trim() ? S.iceAktarma.ayracBul(text) : ';', sheet = S.sheetFor(key, rows[0] || []), cols = S.answerColumns(key, sheet, rows[0] || [], rows.slice(1), d === ',' ? 'en' : cfg.lang), t = { done: 0, unknown: new Set(), unsure: [] };
+  const rows = S.parseTable(text) || [], d = text.trim() ? S.tabloAyraci(text) : ';', sheet = S.sheetFor(key, rows[0] || []), cols = S.answerColumns(key, sheet, rows[0] || [], rows.slice(1), d === ',' ? 'en' : cfg.lang), t = { done: 0, unknown: new Set(), unsure: [] };
   const outRows = rows.map((row, r) => row.map((v, c) => { const x = S.restoreValue(v, key, { ...opts, sheet, idx: c, at: S.colName(c) + (r + 1), label: row[0], ...(r > 0 ? { col: cols[c] } : {}) }, r > 0 ? rows[0][c] : null); (x.unknown || []).forEach(u => t.unknown.add(u)); x.unsure.forEach(u => t.unsure.push({ ...u, where: S.colName(c) + (r + 1) })); t.done += x.changed; t.blocked = (t.blocked || 0) + (x.blocked || 0); return String(x.value); }));
   writeFileSync(out, outRows.map(r => r.map(v => (v.includes(d) || /["\r\n]/.test(v)) ? `"${v.replace(/"/g, '""')}"` : v).join(d)).join('\n'));
   return bitti(t);

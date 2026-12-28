@@ -214,6 +214,12 @@ with sync_playwright() as p:
         x = yeni(dil, yol); kopya_tablo(x, basliklar + '\n1|2025|40\n2|2026|95\n3|2025|70\n1|2026|12', 0, 1, 2)
         secili = x.evaluate("() => [...document.querySelectorAll('select')].map(s => s.value).filter(v => ['tag', 'scale', 'bucket', 'date'].includes(v))")
         ok(f'{yol or "tr"}: vardiya ve yıl etiketlenir, adet ölçeklenir', secili[:3] == ['tag', 'tag', 'scale'] and x.inner_text('body').count(soz) == 2)
+    # 28 Aralık 2026: alan sayısı tutmayan CSV satırı kontrol panelinde söylenir, yeşil yazı çıkmaz; sağlam dosyada çıkmaz (TR/EN).
+    for dil, yol, soz in (('tr-TR', '', '1 satırın alan sayısı başlıkla tutmuyor (ilki 3. satır'), ('en-GB', 'en/', '1 row does not match the header')):
+        for bozuk in (True, False):
+            x = yeni(dil, yol); cp = os.path.join(tmp, 'alan.csv'); open(cp, 'w', encoding='utf-8').write('Proje;Bölge;Kod\nMavi Köprü;Ege;K1\nDemir Yol;' + ('Ek;' if bozuk else '') + 'Ege;K2\nTaş Han;Ege;K3\n')
+            x.set_input_files('#file', cp); x.wait_for_timeout(700); x.click('button[data-col="0"]'); x.wait_for_timeout(500); g = x.inner_text('#checkBody')
+            ok(f'{yol or "tr"}: alan sayısı uyarısı {"var, yeşil yok" if bozuk else "yok"}', (soz in g) == bozuk and not (bozuk and x.locator('#checkBody .notice.ok').count()))
     b.close()
 print('SONUÇ:', 'hepsi geçti' if all(sonuc) else 'HATA')
 sys.exit(0 if all(sonuc) else 1)

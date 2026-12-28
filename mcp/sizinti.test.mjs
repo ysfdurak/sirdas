@@ -221,6 +221,16 @@ test('vardiya, yıl, ay sütununda önerilen işlem ölçekleme değildir; adet 
   assert.deepEqual((await I.basliklar(cfg, f)).sayfalar[0].sutunlar.map(c => c.onerilen_islem), ['tag', 'tag', 'tag', 'scale', 'scale', 'scale']);
 });
 
+test('alan sayısı başlıkla tutmayan CSV satırı başlık listesinde ve maskeleme özetinde söylenir (TR/EN), sağlam dosyada söylenmez', async () => {
+  for (const [lang, soz] of [['tr', /^1 satırın alan sayısı başlıkla tutmuyor \(ilki 3\. satır, başlıkta 3 alan\)/], ['en', /^1 row does not match .*first: row 3; header has 3/]]) {
+    const { dir, cfg: c0 } = ortam(), cfg = { ...c0, lang }, f = path.join(dir, 'a.csv'), g = path.join(dir, 'b.csv');
+    writeFileSync(f, 'Kişi;Bölge;Not\nOya Bozkurt;Ege;x\nCan;Oya Tezcan;Ege;y\nEce Er;Ege;z\n'); writeFileSync(g, 'Kişi;Bölge;Not\nOya Bozkurt;Ege;x\nEce Er;Ege\n');
+    assert.match((await I.basliklar(cfg, f)).uyari, soz); assert.equal((await I.basliklar(cfg, g)).uyari, undefined);
+    const r = await I.maskeleDosya(cfg, { dosya: f, sutunlar: [{ baslik: 'Kişi' }] }); assert.match(r.ozet.uyari, soz); assert.ok(!r.ozet.uyari.includes('Tezcan'));
+    assert.equal((await I.maskeleDosya(cfg, { dosya: g, sutunlar: [{ baslik: 'Kişi' }] })).ozet.uyari, undefined);
+  }
+});
+
 /* Tur 2 (19 Aralık, kötü niyetli yanıt): yapay zekâ ya da ona sızan bir istem, yanıta dış adrese istek atan formül koyar.
  * Geri açma etiketi gerçek değerle doldurursa dosya Excel'de açılınca değer o adrese gider. Böyle formül yazıya çevrilir. */
 test('Tur 2: yanıttaki WEBSERVICE/HYPERLINK formülü gerçek değerle açılmaz, yazıya çevrilir (CSV, Excel, metin)', async () => {

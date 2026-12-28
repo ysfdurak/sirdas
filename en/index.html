@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-3dcu651e48DXD/H27LDwAD83NK31DNsrEeAoCNnHw3k=' 'sha256-fUKBTEzfXQGk8q5QLHTlrGCUrUgpjFOi/XJxu+VOUWc=' 'sha256-DUVSuk1BwR3jYooFVEz6Jy87+Rury7n0PjzO9e/Llnk=' 'sha256-lBsCB2vwWG74jYPhxyAYKvNk8g5dzMlmDR4QCZfQ2uA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ZpUS7Y+wJMglOksLvCMw6ai6LOX+NwbE+CARo7so0OM=' 'sha256-fUKBTEzfXQGk8q5QLHTlrGCUrUgpjFOi/XJxu+VOUWc=' 'sha256-WDE8Ta8EyXadWW57A8b0bBFZnvG+hwMYQTUEocIfsrs=' 'sha256-SZc5lwlRMEY7ZiYuFCj67R4FC96iLCutYsCmruN39EY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sırdaş · Mask data before you send it to AI</title>
 <meta name="description" content="Mask the columns, rows and cells you choose in an Excel table or text before sending it to an AI, then unmask the answer. Numbers and dates are hidden without breaking the maths. Runs in your browser; nothing is sent to a server.">
@@ -10,7 +10,7 @@
 <link rel="alternate" hreflang="tr" href="https://sirdas.ysfdurak.com/">
 <link rel="alternate" hreflang="en" href="https://sirdas.ysfdurak.com/en/">
 <link rel="alternate" hreflang="x-default" href="https://sirdas.ysfdurak.com/">
-<script>(function(){try{var q=new URLSearchParams(location.search),p=q.get('lang');if(p==='tr'||p==='en'){localStorage.setItem('sirdas_dil',p);if(p==='tr')location.replace('/'+location.hash);}}catch(e){}})();</script>
+<script>(function(){try{var q=new URLSearchParams(location.search),p=q.get('lang');if(p==='tr'||p==='en'){localStorage.setItem('sirdas_dil',p);if(p==='tr')location.replace('../'+location.hash);}}catch(e){}})();</script>
 <meta property="og:type" content="website">
 <meta property="og:title" content="Sırdaş · Mask data before you send it to AI">
 <meta property="og:description" content="Mask the columns, rows and cells you choose in an Excel table or text before sending it to an AI, then unmask the answer. Numbers and dates are hidden without breaking the maths. Runs in your browser; nothing is sent to a server.">
@@ -18,10 +18,10 @@
 <meta property="og:image" content="https://sirdas.ysfdurak.com/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#14222B">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="manifest" href="/en/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/ikon/192.png">
-<link rel="stylesheet" href="/lib/fonts/fonts.css">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../ikon/192.png">
+<link rel="stylesheet" href="../lib/fonts/fonts.css">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
 </head>
 <body>
@@ -277,7 +277,7 @@ footer { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: 
       <span>SIRDAŞ</span>
       <span class="brand-r">
         <span class="local" data-t="localNote">Your data stays on this page. Masking runs in your browser and nothing is sent to a server.</span>
-        <span class="lang" id="langSwitch" role="group" aria-label="Dil / Language"><a href="/?lang=tr" lang="tr">TR</a><a href="/en/?lang=en" lang="en">EN</a></span>
+        <span class="lang" id="langSwitch" role="group" aria-label="Dil / Language"><a href="../?lang=tr" lang="tr">TR</a><a href="../en/?lang=en" lang="en">EN</a></span>
       </span>
     </div>
     <h1><button class="bigbar" id="demoBar" type="button" aria-pressed="false" data-ttl="demoTitle" title="Show or hide the masked value">[OPERASYON_1]</button> <span data-t="heroRest">never reaches the AI.</span></h1>
@@ -474,15 +474,15 @@ footer { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: 
     <a href="https://ysfdurak.com" target="_blank" rel="noopener">ysfdurak.com</a>
   </footer>
 </div>
-<script>window.SIRDAS_ENV={xlsxUrl:'/lib/xlsx.full.min.js',exceljsUrl:'/lib/exceljs.min.js',jszipUrl:'/lib/jszip.min.js',pdfUrl:'/lib/pdf.min.mjs',pdfWorkerUrl:'/lib/pdf.worker.min.mjs',workerUrl:'/src/worker.js'}</script>
-<script src="/src/ice-aktarma.js?v=1.4.0"></script>
-<script src="/src/ortak-zaman.js?v=1.4.0"></script>
-<script src="/src/core.js?v=1.4.0"></script>
-<script src="/src/ofis.js?v=1.4.0"></script>
-<script src="/src/i18n.js?v=1.4.0"></script>
-<script src="/src/app.js?v=1.4.0"></script>
-<script src="/src/geri-bildirim.js?v=1.4.0" defer data-proje="Sırdaş" data-depo="ysfdurak/sirdas"></script>
-<script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(function(){});</script>
+<script>window.SIRDAS_ENV={kok:'../'}</script>
+<script src="../src/ice-aktarma.js?v=1.4.0"></script>
+<script src="../src/ortak-zaman.js?v=1.4.0"></script>
+<script src="../src/core.js?v=1.4.0"></script>
+<script src="../src/ofis.js?v=1.4.0"></script>
+<script src="../src/i18n.js?v=1.4.0"></script>
+<script src="../src/app.js?v=1.4.0"></script>
+<script src="../src/geri-bildirim.js?v=1.4.0" defer data-proje="Sırdaş" data-depo="ysfdurak/sirdas"></script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('../sw.js').catch(function(){});</script>
 
 </body>
 </html>

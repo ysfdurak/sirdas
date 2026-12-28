@@ -21,7 +21,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 | Sunucu | Adım |
 |---|---|
-| **IIS** (Windows Server) | Zip'i açın, klasörü `C:\inetpub\wwwroot\sirdas` altına kopyalayın. Pakette gelen `web.config` güvenlik başlıklarını ve dosya türlerini (`.webmanifest`, `.wasm`, `.mjs`) ekler. IIS Yöneticisi → Siteler → Uygulama ekle. |
+| **IIS** (Windows Server) | Zip'i açın, klasörü `C:\inetpub\wwwroot\sirdas` altına kopyalayın; adres `https://sunucu/sirdas/` olur (kendi site adında ya da kökte de çalışır). Pakette gelen `web.config` güvenlik başlıklarını ve dosya türlerini (`.webmanifest`, `.wasm`, `.mjs`) ekler. IIS Yöneticisi → siteniz → `sirdas` klasörüne sağ tık → Uygulamaya Dönüştür. |
 | **nginx** | Klasörü `/var/www/sirdas` altına kopyalayın; `nginx-ornek.conf` içindeki `server` bloğunu kendi alan adınızla uyarlayın. |
 | **Apache** | Klasörü `DocumentRoot` altına kopyalayın; güvenlik başlıklarını `nginx-ornek.conf`'taki `add_header` satırlarından `Header always set` biçimine çevirin. |
 | **Yalnız deneme** | Klasörde `python -m http.server 8000` → `http://localhost:8000` (kalıcı kullanım için değil). |
