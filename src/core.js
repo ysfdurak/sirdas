@@ -21,7 +21,7 @@
   else root.Sirdas = api;
 })(typeof self !== 'undefined' ? self : this, function (IA) {
   'use strict';
-  const VERSION = '1.3.11';
+  const VERSION = '1.4.0';
 
   /* ---------------- 1. Metin yardımcıları ---------------- */
   const TR_LOW = /[I\x80-\uffff]/; // yalnız bunlar Türkçe küçültmede farklı davranır; öteki metin hızlı yoldan geçer
