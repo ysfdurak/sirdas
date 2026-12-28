@@ -209,6 +209,11 @@ with sync_playwright() as p:
     pg2.set_input_files('#file', {'name': 'sales.csv', 'mimeType': 'text/csv', 'buffer': b'Customer,Amount\nAcme,"1,234.50"\nBolt,99.00\n'})
     pg2.get_by_text('Acme').first.wait_for(state='attached'); pg2.wait_for_timeout(600)
     ok('açılışta hemen dosya açınca hata yok, örnek cevap kalmıyor', not hata2 and not pg2.input_value('#reply').strip())
+    # 27 Aralık 2026: vardiya, yıl gibi sınıf sütununda ölçekleme önerilmez; adet ölçeklenir (TR/EN).
+    for dil, yol, basliklar, soz in (('tr-TR', '', 'Vardiya|Yıl|Adet', 'sınıf ya da takvim'), ('en-GB', 'en/', 'Shift|Year|Quantity', 'Class or calendar')):
+        x = yeni(dil, yol); kopya_tablo(x, basliklar + '\n1|2025|40\n2|2026|95\n3|2025|70\n1|2026|12', 0, 1, 2)
+        secili = x.evaluate("() => [...document.querySelectorAll('select')].map(s => s.value).filter(v => ['tag', 'scale', 'bucket', 'date'].includes(v))")
+        ok(f'{yol or "tr"}: vardiya ve yıl etiketlenir, adet ölçeklenir', secili[:3] == ['tag', 'tag', 'scale'] and x.inner_text('body').count(soz) == 2)
     b.close()
 print('SONUÇ:', 'hepsi geçti' if all(sonuc) else 'HATA')
 sys.exit(0 if all(sonuc) else 1)

@@ -74,7 +74,8 @@ test('M6: gizli sayıdan formülle hesaplanan sonuç bildirilir (zincir, başka 
   const r = S.maskBook(b, S.newKey(), cfg);
   assert.deepEqual(r.near.list.filter(x => x.kind === 'formula').map(x => x.where.sheet + x.where.cell), ['VeriC2', 'VeriD2', 'ÖzetB2']);
   const h = S.maskBook(b, S.newKey(), { ...cfg, hideNear: true });
-  assert.ok(green(h)); assert.ok(!/82469|494814|777/.test(JSON.stringify(h.sheets.map(s => S.toAOA(s)))));
+  // Bütün sayı olarak aranır: rastgele katsayıyla çarpılan tutarın içinde "777" geçebilir (katsayıların %0,5'inde test boşuna kırılıyordu).
+  assert.ok(green(h)); assert.ok(!/(?<![\d.])(?:82469|494814|777)(?![\d.])/.test(JSON.stringify(h.sheets.map(s => S.toAOA(s)))));
   const metin = S.maskBook(b, S.newKey(), { sheets: [{ hdr: true, cols: { 0: tag } }, {}], propagate: true });
   assert.ok(green(metin), 'gizli sütuna bağlı olmayan formül uyarı vermez');
 });

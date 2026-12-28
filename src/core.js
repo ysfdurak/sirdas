@@ -755,6 +755,32 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     for (const v0 of values || []) { const v = cellText(v0).replace(/\s/g, ''); if (!v || !/^\d+$/.test(v)) continue; n++; if (validTCKN(v) || validVKN(v)) id++; }
     return n > 0 && id / n >= 0.7;
   }
+  /*
+   * Sınıf ve takvim sütunları (27 Aralık 2026): sayı yazılı ama ölçü değildir, katsayıyla çarpılınca anlamsız olur (vardiya 2 → 1,62; yıl 2025 → 1640,25).
+   * Başlığın SON sözcüğü türü söyler ("Üretim Yılı" yıldır, "Yıl Toplamı" ve "Vardiya Süresi" değildir); değerler de o türe uymalıdır.
+   * Değer: [en az, en çok]. ym: 202601 gibi yıl-ay da geçerli. sure: aynı sözcük süre de anlatır ("İzin Günü", "Kıdem Yılı"); yalnız tek başına ya da SINIF_ON sözcükleriyle sınıf sayılır.
+   */
+  const SINIF_TUR = [
+    [/^(?:vardiya|vardiyasi|shift)$/, 0, 20], [/^(?:sira|sirasi|sequence|seq)$/, 0, 1e6], [/^(?:kat|kati|floor)$/, -9, 200], [/^(?:hat|hatti|line)$/, 0, 200],
+    [/^(?:koridor|koridoru|aisle|raf|rafi|rampa|rampasi|peron|peronu|dock|grup|grubu|group|sinif|sinifi|class)$/, 0, 999],
+    [/^(?:yil|yili|year)$/, 1900, 2100], [/^(?:donem|donemi|period)$/, 1900, 2100, 'ym'], [/^(?:ceyrek|ceyregi|quarter)$/, 1, 4],
+    [/^(?:ay|ayi|month)$/, 1, 12, 'ym', 'sure'], [/^(?:hafta|haftasi|week)$/, 1, 53, 'ym', 'sure'], [/^(?:gun|gunu|day)$/, 1, 31, '', 'sure'], [/^(?:saat|saati|hour)$/, 0, 24, '', 'sure']
+  ];
+  const SINIF_ON = new Set('siparis sevk sevkiyat fatura kayit islem giris cikis kabul yukleme satis baslangic bitis rapor tarih takvim mali yil yilin ayin hafta haftanin gunun order ship shipping invoice sales start end report date calendar fiscal week month year of the'.split(' '));
+  /** Sütun vardiya, yıl, ay, kat, hat gibi bir sınıf mı? Değerlerin en az %95'i o türün aralığında tam sayı olmalı. */
+  function classColumn(header, values, raws) {
+    let w = headWords(String(header || '').replace(/\([^)]*\d[^)]*\)/g, ' ')); const of = w.indexOf('of'); if (of > 0) w = w.slice(of).concat(w.slice(0, of)); // "Week of Year" haftadır
+    const tur = w.length && SINIF_TUR.find(x => x[0].test(w[w.length - 1])); if (!tur) return false;
+    const on = w.slice(0, -1), [, az, cok, ym, sure] = tur;
+    if (sure ? !on.every(x => SINIF_ON.has(x)) : on.some(x => QTY_HEAD.has(x))) return false;
+    let num = 0, uyan = 0;
+    (values || []).forEach((v0, i) => {
+      const v = cellText(v0), raw = raws ? raws[i] : undefined; if (!v || isTotal(v)) return;
+      const p = typeof raw === 'number' ? { n: raw } : parseNumber(v); if (!p) return; num++;
+      if (Number.isInteger(p.n) && ((p.n >= az && p.n <= cok) || (ym && p.n >= 190001 && p.n <= 210053 && p.n % 100 >= 1 && p.n % 100 <= 53))) uyan++;
+    });
+    return num > 0 && uyan / num >= 0.95;
+  }
   function suggestAction(header, values, raws) {
     let n = 0, num = 0, date = 0, pct = 0, ints = 0, seq = 0, prev = null;
     values.forEach((v0, i) => {
@@ -771,6 +797,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     // bilinen tek bir değer (ör. bir maliyet) katsayıyı, katsayı da bütün kimlik numaralarını verir (MCP turu, 19 Aralık 2026).
     if (identityColumn(header, values)) return 'tag';
     if (pct / n >= 0.7) return 'bucket';
+    if (classColumn(header, values, raws)) return 'tag';
     if (ints === num && (headWords(header || '').some(w => CODE_HEAD.test(w)) || (ints >= 4 && seq === ints - 1))) return 'tag';
     return 'scale';
   }
@@ -3673,7 +3700,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     VERSION, CATS, DEFAULT_CATS, EN_TOKEN,
     tl, clean, slug, colName, normHeader, foldText, makeFinder, decodeText, parseJSON, stringifyJSON,
     validTCKN, validVKN, validIBAN, luhn, isCodeLike,
-    suggestColumns, openPersonal, openPersonalFields, suggestAction, identityColumn, newKey, randomFactor, checkFactor, setFactor, upgradeKey, mergeKeys, keyClashes, commit, keyWith, allEntries,
+    suggestColumns, openPersonal, openPersonalFields, suggestAction, classColumn, identityColumn, newKey, randomFactor, checkFactor, setFactor, upgradeKey, mergeKeys, keyClashes, commit, keyWith, allEntries,
     maskText, tabanAdlari, onlyAuto, textNear, maskBook, toAOA, toTSV, numText, toCSV, cellValue, partsToText,
     restoreText, riskyFormula, tokenIndex, spreadList, answerColumns, headAt, sentHead, sheetFor, restoreValue, restoreSerial, restoreFormula, restoredToText, dateOrder, isPct, isTotal,
     parseNumber, formatNumber, parseDate, formatDate, fmtLocal, addDays, niceStep, bucketLabel,

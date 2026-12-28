@@ -215,6 +215,12 @@ test('Tur 2: basliklar, sonucu kaydedilmemiş formül hücresi olan örnek tablo
   assert.deepEqual(h.sayfalar[0].sutunlar.map(c => c.baslik), ['Operasyon', 'Tarih', 'Tutar', 'Not']);
 });
 
+test('vardiya, yıl, ay sütununda önerilen işlem ölçekleme değildir; adet ve tutar ölçeklenir', async () => {
+  const { dir, cfg } = ortam(), f = path.join(dir, 'vardiya.csv');
+  writeFileSync(f, 'Vardiya;Yıl;Ay;Adet;Tutar;Vardiya Süresi\n1;2025;3;40;1950;8\n2;2026;4;95;2010;7\n1;2025;12;2;1990;8\n');
+  assert.deepEqual((await I.basliklar(cfg, f)).sayfalar[0].sutunlar.map(c => c.onerilen_islem), ['tag', 'tag', 'tag', 'scale', 'scale', 'scale']);
+});
+
 /* Tur 2 (19 Aralık, kötü niyetli yanıt): yapay zekâ ya da ona sızan bir istem, yanıta dış adrese istek atan formül koyar.
  * Geri açma etiketi gerçek değerle doldurursa dosya Excel'de açılınca değer o adrese gider. Böyle formül yazıya çevrilir. */
 test('Tur 2: yanıttaki WEBSERVICE/HYPERLINK formülü gerçek değerle açılmaz, yazıya çevrilir (CSV, Excel, metin)', async () => {
