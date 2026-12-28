@@ -152,8 +152,8 @@
   const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
   const loadScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); });
   async function needOfis() {
-    if (!window.JSZip) await loadScript('/lib/jszip.min.js');
-    if (!window.ExcelJS) await loadScript('/lib/exceljs.min.js');
+    if (!window.JSZip) await loadScript('../lib/jszip.min.js');
+    if (!window.ExcelJS) await loadScript('../lib/exceljs.min.js');
     O.init({ ExcelJS: window.ExcelJS, JSZip: window.JSZip });
   }
 

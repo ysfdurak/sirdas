@@ -288,7 +288,7 @@
         // Tam "Soyad, Ad" yazılışı ("Koç, Elif Su", "O'Brien, Sean", "Kaya Demir, Mehmet Ali"): bütün sözcükler yerinde, virgül tam soyadının arkasında (cut).
         // Kesme işareti başka yazılmış tam ad ("Sean O’Brien") da böyle aranır (cut 0). İkisi de find'ın sonucuna karışmaz, "reversed" listesinde ayrı döner.
         const n = key.length, up = ws.map(w => /\p{Lu}/u.test(v[w.a])), long = n < 4 && key.every(w => w.length > 2), kesme = starts.length === 2 && seps.some(x => evenApos(x) === "'") && starts.every((s, q) => key.slice(s, starts[q + 1]).join('').length > 2), all = [...key.keys()], units = starts.length;
-        for (const s of starts.slice(1)) put(all.slice(s).concat(all.slice(0, s)).map(i => key[i]), seps.slice(s).concat(' ', seps.slice(0, s - 1)), Object.assign({}, base, { pre: '', post: '', variant: true, sure: true, kind: 'order', strict: true, cut: n - s, units, long, kesme, front: starts.filter(i => i >= s).length, up: up.slice(s).concat(up.slice(0, s)) }));
+        for (const s of starts.slice(1)) put(all.slice(s).concat(all.slice(0, s)).map(i => key[i]), seps.slice(s).concat(' ', seps.slice(0, s - 1)), Object.assign({}, base, { pre: '', post: '', variant: true, sure: true, kind: 'order', strict: true, cut: n - s, units, long, kesme, tire: seps.slice(s, n - 1).some(x => x !== ' '), front: starts.filter(i => i >= s).length, up: up.slice(s).concat(up.slice(0, s)) }));
         if (units === 5 || seps.some(x => evenApos(x) === "'")) put(key, seps, Object.assign({}, base, { pre: '', post: '', variant: true, sure: true, kind: 'name', strict: true, cut: 0, units, front: 0, up, last: key[n - 1] }));
       }
       if (key.length >= 2 && ((key.length <= 4 && key.every(w => /^\p{L}{2,}$/u.test(w) && !LEGAL.has(w))) || (nameLike && starts.length >= 2 && starts.length <= 4))) {
@@ -359,15 +359,18 @@
       const before = x.cut && pre.match(/(?<![\p{L}\p{N}'’-])(\p{L}{3,})[ \u00a0]+(?:["“(][\p{L} .]{1,20}["”)][ \u00a0]+)?$/u); if (before && NAMES.has(tl(before[1]))) return false;
       if (!x.cut) return !(ws[i - 1] && ws[i - 1].w === x.last && /^\s*,/.test(str.slice(ws[i - 1].b, a))); // "Taş, Su D’Arcy Taş, Ali": ortadaki "Su D’Arcy Taş" iki ayrı kişinin parçası olabilir
       const group = (p, q) => { let any = false; for (let k = p; k < q; k++) { const u = upAt(ws[k].a); any = any || u; if (x.up[k - i] && !u) return false; } return any; };
-      if (!group(i, i + x.cut) || !group(i + x.cut, j + 1) || /^[ \u00a0]+\p{Lu}/u.test(post) || (/,[^\S\n]*$/.test(pre) && !(x.kesme && !otherName(pre)))) return false;
+      if (!group(i, i + x.cut) || !group(i + x.cut, j + 1) || /^[ \u00a0]+\p{Lu}/u.test(post) || (/,[^\S\n]*$/.test(pre) && !((x.kesme || x.tire) && !otherName(pre)) && !isSozu(pre))) return false;
       if (x.kesme) return true; // "onayladı, D’Arcy, Emily imzaladı", "O'Brien,Rachel,Depo": kesmeli soyadı iki ilk ad olarak okunamaz
+      if (x.tire && isSozu(pre)) return true; // "Onaylayan, Öz-Kaya, Emily, Depo"
       const caps = str.slice(a, ws[i + x.cut - 1].b), given = str.slice(ws[i + x.cut].a, b), soyad = caps.length > 1 && caps === caps.toLocaleUpperCase('tr') && /\p{Ll}/u.test(given); // "DEMİR, Su": soyadı büyük yazılmış, iki ilk ad değildir
       const first = !x.long && !soyad && !recordLine(str, a, b) && x.front === 1 && x.cut === 1 && (w => NAMES.has(w) || AMBIG.has(w))(tl(str.slice(a, ws[i].b)));
       if (x.units === 2 && first) return false; // "Deniz, Su aradı": iki ilk ad da olabilir. Bütün sözcükleri üç harf ve üstü olan ad (long) ters sıra kuralıyla zaten gizlenir
       return !((x.units === 2 || first) && /^(?:[^\S\n]*,\s*|[^\S\n]+(?:ve|ile|and|&)[^\S\n]+)\p{Lu}/u.test(post));
     }
     /** Virgülden önceki sözcük başka birinin adı olabilir mi ("Elif Taylan, O'Brien, Taylan Can")? Küçük harfli ya da sıradan sözcük ("onayladı,", "Depo,") ad değildir. */
-    const otherName = pre => { const m = pre.match(/(\p{Lu}[\p{L}'’-]*)["” ]*,["“ \u00a0]*$/u); return !!m && !isPlain(m[1]); };
+    const otherName = pre => { const m = pre.match(/(\p{Lu}[\p{L}'’-]*)["” ]*,["“ \u00a0]*$/u); return !!m && !isPlain(m[1]) && !isSozu(pre); };
+    /** Virgülden önceki sözcük kişi değil iş sözü mü: "Onayladı, O'Brien, Emily", "Kontrol Eden, …". Büyük harfle başlasa da ad değildir. */
+    const isSozu = pre => { const m = pre.match(/(?<![\p{L}'’-])(\p{L}+)[ \u00a0]*,["“ \u00a0]*$/u); return !!m && isSozcugu(m[1]); };
     /** "ER Seda": virgül yok ama soyadı bütünüyle büyük, ilk ad değil; resmî yazılışta soyadı önde demektir. */
     const comma0 = q => /[,\t]/.test(q);
     const capsFirst = (str, ws, i, cut, b) => { const soy = str.slice(ws[i].a, ws[i + cut - 1].b), ad = str.slice(ws[i + cut].a, b); return soy.length > 1 && soy === soy.toLocaleUpperCase('tr') && /^\p{Lu}\p{M}*\p{Ll}/u.test(ad) && !/ \p{Lu}{2}/u.test(ad); };
@@ -644,6 +647,9 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
   /** Arkasından kişi gelen söz: "TESLİM ALAN ER, İBRAHİM", "Sonra SU, Ebru aradı". "Bölge", "Marka", "Sıra" gibi arkasından başka şey de gelen söz sayılmaz. */
   const BEFORE_NAME = new Set('alan eden veren onaylayan hazırlayan imzalayan şahit tanık müşteri personel çalışan yetkili sorumlu katılanlar katılımcılar gönderen alıcı kimden kime sayın merhaba selam sonra önce dün bugün yarın ayrıca ancak customer employee attendees present witness from to dear hello hi by then'.split(' '));
   const introduces = w => BEFORE_NAME.has(tl(w)) || BEFORE_NAME.has(w.toLowerCase()) || (ROLE_END.test(tl(w)) && !nameish(w));
+  /** Yapılan işi ya da rolü söyleyen sözcük: "Onayladı", "Hazırlayan", "Approved", "Müdürü". Meslek adı (Terzi, Kaptan) soyadı da olduğundan ve ilk ad olarak bilinen söz sayılmaz. */
+  const IS_SOZU = /^(?:\p{L}+(?:l[ae]d[ıi]|l[ae]y[ae]n|l[ae]m[ıi]ş|l[ae]nd[ıi])|etti|eden|verdi|veren|aldı|alan|yaptı|yapan|gönderdi|gönderen|yazdı|çizdi|gördü|bildirdi|bildiren|onay|onayı|imza|imzası|kontrol|kontrolü|by|(?:approv|review|check|sign|prepar|verifi|submitt|receiv|deliver|inspect|issu|complet|confirm|report|authori[sz]|creat|updat|count|pick|pack|load|request|assign|accept|reject)ed|(?:approv|review|prepar|inspect|audit)(?:er|or)|signatory)$/u;
+  const isSozcugu = w => !nameish(w) && [tl(w), w.toLowerCase()].some(x => IS_SOZU.test(x) || ROLE_END.test(x));
   const ROLE_END = /^(?:uzmanı|müdürü|yöneticisi|şefi|amiri|lideri|operatörü|elemanı|koordinatörü|direktörü|temsilcisi|asistanı|mühendisi|teknisyeni|danışmanı|başkanı|yardımcısı|memuru|görevlisi|sorumlusu|analisti|teknikeri|ustabaşı|formeni|bakıcısı|hemşiresi|öğretmeni|şoförü|sekreteri|satınalmacı|manager|analyst|planner|inspector|clerk|secretary|administrator|driver|specialist|supervisor|officer|coordinator|director|engineer|assistant|operator|technician|consultant|representative)$/;
   /** "Ad olabilir" diye sorulmayacak ikili ya da üçlü: bütün sözcükleri sıradan ya da son sözcüğü unvan ("Satın Alma Uzmanı"); içinde bilinen ad varsa yine sorulur. */
   const notName = v => { const w = v.split(/\s+/); return w.every(isPlain) || (!v.includes('\t') && ROLE_END.test(tl(w[w.length - 1])) && !w.some(nameish)) || (!v.includes('\t') && ROLE_END.test(w[w.length - 1].toLowerCase()) && !w.some(nameish)); };
@@ -928,8 +934,13 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     if (text.includes(', ')) for (const m of text.matchAll(new RegExp(`(?<=^|[.!?:\\n][ ]*|[-•*][ ]|(?<![\\p{L}'’])\\p{Lu}?[\\p{Ll}\\d]+ )(${NW}(?: ${NW})?), (${NW}(?: ${NW}){0,2})(?=['’]\\p{Ll}|[ ]\\p{Ll}|[.;)]?[ ]*(?:\\n|$)|[.;)])`, 'gu'))) {
       const s = m[1].split(' '), g = m[2].split(' '), a = m.index, c = a + m[0].length - m[2].length; if (s.some(isPlain) || g.some(isPlain) || !nameish(g[0]) || CITY_ONE.test(m[1]) || COMPANY.test(m[1])) continue;
       const onceki = text.slice(Math.max(0, a - 30), a).match(/(?<![\p{L}'’])(\p{Lu}[\p{Ll}\d]+) $/u); if (onceki && !isPlain(onceki[1])) continue;
-      const orta = /[\p{Ll}\d] $/u.test(text.slice(Math.max(0, a - 2), a)), buyuk = m[1].length > 1 && m[1] === m[1].toLocaleUpperCase('tr') && /\p{Ll}/u.test(m[2]), soy = { a, b: a + m[1].length, w: s }, ad = { a: c, b: c + m[2].length, w: g };
+      const orta = /[\p{Ll}\d] $/u.test(text.slice(Math.max(0, a - 2), a)) || (/^[OD]['’]\p{Lu}/u.test(m[1]) && isSozcugu((text.slice(Math.max(0, a - 30), a).match(/(\p{L}+)[ ]?:[ ]*$/u) || ['', ''])[1])), buyuk = m[1].length > 1 && m[1] === m[1].toLocaleUpperCase('tr') && /\p{Ll}/u.test(m[2]), soy = { a, b: a + m[1].length, w: s }, ad = { a: c, b: c + m[2].length, w: g };
       if (buyuk && (m[1].length > 3 || orta || nameish(s[0]))) put({ a, b: ad.b, soy, ad, n: 3 }); else if (nameish(s[0])) { if (s.length === 1 && g.length < 4) hits.push({ a, b: soy.b, n: 1, own: true }, { a: c, b: ad.b, n: g.length, own: true }); } else if (orta) put({ a, b: ad.b, soy, ad, n: 3 }); else { ask.push(soy); hits.push({ a: c, b: ad.b, n: g.length, own: true }); }
+    }
+    // "Onayladı, O'Brien, Emily", "Hazırlayan, D’Arcy, Elif Su": iş sözünden sonra kesmeli soyadı ve ilk ad.
+    if (/,/.test(text) && /[OD]['’]\p{Lu}/u.test(text)) for (const m of text.matchAll(new RegExp(`(?<![\\p{L}'’-])(\\p{L}+)[ ]?[,:][ ]?([OD]['’]\\p{Lu}\\p{L}+(?:-\\p{Lu}\\p{L}+)?),[ ]?(${NW}(?: ${NW}){0,2})(?![\\p{L}])`, 'gu'))) {
+      const g = m[3].split(' '), b = m.index + m[0].length, a = b - m[3].length - m[0].slice(0, -m[3].length).match(/\p{L}['’][\p{L}-]+,[ ]?$/u)[0].length;
+      if (isSozcugu(m[1]) && nameish(g[0]) && !g.some(isPlain) && !COMPANY.test(m[2]) && !hits.some(h => h.a < b && h.b > a)) put({ a, b, soy: { a, b: a + m[2].length, w: [m[2]] }, ad: { a: b - m[3].length, b, w: g }, n: 1 + g.length });
     }
     // "Kadir Hanım da (Küçükali) imzaladı": ayraçtaki soyadı.
     if (text.includes(' (')) for (const m of text.matchAll(new RegExp(`(?:Bey|Hanım)(?: d[ae])? \\((${NW})\\)`, 'gu'))) { const a = m.index + m[0].length - m[1].length - 1, x = { a, b: a + m[1].length, n: 1, own: true }; if (!isPlain(m[1]) && !CITY_ONE.test(m[1]) && !COMPANY.test(m[1])) (nameish(m[1]) ? hits : ask).push(x); }

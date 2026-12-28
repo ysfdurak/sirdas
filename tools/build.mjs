@@ -46,26 +46,26 @@ const META = {
 const CSP = "default-src 'self'; script-src 'self' @OZETLER; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
 
 function sitePage(lang) {
-  const m = META[lang];
+  const m = META[lang], K = lang === 'en' ? '../' : './'; // göreli kök: uygulama alt klasörde de (sunucu/sirdas/) çalışır
   let body = src.replace(/<title[^>]*>.*?<\/title>\n?/, '').replace(/<meta name="claude:viewport-fit-sides"[^>]*>\n?/, '');
   body = translate(body, lang);
-  body = body.replace('<!--@FONTS-->\n', '');
-  body = body.replace('<!--@SCRIPTS-->', `<script>window.SIRDAS_ENV={xlsxUrl:'/lib/xlsx.full.min.js',exceljsUrl:'/lib/exceljs.min.js',jszipUrl:'/lib/jszip.min.js',pdfUrl:'/lib/pdf.min.mjs',pdfWorkerUrl:'/lib/pdf.worker.min.mjs',workerUrl:'/src/worker.js'}</script>
-<script src="/src/ice-aktarma.js?v=${VERSION}"></script>
-<script src="/src/ortak-zaman.js?v=${VERSION}"></script>
-<script src="/src/core.js?v=${VERSION}"></script>
-<script src="/src/ofis.js?v=${VERSION}"></script>
-<script src="/src/i18n.js?v=${VERSION}"></script>
-<script src="/src/app.js?v=${VERSION}"></script>
-<script src="/src/geri-bildirim.js?v=${VERSION}" defer data-proje="Sırdaş" data-depo="ysfdurak/sirdas"></script>
-<script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(function(){});</script>`);
+  body = body.replace('<!--@FONTS-->\n', '').replace('href="/?lang=tr"', `href="${K}?lang=tr"`).replace('href="/en/?lang=en"', `href="${K}en/?lang=en"`);
+  body = body.replace('<!--@SCRIPTS-->', `<script>window.SIRDAS_ENV={kok:'${K}'}</script>
+<script src="${K}src/ice-aktarma.js?v=${VERSION}"></script>
+<script src="${K}src/ortak-zaman.js?v=${VERSION}"></script>
+<script src="${K}src/core.js?v=${VERSION}"></script>
+<script src="${K}src/ofis.js?v=${VERSION}"></script>
+<script src="${K}src/i18n.js?v=${VERSION}"></script>
+<script src="${K}src/app.js?v=${VERSION}"></script>
+<script src="${K}src/geri-bildirim.js?v=${VERSION}" defer data-proje="Sırdaş" data-depo="ysfdurak/sirdas"></script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('${K}sw.js').catch(function(){});</script>`);
   const redirect = lang === 'tr'
-    ? `<script>(function(){try{var q=new URLSearchParams(location.search),p=q.get('lang'),k='sirdas_dil',git=function(){q.delete('lang');var s=q.toString();location.replace('/en/'+(s?'?'+s:'')+location.hash);};
+    ? `<script>(function(){try{var q=new URLSearchParams(location.search),p=q.get('lang'),k='sirdas_dil',git=function(){q.delete('lang');var s=q.toString();location.replace('en/'+(s?'?'+s:'')+location.hash);};
 if(p==='tr'||p==='en'){localStorage.setItem(k,p);if(p==='en')git();return;}
 if(/bot|crawl|spider|slurp|lighthouse/i.test(navigator.userAgent))return;
 var s=localStorage.getItem(k);if(s==='en'){git();return;}
 if(!s&&!(navigator.languages||[navigator.language]).some(function(l){return /^tr/i.test(l||'');}))git();}catch(e){}})();</script>`
-    : `<script>(function(){try{var q=new URLSearchParams(location.search),p=q.get('lang');if(p==='tr'||p==='en'){localStorage.setItem('sirdas_dil',p);if(p==='tr')location.replace('/'+location.hash);}}catch(e){}})();</script>`;
+    : `<script>(function(){try{var q=new URLSearchParams(location.search),p=q.get('lang');if(p==='tr'||p==='en'){localStorage.setItem('sirdas_dil',p);if(p==='tr')location.replace('../'+location.hash);}}catch(e){}})();</script>`;
   const sayfa = `<!DOCTYPE html>
 <html lang="${lang}">
 <head>
@@ -86,10 +86,10 @@ ${redirect}
 <meta property="og:image" content="${SITE}/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#14222B">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="manifest" href="${lang === 'en' ? '/en/' : '/'}manifest.webmanifest">
-<link rel="apple-touch-icon" href="/ikon/192.png">
-<link rel="stylesheet" href="/lib/fonts/fonts.css">
+<link rel="icon" href="${K}favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="${K}ikon/192.png">
+<link rel="stylesheet" href="${K}lib/fonts/fonts.css">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
 </head>
 <body>
