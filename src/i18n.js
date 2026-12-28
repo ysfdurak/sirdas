@@ -180,6 +180,7 @@ const STR = {
     img_more: '+{n} yer daha',
     imgGo: 'Metinde bu yere git',
     hiddenSheet: "gizli",
+    ck_kayik: '{n} satırın alan sayısı başlıkla tutmuyor (ilki {r}. satır, başlıkta {b} alan). Değerler yan sütuna kaymış olabilir: gizlemek istediğin açıkta kalmasın, bu satırlara bak.',
     ck_hiddenSheets: "Excel’de gizli olan sayfalar dosyaya alınmadı: {s}. Göndermek istersen sayfayı seçip “Bu sayfa dosyaya girsin” kutusunu işaretle.",
     loadingLib: "Okuma aracı yükleniyor…",
     libFail: "Okuma aracı yüklenemedi. İnternet bağlantını kontrol et.",
@@ -376,6 +377,7 @@ const STR = {
     img_more: '+{n} more places',
     imgGo: 'Go to this place in the text',
     hiddenSheet: "hidden",
+    ck_kayik: '{n} rows do not match the header’s number of fields (first: row {r}; header has {b}). Values may have shifted into the next column, so check that nothing you want hidden is left visible in these rows.',
     ck_hiddenSheets: "Sheets that are hidden in Excel were left out of the file: {s}. To send one, open it and tick “Include this sheet in the file”.",
     loadingLib: "Loading the reader…",
     libFail: "The reader could not be loaded. Check your internet connection.",
@@ -405,7 +407,7 @@ const ONE = { matches: 'match', 'image(s)': 'image' };
 function singular(s, v) {
   let any = false;
   s = s.replace(/\{(\w+)\}((?: (?!is |was )[a-z]+){0,2}?) ([a-z]+s|image\(s\))(?![a-z(])/g, (m, k, mid, noun) => { if (String(v[k]) !== '1' || /^(?:as|is|was|has|this|its)$/.test(noun)) return m; any = true; return `{${k}}${mid} ${ONE[noun] || noun.replace(/s$/, '')}`; });
-  return any ? s.replace(/ are (?=still|visible|also|not)/, ' is ').replace(' go out', ' goes out').replace(' still appear ', ' still appears ').replace('so I left them', 'so I left it').replace(' formulas are not stored', ' formula is not stored') : s;
+  return any ? s.replace(/ are (?=still|visible|also|not)/, ' is ').replace(' go out', ' goes out').replace(' still appear ', ' still appears ').replace('so I left them', 'so I left it').replace(' formulas are not stored', ' formula is not stored').replace('} row do not match', '} row does not match').replace('left visible in these rows', 'left visible in this row') : s;
 }
 const api = { STR, CATN, singular };
 if (typeof module === 'object' && module.exports) module.exports = api; else root.SIRDAS_I18N = api;

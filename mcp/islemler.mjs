@@ -127,6 +127,8 @@ export async function kitapOku(file, m = metin()) {
   if (TABLE.test(file)) return { sheets: [S.makeSheet(path.basename(file), S.parseTable(okuMetin(m, file)) || [])] };
   throw new Error(m.tabloDegil);
 }
+/** CSV'de alan sayısı başlıkla tutmayan satırlar (core.js › tutmayanSatir) */
+const kayikUyari = (m, book) => { const u = book.sheets.map(s => s.tutmayan).find(Boolean); return u ? m.kayik(u.n, u.ilk, u.beklenen) : undefined; };
 const ciktiYolu = (file, ek) => { const { dir, name, ext } = path.parse(file); return path.join(dir, `${name}.${ek}${ext}`); };
 
 /*
@@ -178,7 +180,7 @@ export async function basliklar(cfg, dosya) {
   const m = metin(cfg), file = izinliYol(cfg, dosya);
   if (STRUCT.test(file)) return { alanlar: S.structFields(okuMetin(m, file), structKind(file)).map(f => ({ yol: f.path, adet: f.count, tur: m.veri[f.type] })) };
   const book = await kitapOku(file, m);
-  return { sayfalar: book.sheets.map((sh, i) => ({
+  return { uyari: kayikUyari(m, book), sayfalar: book.sheets.map((sh, i) => ({
     sayfa: i + 1, gizli: sh.hidden || undefined, satir: sh.rows.length - 1,
     sutunlar: (sh.rows[0] || []).map((h, c) => {
       let n = 0, num = 0, date = 0;
@@ -285,6 +287,7 @@ export async function maskeleDosya(cfg, a) {
   return {
     cikti: out,
     ozet: {
+      uyari: kayikUyari(m, book),
       ayri_numara: belki(res), ayni_numara: bagli(res),
       sayfa: res.sheets.filter(s => s.include).length, satir: st.rows, gizlenen_hucre: st.hidden, metin_icinde: st.spread, otomatik: st.auto,
       olceklenen: st.scaled, araliga: st.bucketed, kaydirilan_tarih: st.dated, gruplanan: st.grouped, cikarilan_sutunlar: st.dropped,

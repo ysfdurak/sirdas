@@ -12,7 +12,21 @@ test('iş sözünden sonra ters yazılmış kesmeli ve tireli ad bütünüyle gi
 test('ad verilmeden de O\' ve D\' ile başlayan soyadı açık kalmaz; virgül ve iki nokta (13 söz × 3 ad)', () => {
   for (const s of SOZ) for (const y of ["O'Brien, Emily", 'D’Arcy, Elif Su', "O'Neill-Kaya, Rachel"]) for (const a of [', ', ': ']) { const t = `${s}${a}${y} geldi`, x = calis(t); assert.equal(x.m, `${s}${a}#1S, #1I geldi`, t); assert.equal(x.geri, t); }
 });
-test('virgülden önce başka bir kişi varsa onun adı bölünmez, meslek adı da soyadı olabilir; iş sözü ve kişi olmayan söz gizlenmez', () => {
-  for (const b of ['Ali Demir', 'Koç', 'Kaptan', 'Terzi', 'Taylan', 'Conti', 'Kocabıyık', 'Conrad']) { const t = `${b}, O'Brien, Emily geldi`; assert.equal(calis(t, ["Emily O'Brien"], false).m, t); }
-  for (const t of ["Onayladı, L'Oreal, Emily", 'Kontrol, Ar-Ge, Ali']) assert.match(calis(t).m, /L'Oreal|Ar-Ge/); assert.equal(calis("Onayladı, O'Brien, Emily", ['Kemal Tosun'], false).m, "Onayladı, O'Brien, Emily");
+// 28 Aralık 2026, yeniden deneme: #74'ün ilk hâlinde 12 söz açık kalıyordu. Gizlenen kişi için söz listesine bakılmaz; tanınmayan söz de sayılır.
+const KALAN = ['Reddetti', 'Açan', 'Kapatan', 'Kaydeden', 'İmzalı', 'Teslim Alındı', 'Boşaltan', 'Paraf', 'Released', 'Dispatched', 'Cc', 'Attn'], LISTEDE_YOK = ['Zımba', 'Gereği', 'Vekili', 'Kutu', 'Fwrd', 'Depo', 'Bursa', 'Sipariş', 'Escalation', 'Xyz'];
+test('gizlenen kişi: virgülden önceki söz ne olursa olsun kesmeli ve tireli soyadı gizlenir (22 söz × 4 ad × 5 devam × otomatik açık, kapalı)', () => {
+  for (const s of [...KALAN, ...LISTEDE_YOK]) for (const [soy, ad] of [["O'Brien", 'Emily'], ['D’Arcy', 'Su'], ['Öz-Kaya', 'Elif Su'], ["O'Neill-Kaya", 'Rachel']]) for (const son of ['', '.', ' geldi', ', 45', ', Depo']) for (const auto of [true, false]) {
+    const t = `${s}, ${soy}, ${ad}${son}`, x = calis(t, [`${ad} ${soy}`], auto); assert.equal(x.m, `${s}, #1S, #1I${son}`, t); assert.equal(x.geri, t); }
+});
+test('ad verilmemişse: iş sözü çekiminden tanınır (12 söz ve listede tek tek yazılı olmayan çekimler)', () => {
+  for (const s of [...KALAN, 'Reddeden', 'Reddedildi', 'Taşıyan', 'Yükledi', 'Kapatıldı', 'Paketlendi', 'Sevk Eden', 'Okuttu', 'Voided', 'Escalated', 'Bcc']) for (const a of [', ', ': ']) assert.equal(calis(`${s}${a}O'Brien, Emily geldi`).m, `${s}${a}#1S, #1I geldi`, s);
+});
+test('fazladan gizleme yok: eşya, yer, başlık sözünden sonra marka; firma adı', () => {
+  for (const s of ['Kartı', 'Hattı', 'Ürün', 'Marka', 'Depo', 'Ankara', 'Raf', 'Zaman', 'Vatan', 'Düzen', 'Orman', 'Kazan', 'Çıktı', 'Bağlantı', 'Batı', 'Speed', 'Shed', 'Seed', 'Limited', 'Screen']) for (const a of [', ', ': ']) assert.match(calis(`${s}${a}O'Neill, Elif geldi`).m, /O'Neill/, s);
+  for (const f of ["O'Hara Shipping", "O'Hara Ltd", "D'Angelo Foods"]) for (const s of ['Onayladı', 'Teslim aldı', 'Released']) for (const a of [', ', ': ']) assert.ok(calis(`${s}${a}${f}, Barış`).m.includes(f), `${s}${a}${f}`);
+});
+test('virgülden önce bilinen bir ad varsa soyadı onun olabilir: gizlenmez; kişi olmayan söz gizlenmez', () => {
+  for (const b of ['Ali Demir', 'Sean', 'Elif Su', 'Aylin Batur']) { const t = `${b}, O'Brien, Emily geldi`; assert.equal(calis(t, ["Emily O'Brien"], false).m, t); }
+  assert.equal(calis("Ahmet Reddetti, O'Brien, Emily", ["Emily O'Brien"], false).m, 'Ahmet Reddetti, #1S, #1I');
+  for (const t of ["Onayladı, L'Oreal, Emily", 'Kontrol, Ar-Ge, Ali']) assert.match(calis(t).m, /L'Oreal|Ar-Ge/); assert.equal(calis("Reddetti, O'Brien, Emily", ['Kemal Tosun'], false).m, "Reddetti, O'Brien, Emily");
 });

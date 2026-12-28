@@ -585,6 +585,8 @@
       const nums = s.scaled + s.bucketed;
       facts.append(fact(t('f_numdate'), t('f_numdateV', { n: nf(nums), d: nf(s.dated) }), nums + s.dated + s.grouped ? t('f_numdateD', { s: nf(s.scaled), b: nf(s.bucketed), g: nf(s.grouped) }) : t('f_numdateD0')));
       facts.append(fact(t('f_drop'), nf(s.dropped.length), s.dropped.length ? s.dropped.join(', ') : t('f_dropD0')));
+      const kayik = state.book.sheets.filter((sh, i) => sh.tutmayan && state.sheetCfg[i].include); // yalnız CSV ve yapıştırılan tablo
+      for (const { tutmayan: u } of kayik) body.append(notice('', t('ck_kayik', { n: nf(u.n), r: nf(u.ilk), b: nf(u.beklenen) })));
       const pers = renderPersonal(body, r);
       if (!hidden && !s.dropped.length) { body.prepend(notice('', t('ck_nothing'))); return; }
       const L = r.leaks;
@@ -615,7 +617,7 @@
       const belki = renderMaybe(body, r);
       if (state.orig && state.orig.extras && state.orig.extras.noResult) body.append(notice('', t('ck_noResult', { n: nf(state.orig.extras.noResult) })));
       const ex = extrasText(state.orig && state.orig.extras); if (ex) body.append(notice('info', t('ck_extras', { l: ex })));
-      if (autoOnly()) body.prepend(notice('info', t('ck_autoOnly'))); else if (!L.total && !open && !pers && !belki) body.prepend(notice('ok', t('ck_ok')));
+      if (autoOnly()) body.prepend(notice('info', t('ck_autoOnly'))); else if (!L.total && !open && !pers && !belki && !kayik.length) body.prepend(notice('ok', t('ck_ok')));
     } else if (state.view === 'struct') {
       const s = r.stats, nums = s.scaled + s.bucketed;
       facts.append(fact(t('f_hidden'), nf(hidden), t('f_hiddenD', { a: nf(s.hidden), b: nf(s.spread), c: s.auto ? t('f_auto', { n: nf(s.auto) }) : '' })));
