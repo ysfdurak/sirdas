@@ -77,3 +77,17 @@ test('src/ice-aktarma.js, paket kopyasından (src/ice-aktarma.mjs) üretilmiş h
   assert.equal(S.iceAktarma.SURUM, mod.SURUM);
   assert.deepEqual(Object.keys(S.iceAktarma).sort(), Object.keys(mod).sort());
 });
+
+test('son sütunu çoğunlukla boş, ondalık virgüllü ; dosyası doğru bölünür (eski kopya virgülü ayraç sanıyordu)', () => {
+  for (const d of [';', '\t', '|']) for (const n of [3, 40]) { const r = [['Personel', 'Dönem', 'Saat', 'Not'], ...Array.from({ length: n }, (_, i) => ['Oya Bozkurt', '2026-11', `37,${i % 10}`, i % 7 ? '' : 'izinli'])]; assert.deepEqual(S.parseTable(r.map(x => x.join(d)).join('\n')), r); }
+});
+test('alan sayısı başlıkla tutmayan satır atlanmaz, sayfada söylenir; sağlam dosyada söylenmez', () => {
+  const bak = t => { const r = S.parseTable(t); return S.makeSheet('S', r).tutmayan; };
+  assert.deepEqual(bak('Ad;Tel;Not\nAli;1;x\nVeli;2;y;z\nCan;3;t'), { n: 1, ilk: 3, beklenen: 3 }); assert.equal(S.parseTable('Ad;Tel;Not\nAli;1;x\nVeli;2;y;z').length, 3);
+  assert.deepEqual(bak('Ad;Tel;Tarih\nAli;5321112233;01.01.2026\nVeli;5321112234;02.01.2026\nCan;Bursa;5321112235;03.01.2026'), { n: 1, ilk: 4, beklenen: 3 });
+  assert.deepEqual(bak('Ad;Tel\nAli;1;a\nVeli;2;b'), { n: 2, ilk: 2, beklenen: 2 });
+  for (const t of ['Ad;Tel;Not\nAli;1\nVeli;2\nCan;3;t', 'Ad;Not\nAli;"a;b\nc"\nCan;x', 'Kasım raporu\n\nAd;Saat;Koli\nOya;37,5;4\nCan;38,5;6', 'Ad\nAli\nCan', 'Ad;Tel;\nAli;1;\nCan;2;', 'yalnız bir satır; iki parça']) assert.equal(bak(t), undefined, t);
+});
+test('başlığı sekmeli yapıştırma, hücresinde virgül olsa da sekmeyle bölünür', () => {
+  assert.deepEqual(S.parseTable('Kişi\tBölge\nUlu, Sezgin\n"Nora ""NN"" Lind"\tDoğu, Güney'), [['Kişi', 'Bölge'], ['Ulu, Sezgin'], ['Nora "NN" Lind', 'Doğu, Güney']]);
+});

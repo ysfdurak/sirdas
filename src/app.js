@@ -6,6 +6,7 @@
   'use strict';
   const S = window.Sirdas, O = window.SirdasOfis;
   const ENV = window.SIRDAS_ENV || {};
+  const KOK = ENV.artifact ? '/' : new URL(ENV.kok || './', location.href).pathname; // uygulamanın klasörü; dil değişince adres değiştiği için açılışta bir kez hesaplanır
   const $ = id => document.getElementById(id);
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -42,14 +43,14 @@
     for (const l of ['tr', 'en']) {
       let el;
       if (ENV.artifact) { el = document.createElement('button'); el.type = 'button'; el.onclick = () => setLang(l); }
-      else { el = document.createElement('a'); el.href = (l === 'en' ? '/en/' : '/') + '?lang=' + l; }
+      else { el = document.createElement('a'); el.href = KOK + (l === 'en' ? 'en/' : '') + '?lang=' + l; }
       // Kendi verisi varken dil değişimi sayfayı yenilemez: tablo ve anahtar yerinde kalır.
       // Sayfa yenilenecekse (örnek veride ya da iş yokken) kutulara yazılan metin kaybolur: önce sorulur (19 Aralık 2026 kararı).
       // Metin bilerek sayfa dışında (sessionStorage dahil) saklanmaz.
       if (!ENV.artifact) el.addEventListener('click', e => {
         if (e.ctrlKey || e.metaKey || e.shiftKey) return;
         if (state.sample || !hasWork()) { if (l !== LANG && typedText() && !confirm(t('langLoseText'))) e.preventDefault(); return; }
-        e.preventDefault(); if (l !== LANG) { setLang(l); history.replaceState(null, '', l === 'en' ? '/en/' : '/'); }
+        e.preventDefault(); if (l !== LANG) { setLang(l); document.querySelectorAll('link[href]').forEach(x => { x.href = x.href; }); history.replaceState(null, '', KOK + (l === 'en' ? 'en/' : '')); }
       });
       el.textContent = l.toUpperCase(); el.setAttribute('aria-current', l === LANG); el.lang = l;
       box.append(el);
@@ -111,7 +112,7 @@
   const engine = (() => {
     let w = null, seq = 0, loaded = null; const pend = new Map();
     try {
-      w = ENV.workerSrc ? new Worker(URL.createObjectURL(new Blob([ENV.workerSrc], { type: 'text/javascript' }))) : new Worker(ENV.workerUrl || 'src/worker.js');
+      w = ENV.workerSrc ? new Worker(URL.createObjectURL(new Blob([ENV.workerSrc], { type: 'text/javascript' }))) : new Worker(KOK + 'src/worker.js');
       w.onmessage = e => { const p = pend.get(e.data.id); if (!p) return; pend.delete(e.data.id); e.data.ok ? p.ok(e.data.result) : p.no(new Error(e.data.error)); };
       w.onerror = ev => { if (ev && ev.preventDefault) ev.preventDefault(); w = null; for (const p of pend.values()) p.no(new Error('worker')); pend.clear(); };
     } catch { w = null; }
@@ -142,11 +143,11 @@
     catch (e) { const c = e && e.code; st.textContent = c === 'declined' ? t('dlDeclined') : c === 'rate_limited' ? t('dlBusy') : t('dlNo'); return false; }
   }
   const loadScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('load')); document.head.append(s); });
-  const needXlsx = async () => { if (!window.XLSX) await loadScript(ENV.xlsxUrl || '/lib/xlsx.full.min.js'); };
+  const needXlsx = async () => { if (!window.XLSX) await loadScript(ENV.xlsxUrl || KOK + 'lib/xlsx.full.min.js'); };
   /** Biçimli Excel, Word ve PowerPoint için ExcelJS ve JSZip; PDF için pdf.js. İlk kullanımda yüklenir. */
   async function needOfis() {
-    if (!window.JSZip) await loadScript(ENV.jszipUrl || '/lib/jszip.min.js');
-    if (!window.ExcelJS) await loadScript(ENV.exceljsUrl || '/lib/exceljs.min.js');
+    if (!window.JSZip) await loadScript(ENV.jszipUrl || KOK + 'lib/jszip.min.js');
+    if (!window.ExcelJS) await loadScript(ENV.exceljsUrl || KOK + 'lib/exceljs.min.js');
     O.init({ ExcelJS: window.ExcelJS, JSZip: window.JSZip, ...(pdfLib ? { pdfjsLib: pdfLib } : {}) });
   }
   /** pdf.js 4.10.38 (ES modülü). Sitede işçi ayrı iş parçacığında çalışır; claude.ai yapıtında işçi başka kökenden
@@ -154,9 +155,9 @@
   let pdfLib = null;
   async function needPdf() {
     if (!pdfLib) {
-      const workerUrl = new URL(ENV.pdfWorkerUrl || '/lib/pdf.worker.min.mjs', location.href).href;
+      const workerUrl = new URL(ENV.pdfWorkerUrl || KOK + 'lib/pdf.worker.min.mjs', location.href).href;
       if (ENV.artifact && !window.pdfjsWorker) window.pdfjsWorker = await import(workerUrl);
-      pdfLib = await import(new URL(ENV.pdfUrl || '/lib/pdf.min.mjs', location.href).href);
+      pdfLib = await import(new URL(ENV.pdfUrl || KOK + 'lib/pdf.min.mjs', location.href).href);
       pdfLib.GlobalWorkerOptions.workerSrc = workerUrl;
     }
     O.init({ pdfjsLib: pdfLib });
@@ -305,7 +306,7 @@
   function colProfile(sh, sc, c) {
     let n = 0, num = 0, date = 0; const uniq = new Map();
     for (let r = sc.hdr ? 1 : 0; r < sh.rows.length; r++) {
-      const v = sh.rows[r][c].trim(); if (!v) continue; n++;
+      const v = String(sh.rows[r][c] ?? '').trim(); if (!v) continue; n++; // sonucu kaydedilmemiş formül hücresi boş gelir
       const raw = sh.raw && sh.raw[r] ? sh.raw[r][c] : undefined;
       if (raw instanceof Date || S.parseDate(v)) date++;
       else if (typeof raw === 'string' && S.isCodeLike(raw)) { /* Excel'de metin olarak yazılmış kod: etiketlenir, ölçeklenmez */ }
@@ -584,6 +585,8 @@
       const nums = s.scaled + s.bucketed;
       facts.append(fact(t('f_numdate'), t('f_numdateV', { n: nf(nums), d: nf(s.dated) }), nums + s.dated + s.grouped ? t('f_numdateD', { s: nf(s.scaled), b: nf(s.bucketed), g: nf(s.grouped) }) : t('f_numdateD0')));
       facts.append(fact(t('f_drop'), nf(s.dropped.length), s.dropped.length ? s.dropped.join(', ') : t('f_dropD0')));
+      const kayik = state.book.sheets.filter((sh, i) => sh.tutmayan && state.sheetCfg[i].include); // yalnız CSV ve yapıştırılan tablo
+      for (const { tutmayan: u } of kayik) body.append(notice('', t('ck_kayik', { n: nf(u.n), r: nf(u.ilk), b: nf(u.beklenen) })));
       const pers = renderPersonal(body, r);
       if (!hidden && !s.dropped.length) { body.prepend(notice('', t('ck_nothing'))); return; }
       const L = r.leaks;
@@ -614,7 +617,7 @@
       const belki = renderMaybe(body, r);
       if (state.orig && state.orig.extras && state.orig.extras.noResult) body.append(notice('', t('ck_noResult', { n: nf(state.orig.extras.noResult) })));
       const ex = extrasText(state.orig && state.orig.extras); if (ex) body.append(notice('info', t('ck_extras', { l: ex })));
-      if (autoOnly()) body.prepend(notice('info', t('ck_autoOnly'))); else if (!L.total && !open && !pers && !belki) body.prepend(notice('ok', t('ck_ok')));
+      if (autoOnly()) body.prepend(notice('info', t('ck_autoOnly'))); else if (!L.total && !open && !pers && !belki && !kayik.length) body.prepend(notice('ok', t('ck_ok')));
     } else if (state.view === 'struct') {
       const s = r.stats, nums = s.scaled + s.bucketed;
       facts.append(fact(t('f_hidden'), nf(hidden), t('f_hiddenD', { a: nf(s.hidden), b: nf(s.spread), c: s.auto ? t('f_auto', { n: nf(s.auto) }) : '' })));
