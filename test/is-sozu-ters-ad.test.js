@@ -30,3 +30,8 @@ test('virgülden önce bilinen bir ad varsa soyadı onun olabilir: gizlenmez; ki
   assert.equal(calis("Ahmet Reddetti, O'Brien, Emily", ["Emily O'Brien"], false).m, 'Ahmet Reddetti, #1S, #1I');
   for (const t of ["Onayladı, L'Oreal, Emily", 'Kontrol, Ar-Ge, Ali']) assert.match(calis(t).m, /L'Oreal|Ar-Ge/); assert.equal(calis("Reddetti, O'Brien, Emily", ['Kemal Tosun'], false).m, "Reddetti, O'Brien, Emily");
 });
+test('"Kontrol Eden, Soyad, Ad" satırı tablo başlığı sayılmaz: alttaki satırların ilk sözü gizlenmez', () => {
+  assert.equal(calis('Kontrol Eden, Weber-Klein, Hannah\nTel yok', ['Hannah Weber-Klein']).m, 'Kontrol Eden, #1S, #1I\nTel yok');
+  assert.equal(calis("Kontrol Eden, D'Amico, Luca geldi.\nSonra, Koli 4, Rampa.", ["Luca D'Amico"]).m, 'Kontrol Eden, #1S, #1I geldi.\nSonra, Koli 4, Rampa.');
+  assert.doesNotMatch(calis('Kontrol Eden, Koli, Raf\nOya Tezcan, 4, A1\nEmre Uysal, 5, B2').m, /Tezcan|Uysal/);
+});

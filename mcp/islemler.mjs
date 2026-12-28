@@ -269,7 +269,7 @@ export async function maskeleDosya(cfg, a) {
   if (TABLE.test(out)) {
     // Ayırıcı: .tsv'de sekme; .csv'de kaynak dosyanınki (okurken seçilenle aynı: ortak paketin ayracBul'u), bilinmiyorsa ;
     const src = TABLE.test(file) ? okuMetin(m, file) : '';
-    const d = out.endsWith('.tsv') ? '\t' : src.trim() ? S.iceAktarma.ayracBul(src) : ';';
+    const d = out.endsWith('.tsv') ? '\t' : src.trim() ? S.tabloAyraci(src) : ';';
     writeFileSync(out, S.toCSV(res.sheets.find(s => s.include), cfg.lang, d));
   }
   else if (PRESERVE.test(file) && a.bicimi_koru !== false) {
@@ -323,7 +323,7 @@ export async function geriAcDosya(cfg, a) {
   }
   const text = okuMetin(m, file);
   if (!TABLE.test(file)) { const r = S.restoreText(text, key, opts); writeFileSync(out, S.restoredToText(r.parts)); return bitti({ ...r, done: r.done + r.dates + r.nums }); }
-  const rows = S.parseTable(text) || [], d = text.trim() ? S.iceAktarma.ayracBul(text) : ';', sheet = S.sheetFor(key, rows[0] || []), cols = S.answerColumns(key, sheet, rows[0] || [], rows.slice(1), d === ',' ? 'en' : cfg.lang), t = { done: 0, unknown: new Set(), unsure: [] };
+  const rows = S.parseTable(text) || [], d = text.trim() ? S.tabloAyraci(text) : ';', sheet = S.sheetFor(key, rows[0] || []), cols = S.answerColumns(key, sheet, rows[0] || [], rows.slice(1), d === ',' ? 'en' : cfg.lang), t = { done: 0, unknown: new Set(), unsure: [] };
   const outRows = rows.map((row, r) => row.map((v, c) => { const x = S.restoreValue(v, key, { ...opts, sheet, idx: c, at: S.colName(c) + (r + 1), label: row[0], ...(r > 0 ? { col: cols[c] } : {}) }, r > 0 ? rows[0][c] : null); (x.unknown || []).forEach(u => t.unknown.add(u)); x.unsure.forEach(u => t.unsure.push({ ...u, where: S.colName(c) + (r + 1) })); t.done += x.changed; t.blocked = (t.blocked || 0) + (x.blocked || 0); return String(x.value); }));
   writeFileSync(out, outRows.map(r => r.map(v => (v.includes(d) || /["\r\n]/.test(v)) ? `"${v.replace(/"/g, '""')}"` : v).join(d)).join('\n'));
   return bitti(t);

@@ -835,7 +835,9 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
         const head = block[0].s;
         const delim = ['\t', ';', '|', ','].map(d => [d, splitCells(head, d).length]).sort((a, b) => b[1] - a[1])[0];
         if (delim[1] >= 2) {
-          const basliklar = splitCells(head, delim[0]).map(c => c.t.replace(/["']/g, '')), cols = splitCells(head, delim[0]).map(c => COL_MAP.get(normHeader(c.t.replace(/["']/g, ''))) || (addName && TEXT_NORM.has(normHeader(c.t.replace(/["']/g, ''))) ? 'AD' : null));
+          // "Kontrol Eden, Weber-Klein, Hannah" altında başka satır: tablo başlığı değil, kişi satırıdır (alttaki satırların ilk sözü gizleniyordu). Yalnız yeni başlık sözleri için.
+          const hc = splitCells(head, delim[0]), kisiSatiri = delim[0] === ',' && head.includes(', ') && (/[.!?]\s*$/.test(head) || hc.some(c => { const w = c.t.trim().split(/\s+/); return nameish(w[0]) && !isPlain(w[0]) || /^[OD]['’]\p{Lu}/u.test(w[0]); }) || block.slice(1).filter(x => splitCells(x.s, ',').length === hc.length).length * 2 < block.length - 1);
+          const basliklar = splitCells(head, delim[0]).map(c => c.t.replace(/["']/g, '')), cols = splitCells(head, delim[0]).map(c => COL_MAP.get(normHeader(c.t.replace(/["']/g, ''))) || (addName && !kisiSatiri && TEXT_NORM.has(normHeader(c.t.replace(/["']/g, ''))) ? 'AD' : null));
           // Başlığı tanınmayan sütun: hücrelerinin çoğu bilinen bir adla başlayan ad yazılışıysa kişi sütunudur (vardiya çizelgesi, imza tablosu).
           const sat = block.slice(1).map(row => ({ o: row.o, c: splitCells(row.s, delim[0]) })), adlar = new Map();
           if (addName && on('AD') && delim[1] < 40) for (let i = 0; i < cols.length; i++) if (cols[i] === 'AD' || !cols[i]) {
@@ -3257,10 +3259,12 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
    * csvAyristir): tırnak yalnız hücre başında açılır ('12" boru' düz metindir), tırnak içindeki satır sonu hücrede kalır.
    * tabloOku kullanılmaz: maskeleme aracı satır atlamamalı (boş ve örnek satır, başlığın üstündeki satırlar çıktıda da yerinde kalır).
    */
+  /** Ayraç ortak paketten. Başlığı sekmeyle bölünmüş metin (Excel'den kopyalanan) hücrede virgül geçse de sekmelidir: "Kişi⇥Bölge" altında kısa yazılmış "Ulu, Sezgin". */
+  function tabloAyraci(src) { const d = IA.ayracBul(src), bas = d === '\t' ? '' : (src.match(/[^\r\n]*\S[^\r\n]*/) || [''])[0]; return /[^\s"]"?\t"?[^\s"]/.test(bas) && !bas.includes(d) ? '\t' : d; }
   function parseTable(text) {
     const src = String(text).replace(/^\uFEFF/, '');
     if (!src.trim()) return null;
-    const ayrac = IA.ayracBul(src), ham = IA.csvAyristir(src, ayrac), rows = ham.map(r => r.map(c => c.trim()));
+    const ayrac = tabloAyraci(src), ham = IA.csvAyristir(src, ayrac), rows = ham.map(r => r.map(c => c.trim()));
     while (rows.length && rows[rows.length - 1].every(c => !c)) rows.pop();
     if (!rows.length) return null;
     const u = tutmayanSatir(ham, ayrac); if (u) Object.defineProperty(rows, 'tutmayan', { value: u }); // sayılmaz özellik: satır dizisi eskisi gibi karşılaştırılır
@@ -3742,7 +3746,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     restoreText, riskyFormula, tokenIndex, spreadList, answerColumns, headAt, sentHead, sheetFor, restoreValue, restoreSerial, restoreFormula, restoredToText, dateOrder, isPct, isTotal,
     parseNumber, formatNumber, parseDate, formatDate, fmtLocal, addDays, niceStep, bucketLabel,
     makeProfile, applyProfile, profileScore, validProfile,
-    encryptKey, decryptKey, parseTable, makeSheet,
+    encryptKey, decryptKey, parseTable, tabloAyraci, makeSheet,
     maskTexts, entryFor, xmlScan, xmlApply, decodeXml, encodeXml, redistribute, localName, structFields, maskStruct, restoreStruct, walkJSON, decimalsOf: n => decimalsOf(n), roundest,
     LIMITS, limitError, zipInflated, checkZip, fileLimit,
     iceAktarma: IA // ortak içe aktarma paketi (ayracBul, csvAyristir, metinCoz…): MCP ve eklenti ayrı kod yazmasın

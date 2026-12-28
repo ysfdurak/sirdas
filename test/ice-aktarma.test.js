@@ -88,3 +88,6 @@ test('alan sayısı başlıkla tutmayan satır atlanmaz, sayfada söylenir; sağ
   assert.deepEqual(bak('Ad;Tel\nAli;1;a\nVeli;2;b'), { n: 2, ilk: 2, beklenen: 2 });
   for (const t of ['Ad;Tel;Not\nAli;1\nVeli;2\nCan;3;t', 'Ad;Not\nAli;"a;b\nc"\nCan;x', 'Kasım raporu\n\nAd;Saat;Koli\nOya;37,5;4\nCan;38,5;6', 'Ad\nAli\nCan', 'Ad;Tel;\nAli;1;\nCan;2;', 'yalnız bir satır; iki parça']) assert.equal(bak(t), undefined, t);
 });
+test('başlığı sekmeli yapıştırma, hücresinde virgül olsa da sekmeyle bölünür', () => {
+  assert.deepEqual(S.parseTable('Kişi\tBölge\nUlu, Sezgin\n"Nora ""NN"" Lind"\tDoğu, Güney'), [['Kişi', 'Bölge'], ['Ulu, Sezgin'], ['Nora "NN" Lind', 'Doğu, Güney']]);
+});
