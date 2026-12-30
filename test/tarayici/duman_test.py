@@ -220,6 +220,21 @@ with sync_playwright() as p:
             x = yeni(dil, yol); cp = os.path.join(tmp, 'alan.csv'); open(cp, 'w', encoding='utf-8').write('Proje;Bölge;Kod\nMavi Köprü;Ege;K1\nDemir Yol;' + ('Ek;' if bozuk else '') + 'Ege;K2\nTaş Han;Ege;K3\n')
             x.set_input_files('#file', cp); x.wait_for_timeout(700); x.click('button[data-col="0"]'); x.wait_for_timeout(500); g = x.inner_text('#checkBody')
             ok(f'{yol or "tr"}: alan sayısı uyarısı {"var, yeşil yok" if bozuk else "yok"}', (soz in g) == bozuk and not (bozuk and x.locator('#checkBody .notice.ok').count()))
+    # 30 Aralık 2026: 200.000 satırlık yanıt sekmeyi 189 sn dondurdu. Hesap arka planda; dosya kutuya yazılmadan iner.
+    pg.goto(URL); pg.wait_for_timeout(2500)
+    etiket = pg.evaluate("document.querySelector('#reply').value.match(/\\[[^\\]]+_\\d+\\]/)[0]")   # örneğin anahtarındaki bir etiket
+    buyuk = os.path.join(tmp, 'yanit.csv')
+    satirlar = ''.join(f'{i};2026-03-{i % 28 + 1:02d};{etiket};1.234,56\n' for i in range(60_000))
+    with open(buyuk, 'w', encoding='utf-8') as f: f.write('no;tarih;musteri;tutar\n' + satirlar)
+    pg.evaluate("() => { window.__ara = 0; let s = performance.now(); setInterval(() => { const n = performance.now(); window.__ara = Math.max(window.__ara, n - s); s = n; }, 50); }")
+    with pg.expect_download(timeout=120_000) as inen: pg.set_input_files('#replyXlsx', buyuk)
+    acik = open(inen.value.path(), encoding='utf-8-sig').read()
+    ok('uzun yanıt dosyası iner, bütün etiketler açılır', etiket not in acik and acik.count('\n') == 60_001)
+    ok('hesap sürerken sayfa en çok 3 sn bekler', pg.evaluate('window.__ara') < 3000)
+    metin = (etiket + ' için sipariş notu.\n') * 9000
+    pg.evaluate("t => { const r = document.querySelector('#reply'); r.value = t; r.dispatchEvent(new Event('input', { bubbles: true })); }", metin)
+    pg.wait_for_function("() => /9[.]000/.test(document.querySelector('#report').innerText)", timeout=60_000)
+    ok('uzun yapıştırılan yanıt arka planda açılır, Kopyala açık', etiket not in pg.inner_text('#restored') and pg.is_enabled('#copyRestored'))
     b.close()
 print('SONUÇ:', 'hepsi geçti' if all(sonuc) else 'HATA')
 sys.exit(0 if all(sonuc) else 1)

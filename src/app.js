@@ -124,6 +124,11 @@
           catch { w = null; }
         }
         return S.maskBook(book, key, cfg);
+      },
+      /** Uzun yanıtı arka planda geri açar; hesaplayıcı yoksa (claude.ai sayfası, eski tarayıcı) burada hesaplar. */
+      async restore(text, key, opts, max) {
+        if (w) { try { return await call({ type: 'restore', text, key, opts, max }); } catch { /* aşağıda yeniden hesaplanır */ } }
+        return S.restoreView(text, key, opts, max);
       }
     };
   })();
@@ -845,17 +850,25 @@
   }
   const SHOW_MAX = 100000;   // geri açılan metinden ekranda gösterilen karakter
   function restoreOpts() { return { unsure: state.unsure, off: [...state.backOff], numbers: state.backNum, dates: state.backDate, numState: state.numState, lang: LANG }; }
+  const LONG_REPLY = 200000;   // bundan uzun yanıt arka planda açılır, sayfa bu sırada kullanılabilir
+  let restoreSeq = 0, restored = null;   // restored: ekrandaki sonucun tamamı (Kopyala); hesap sürerken null
   function renderRestore() {
-    const text = $('reply').value, box = $('restored'), rep = $('report');
+    const text = $('reply').value, my = ++restoreSeq;
     if (text !== state.lastReply) { state.numState = {}; state.unsure = undefined; state.lastReply = text; }
+    restored = null; $('copyRestored').disabled = text.length > LONG_REPLY;
+    if (text.length <= LONG_REPLY) { drawRestore(text, S.restoreView(text, eff(), restoreOpts(), SHOW_MAX)); return; }
+    $('restored').textContent = ''; $('report').textContent = '';
+    const c = document.createElement('div'); c.className = 'count'; c.textContent = t('busy'); $('report').append(c);
+    engine.restore(text, eff(), restoreOpts(), SHOW_MAX).then(r => { if (my === restoreSeq) drawRestore(text, r); }, () => { if (my === restoreSeq) { c.textContent = t('replyFail'); } });
+  }
+  function drawRestore(text, r) {
+    const box = $('restored'), rep = $('report');
+    restored = r.full; $('copyRestored').disabled = false;
     const fid = document.activeElement && (box.contains(document.activeElement) || rep.contains(document.activeElement)) ? document.activeElement.dataset.rid : null;
-    const r = S.restoreText(text, eff(), restoreOpts());
     box.textContent = '';
-    let shown = 0;   // uzun yanıtın tamamı ekrana çizilince sekme çöküyordu (200.000 satır, Aralık 2026); Kopyala tamamını alır
+    // uzun yanıtın tamamı ekrana çizilince sekme çöküyordu (200.000 satır, Aralık 2026); Kopyala tamamını alır
     for (const p of r.parts) {
-      if (shown > SHOW_MAX) { box.append('…'); break; }
-      if (typeof p === 'string') { const cut = p.slice(0, SHOW_MAX - shown + 1); box.append(cut); shown += cut.length; continue; }
-      shown += 20;
+      if (typeof p === 'string') { box.append(p); continue; }
       if (p.num || (p.date && !p.stuck)) {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'numc' + (p.on ? ' on' : '') + (p.unsure ? ' maybe' : ''); b.textContent = p.on ? p.to : p.from; b.dataset.rid = 'n' + p.i;
         b.title = t('numTitle', { a: p.from, b: p.to }) + (p.unsure ? ' ' + t('numMaybe') : ''); b.setAttribute('aria-pressed', p.on);
@@ -866,13 +879,14 @@
       if (p.date) { s.textContent = p.from; s.title = t('unsureStuck'); } else { s.textContent = p.v; s.title = p.t; }
       box.append(s);
     }
+    if (r.cut) box.append('…');
     rep.textContent = '';
     if (!text) return;
     const c = document.createElement('div'); c.className = 'count';
     c.textContent = t('rep', { n: nf(r.done) }) + (r.dates ? t('repDates', { n: nf(r.dates) }) : '') + (r.nums ? t('repNums', { n: nf(r.nums) }) : '') + (r.held.length ? t('repHeld', { n: r.held.length }) : '');
     rep.append(c);
-    if (shown > SHOW_MAX) rep.append(notice('', t('repCut', { n: nf(SHOW_MAX) }), []));
-    if (r.unsure.length) rep.append(unsureBox(r.unsure, on => { state.numState = {}; state.unsure = on ? 'on' : 'off'; renderRestore(); }, u => { state.numState[u.i] = !u.on; renderRestore(); }));
+    if (r.cut) rep.append(notice('', t('repCut', { n: nf(SHOW_MAX) }), []));
+    if (r.unsure.n) rep.append(unsureBox(r.unsure, on => { state.numState = {}; state.unsure = on ? 'on' : 'off'; renderRestore(); }, u => { state.numState[u.i] = !u.on; renderRestore(); }));
     if (fid) { const x = document.querySelector(`[data-rid="${fid}"]`); if (x) x.focus({ preventScroll: true }); }
     if (r.blocked) rep.append(notice('', t('repBlocked', { n: nf(r.blocked) }), []));
     if (r.unknown.length) rep.append(notice('', t('repUnknown'), r.unknown.map(x => `[${x}]`)));
@@ -882,20 +896,19 @@
    * Emin olunamayan sayı ve tarihler: maskelenmiş bir değere kesin bağlanamayanlar. Ne yapıldığı yazılır, seçim kullanıcıya bırakılır.
    * bulk(on): hepsini çevir ya da bırak · one(u): tek tek (yalnız yapıştırılan metinde)
    */
-  function unsureBox(list, bulk, one) {
-    const on = list.filter(u => u.on).length, n = notice('', t('unsureH', { n: nf(list.length), a: nf(on), b: nf(list.length - on) })), p = document.createElement('div'); p.textContent = t('unsureP'); n.append(p);
+  function unsureBox(sum, bulk, one) {
+    const n = notice('', t('unsureH', { n: nf(sum.n), a: nf(sum.on), b: nf(sum.n - sum.on) })), p = document.createElement('div'); p.textContent = t('unsureP'); n.append(p);
     const val = x => (typeof x === 'number' ? S.numText(x, LANG) : x);
-    for (const u of S.spreadList(list).slice(0, 12)) {
+    for (const u of sum.show) {
       const row = document.createElement('div'); row.className = 'row'; const c = document.createElement('code'); c.textContent = val(u.from);
       const w = document.createElement('span'); w.textContent = (u.stuck ? t('unsureStuck') : t(u.on ? 'unsureOn' : 'unsureOff', { b: val(u.to) })) + (u.where ? ' · ' + u.where : ''); row.append(c, w);
       if (one && !u.stuck) { const b = document.createElement('button'); b.type = 'button'; b.className = 'b'; b.dataset.rid = 'u' + u.i; b.textContent = t(u.on ? 'unsureKeep' : 'unsureConv'); b.setAttribute('aria-label', u.from + ': ' + b.textContent); b.onclick = () => one(u); row.append(b); }
       n.append(row);
     }
-    if (list.length > 12) { const m = document.createElement('div'); m.textContent = t('ck_nearMore', { n: nf(list.length - 12) }); n.append(m); }
-    if (list.some(u => !u.stuck)) { const row = document.createElement('div'); row.className = 'row'; for (const [k, v] of [['unsureAll', true], ['unsureNone', false]]) { const b = document.createElement('button'); b.type = 'button'; b.className = 'b'; b.dataset.rid = k; b.textContent = t(k); b.onclick = () => bulk(v); row.append(b); } n.append(row); }
+    if (sum.n > 12) { const m = document.createElement('div'); m.textContent = t('ck_nearMore', { n: nf(sum.n - 12) }); n.append(m); }
+    if (sum.free) { const row = document.createElement('div'); row.className = 'row'; for (const [k, v] of [['unsureAll', true], ['unsureNone', false]]) { const b = document.createElement('button'); b.type = 'button'; b.className = 'b'; b.dataset.rid = k; b.textContent = t(k); b.onclick = () => bulk(v); row.append(b); } n.append(row); }
     return n;
   }
-  const restoredText = () => S.restoredToText(S.restoreText($('reply').value, eff(), restoreOpts()).parts);
   function chip(id, label, checked, fn) {
     const l = document.createElement('label'); l.className = 'chip';
     const i = document.createElement('input'); i.type = 'checkbox'; i.id = id; i.checked = checked; i.onchange = () => fn(i.checked);
@@ -1097,11 +1110,12 @@
     const maybe = $('replyMaybe'); maybe.textContent = '';
     /** Sonucu indirir; emin olunamayanları yeriyle listeler, istenirse dosya o seçimle yeniden yazılır. */
     const finish = async (r, name, data, msg) => {
-      if (!r.done && !r.unsure.length && !r.blocked) { st.textContent = t('replyNone'); return; }
+      const un = Array.isArray(r.unsure) ? S.unsureSum(r.unsure) : r.unsure;
+      if (!r.done && !un.n && !r.blocked) { st.textContent = t('replyNone'); return; }
       await saveWithStatus(name, data, st);
       const lost = r.lost && extrasText(r.lost);
       st.textContent = t(msg, { n: nf(r.done) }) + st.textContent + (r.unknown.length ? ' ' + t('repUnknown') + ' ' + r.unknown.map(x => `[${x}]`).join(', ') : '') + (lost ? ' ' + t('replyLost', { l: lost }) : '') + (r.blocked ? ' ' + t('repBlocked', { n: nf(r.blocked) }) : '');
-      if (r.unsure.length) maybe.append(unsureBox(r.unsure, on => restoreFile(f, on ? 'on' : 'off')));
+      if (un.n) maybe.append(unsureBox(un, on => restoreFile(f, on ? 'on' : 'off')));
     };
     try {
       if (['xlsx', 'xlsm'].includes(ext)) {
@@ -1117,7 +1131,14 @@
         const raw = new Uint8Array(await f.arrayBuffer()); await O.checkInflate(raw);
         const wb = XLSX.read(raw, { type: 'array', cellDates: true, cellNF: true }), r = O.sheetjsRestore(XLSX, wb, eff(), opts);
         await finish(r, 'sirdas-acilmis.xlsx', new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true })), 'replyDone');
-      } else { $('reply').value = (await fileText(f)).text; $('replyTag').hidden = true; st.textContent = ''; renderRestore(); }
+      } else {
+        const text = (await fileText(f)).text;
+        if (text.length <= LONG_REPLY) { $('reply').value = text; $('replyTag').hidden = true; st.textContent = ''; renderRestore(); return; }
+        // Uzun metin kutuya konmaz (10 MB'lık CSV'yi kutuya yazmak tek başına sayfayı saniyelerce dondurur): Excel gibi dosya olarak iner.
+        st.textContent = t('busy');
+        const r = await engine.restore(text, eff(), opts, 0);
+        await finish({ ...r, done: r.done + r.nums + r.dates }, 'sirdas-acilmis.' + (ext || 'txt'), (['csv', 'tsv'].includes(ext) ? '\ufeff' : '') + r.full, 'replyDocDone');
+      }
     } catch (e) { st.textContent = limitText(e, f.name) || t('replyFail'); }
   }
 
@@ -1373,7 +1394,7 @@
     // geri açma
     $('reply').addEventListener('input', () => { $('replyTag').hidden = true; $('replyStatus').textContent = ''; $('replyMaybe').textContent = ''; clearTimeout(laterT); laterT = setTimeout(renderRestore, 120); });
     $('clearReply').onclick = () => { $('replyTag').hidden = true; $('reply').value = ''; renderRestore(); };
-    $('copyRestored').onclick = e => copyText(restoredText(), e.currentTarget, $('restored'));
+    $('copyRestored').onclick = e => copyText(restored || '', e.currentTarget, $('restored'));
     $('replyXlsx').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restoreFile(f); };
 
     const demo = $('demoBar');

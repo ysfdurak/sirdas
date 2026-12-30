@@ -280,6 +280,7 @@ Hayır, yayma turu orada da etiketler. Emin olunamayan yazılış varsa listelen
 
 | Tarih | Ne oldu |
 |---|---|
+| 2026-12-30 | 1.4.1: uzun yanıt arka planda açılır, uzun metin dosyası kutuya yazılmadan iner; sayfa donmaz |
 | 2026-12-28 | 1.4.0: ters yazılmış ve kesmeli ad bütünüyle gizlenir, açık kalan parça bildirilir, iki parçalı ad etiketi, sınıf sütununda ölçekleme önerilmez. Kullanıcı notu `RELEASE_NOTES.md`, kuralların ayrıntısı `docs/GELISTIRME.md` → 1.4.0 |
 | 2026-12-24 | 1.3.11: MCP iletileri `SIRDAS_DIL=en` iken İngilizce (SIR-04); yanlış parola artık nedenini söylüyor. Kişisel veri ölçümü üç grup, README sahadaki oranı yazıyor (SIR-03) |
 | 2026-12-24 | Bu belge yazıldı. Test sayısı README'den çıktı, sürüm eşitliği testle denetleniyor, `tests/` siteye yüklenmiyor |
