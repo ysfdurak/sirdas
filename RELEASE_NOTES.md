@@ -2,6 +2,14 @@
 
 1.3.11 ve öncesi: [docs/GELISTIRME.md](docs/GELISTIRME.md) ve [docs/PROJE.md](docs/PROJE.md).
 
+## 1.4.1 · 30 Aralık 2026
+
+- **Uzun yanıt sayfayı dondurmuyor.** 200.000 satırlık bir CSV'yi geri açarken sekme dakikalarca yanıt vermeyebiliyordu. Hesap artık arka planda yapılır, sayfa bu sırada kullanılır.
+- **Uzun metin dosyası dosya olarak iner.** 200.000 karakterden uzun CSV, TXT ya da MD yanıtı kutuya yazılmaz; Excel ve Word gibi açılmış hâliyle iner. Kısa dosyalar eskisi gibi kutuda görünür.
+- Çevrilen değerler, etiketler ve anahtar dosyası değişmedi.
+
+- **English.** Long answers no longer freeze the page: they are unmasked in the background. A CSV, TXT or MD answer longer than 200,000 characters is downloaded as a file instead of being written into the box. Results and key files are unchanged.
+
 ## 1.4.0 · 28 Aralık 2026
 
 - **Düzeltme (açıkta kalan ad).** "Demir, Ayşe Demir" gibi yan yana yazımda gizlediğin kişinin soyadı açık kalabiliyordu. Gizlediğin kişinin ters yazılmış (`Koç, Elif Su`), kesmeli ve tireli (`Onayladı, O'Brien, Sean`) adı da gizlenir. Önündeki söz ne olursa olsun (`Reddetti`, `Paraf`, `Attn`, `Depo`) sonuç aynıdır. Yalnız hemen önünde bilinen başka bir ad varsa (`Ali Demir, O'Brien, Sean`) kesmeli ya da tireli soyadı açık kalır; kontrol listesinde söylenir. Kişiyi listeye eklemediysen `Onayladı, Koç, Emily` gibi yazımda soyadı, tanımadığı bir adda (`Onayladı, O'Malley, Kieran`) adın bütünü açık kalabilir; kişiyi elle ekle.

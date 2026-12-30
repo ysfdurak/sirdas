@@ -21,7 +21,7 @@
   else root.Sirdas = api;
 })(typeof self !== 'undefined' ? self : this, function (IA) {
   'use strict';
-  const VERSION = '1.4.0';
+  const VERSION = '1.4.1';
 
   /* ---------------- 1. Metin yardımcıları ---------------- */
   const TR_LOW = /[I\x80-\uffff]/; // yalnız bunlar Türkçe küçültmede farklı davranır; öteki metin hızlı yoldan geçer
@@ -3050,6 +3050,21 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
   }
   const restoredToText = parts => parts.map(p => typeof p === 'string' ? p : p.t ? p.v : p.date || p.num ? (p.on ? p.to : p.from) : '').join('');
 
+  /** Emin olunamayanların ekranda gereken özeti: sayılar, ilk 12 örnek, seçilebilir olan var mı. */
+  const unsureSum = list => ({ n: list.length, on: list.filter(u => u.on).length, show: spreadList(list).slice(0, 12), free: list.some(u => !u.stuck) });
+  /**
+   * restoreText'in ekrana gereken hali: metnin tamamı (kopyalama için) ve ilk `max` karakterlik parçalar. Arka plan
+   * hesaplayıcısından sayfaya yüz binlerce parça taşınmaz (30 Aralık 2026: 200.000 satırlık yanıt sekmeyi 189 sn dondurdu).
+   */
+  function restoreView(text, key, opts, max) {
+    const r = restoreText(text, key, opts), parts = []; let shown = 0, cut = false;
+    for (const p of r.parts) {
+      if (shown > max) { cut = true; break; }
+      if (typeof p === 'string') { const c = p.slice(0, max - shown + 1); parts.push(c); shown += c.length; } else { parts.push(p); shown += 20; }
+    }
+    return { ...r, parts, cut: cut || shown > max, full: restoredToText(r.parts), unsure: unsureSum(r.unsure) };
+  }
+
   /** Tek sayı değeri (Excel hücresi, JSON sayısı): { to, on, unsure } ya da { skip }. opts.col: answerColumns'un verdiği sütun hali */
   function numberCell(value, C, key, opts) {
     const col = opts.col, st = col.st, a = { text: String(Math.abs(value)), mult: 1, cur: !!opts.cur, rs: [{ n: Math.abs(value), k: decimalsOf(value), grp: '', dec: '.' }] };
@@ -3743,7 +3758,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     validTCKN, validVKN, validIBAN, luhn, isCodeLike,
     suggestColumns, openPersonal, openPersonalFields, suggestAction, classColumn, identityColumn, newKey, randomFactor, checkFactor, setFactor, upgradeKey, mergeKeys, keyClashes, commit, keyWith, allEntries,
     maskText, tabanAdlari, onlyAuto, textNear, maskBook, toAOA, toTSV, numText, toCSV, cellValue, partsToText,
-    restoreText, riskyFormula, tokenIndex, spreadList, answerColumns, headAt, sentHead, sheetFor, restoreValue, restoreSerial, restoreFormula, restoredToText, dateOrder, isPct, isTotal,
+    restoreText, restoreView, unsureSum, riskyFormula, tokenIndex, spreadList, answerColumns, headAt, sentHead, sheetFor, restoreValue, restoreSerial, restoreFormula, restoredToText, dateOrder, isPct, isTotal,
     parseNumber, formatNumber, parseDate, formatDate, fmtLocal, addDays, niceStep, bucketLabel,
     makeProfile, applyProfile, profileScore, validProfile,
     encryptKey, decryptKey, parseTable, tabloAyraci, makeSheet,
