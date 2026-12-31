@@ -1763,7 +1763,9 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     let grp = '', dec = '', intPart, frac = '';
     // "412.000" ve "215,767" belirsizdir: tek ayırıcı + 3 hane. Türkçede binlik, İngilizcede (hint 'en') binlik virgüldür.
     const en = hint === 'en';
+    // Sıfırla başlayan tek ayırıcılı sayı binlik olamaz: "0.500" yarımdır (500 sayılıyor, ölçeklenen sütunun oranları bozuluyordu, 1 Ocak 2027).
     if (/^\d+$/.test(body)) intPart = body;
+    else if (/^0+[.,]\d+$/.test(body)) { dec = body.replace(/\d/g, ''); [intPart, frac] = body.split(dec); }
     else if (/^\d{1,3}(\.\d{3})+$/.test(body) && !(en && /^\d{1,3}\.\d{3}$/.test(body))) { grp = '.'; dec = ','; intPart = body.replace(/\./g, ''); }
     else if (/^\d{1,3}(,\d{3})+$/.test(body) && (en || /,\d{3},/.test(body))) { grp = ','; dec = '.'; intPart = body.replace(/,/g, ''); }
     else if (/^\d{1,3}(\.\d{3})*,\d+$/.test(body)) { grp = body.includes('.') ? '.' : ''; dec = ','; [intPart, frac] = body.replace(/\./g, '').split(','); }
@@ -1774,6 +1776,13 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     const n = (sign === '-' || sign === '−' ? -1 : 1) * Number(intPart + (frac ? '.' + frac : ''));
     if (!isFinite(n)) return null;
     return { n, decimals: frac.length, style: { pre, sign: sign === '−' ? '−' : '-', grp, dec: dec || (grp === '.' || (!grp && hint === 'tr') ? ',' : '.'), suf } };
+  }
+  // "1.250" tek başına iki türlü okunur; sütunun öteki hücreleri ("0.900", "12.5" ya da "0,9", "1.234,5") yazımı söyler. İpucu yoksa ya da çelişkiliyse arayüz dili geçerli.
+  const NOKTALI = /^(0+\.\d+|\d+\.(\d{1,2}|\d{4,})|\d{4,}\.\d+|[1-9]\d{0,2}(,\d{3})+\.\d+)$/, VIRGULLU = /^(0+,\d+|\d+,(\d{1,2}|\d{4,})|\d{4,},\d+|[1-9]\d{0,2}(\.\d{3})+,\d+)$/;
+  function columnLang(vals, lang) {
+    let n = false, v = false;
+    for (const x of vals) { if (typeof x !== 'string' || x.length > 40 || !parseNumber(x, lang)) continue; const t = x.replace(/[^\d.,]/g, ''); if (NOKTALI.test(t)) n = true; else if (VIRGULLU.test(t)) v = true; if (n && v) return lang; }
+    return n ? 'en' : v ? 'tr' : lang;
   }
   function formatNumber(n, decimals, style) {
     if (!style) return Math.round(n * 10 ** decimals) / 10 ** decimals;
@@ -2242,12 +2251,13 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     // 1. tur: seçili sütun ve hücreler
     for (const x of sheetsIn) {
       const { si, sh, sc, cells, holes, head } = x;
-      const steps = {}, more = {}, order = {}, pct = {};
-      const numAt = (r, c, t) => { const raw = x.rawAt(r, c), p = parseNumber(typeof raw === 'number' ? raw : t, lang); return p && typeof raw === 'number' && isPct(t) ? { ...p, n: trimNum(p.n * 100), pct: true } : p && isPct(t) ? { ...p, pct: true } : p; };
+      const steps = {}, more = {}, order = {}, pct = {}, dil = {};
+      const numAt = (r, c, t) => { const raw = x.rawAt(r, c), p = parseNumber(typeof raw === 'number' ? raw : t, dil[c]); return p && typeof raw === 'number' && isPct(t) ? { ...p, n: trimNum(p.n * 100), pct: true } : p && isPct(t) ? { ...p, pct: true } : p; };
       for (const c in sc.cols) {
         const a = sc.cols[c].action, body = fn => sh.rows.forEach((row, r) => { if (!(sc.hdr && r === 0)) fn(row[c], r); });
+        if (a === 'bucket' || a === 'scale') { const vs = []; body((v, r) => { if (typeof x.rawAt(r, c) !== 'number') vs.push(cellText(v)); }); dil[c] = columnLang(vs, lang); }
         if (a === 'bucket') { let mx = 0; body((v, r) => { const p = numAt(r, c, v); if (p) { mx = Math.max(mx, Math.abs(p.n)); pct[c] = pct[c] !== false && !!p.pct; } }); steps[c] = niceStep(mx / 8); }
-        if (a === 'scale') { const m = new Map(); body((v, r) => { const p = typeof x.rawAt(r, c) === 'number' ? null : parseNumber(cellText(v), lang); if (!p) return; const k = canonNum(scaleText(p, key.factor).n * multOf(p.style)), n = p.n * multOf(p.style); if (m.has(k) && m.get(k) !== n) more[c] = true; m.set(k, n); }); }
+        if (a === 'scale') { const m = new Map(); body((v, r) => { const p = typeof x.rawAt(r, c) === 'number' ? null : parseNumber(cellText(v), dil[c]); if (!p) return; const k = canonNum(scaleText(p, key.factor).n * multOf(p.style)), n = p.n * multOf(p.style); if (m.has(k) && m.get(k) !== n) more[c] = true; m.set(k, n); }); }
         if (a === 'date') { const o = sc.cols[c].order || dateOrder(sh.rows.slice(sc.hdr ? 1 : 0).map(row => row[c])); if (o !== undefined) { order[c] = o || 'dmy'; log.rec.order = log.rec.order && log.rec.order !== order[c] ? 'mix' : order[c]; } }
       }
       const dropped = Object.keys(sc.cols).filter(c => sc.cols[c].action === 'drop').map(Number);
@@ -2268,7 +2278,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
             const label = labelFor(x, c);
             if (rule.action === 'drop') return;
             if (rule.action === 'scale') {
-              const p = typeof raw !== 'number' && /^0\d+$/.test(t) ? null : parseNumber(typeof raw === 'number' ? raw : t, lang); // "0700" tutar değil saat ya da koddur: ölçeklenirse baştaki sıfır geri gelmez
+              const p = typeof raw !== 'number' && /^0\d+$/.test(t) ? null : parseNumber(typeof raw === 'number' ? raw : t, dil[c]); // "0700" tutar değil saat ya da koddur: ölçeklenirse baştaki sıfır geri gelmez
               const y = p && p.style ? scaleText(p, key.factor, more[c]) : null;
               // "4SRB", "2a" (dipnot): geri açarken sayı olarak tanınmayacak yazı ölçeklenmez, etiketlenir. Yoksa yanıtta sessizce yanlış değer kalıyordu.
               if (p && (!y || isPct(t) || amountsIn(y.text, [], lang).list.length)) {
@@ -3521,11 +3531,13 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     const ruleOf = p => rules[p] || (kind === 'xml' ? dropParent(p) : null);
     /** Çıkarılan öğenin içindeki alt alanlar da çıkar. */
     const dropParent = p => { for (const q in rules) if (rules[q].action === 'drop' && p.startsWith(q + '/')) return rules[q]; return null; };
+    const dil = {}; eachValue((p, v) => { const r = rules[p]; if (r && (r.action === 'scale' || r.action === 'bucket') && typeof v === 'string') (dil[p] = dil[p] || []).push(v.trim()); });
+    for (const p in rules) dil[p] = columnLang(dil[p] || [], lang);
     eachValue((p, v) => {
       const r = ruleOf(p), t = cellText(v); if (!r || !t || typeof v === 'boolean') return;
-      if (p in steps) { const n = parseNumber(typeof v === 'number' ? v : t, lang); if (n) steps[p] = Math.max(steps[p], Math.abs(n.n)); }
+      if (p in steps) { const n = parseNumber(typeof v === 'number' ? v : t, dil[p]); if (n) steps[p] = Math.max(steps[p], Math.abs(n.n)); }
       if (r.action === 'date') (slash[p] = slash[p] || []).push(t);
-      if (r.action === 'scale' && typeof v !== 'number') { const n = parseNumber(t, lang); if (n) { const m = seenScaled[p] = seenScaled[p] || new Map(), q = multOf(n.style), k = canonNum(scaleText(n, key.factor).n * q); if (m.has(k) && m.get(k) !== n.n * q) more[p] = true; m.set(k, n.n * q); } }
+      if (r.action === 'scale' && typeof v !== 'number') { const n = parseNumber(t, dil[p]); if (n) { const m = seenScaled[p] = seenScaled[p] || new Map(), q = multOf(n.style), k = canonNum(scaleText(n, key.factor).n * q); if (m.has(k) && m.get(k) !== n.n * q) more[p] = true; m.set(k, n.n * q); } }
       const raw = typeof v === 'number' ? v : undefined, id = clean(t); if (!pool.has(id) && !excluded.has('V|' + id)) pool.set(id, { v: normValue(t), raw, path: p });
     });
     for (const p in steps) steps[p] = niceStep((steps[p] || 1) / 8);
@@ -3540,8 +3552,8 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
       const v = litNum(v0), lit = isLit(v0) && typeof v === 'string', r = rules[path]; if (!r || v == null || v === '' || typeof v === 'boolean') return null;
       const t = String(v).trim(), label = labelOf(path); if (!t) return null;
       const tag = () => { const e = led.get(label, t, 'V|' + clean(t), lit ? { lit: 1 } : rawProps(v)); if (excluded.has(e.key)) return null; stats.hidden++; log.forms([{ t: e.token, v: t, typed: typeof v === 'number' ? 1 : 0 }]); return `[${e.token}]`; };
-      if (r.action === 'scale') { const p = parseNumber(typeof v === 'number' ? v : t, lang); if (p) { stats.scaled++; const y = typeof v === 'number' ? null : scaleText(p, key.factor, more[path]), x = y ? y.n : scaleNumber(p, key.factor), mu = multOf(p.style); log.num(p.n * mu, x * mu, mu === 1 ? p.decimals : 0, !!(p.style && p.style.grp)); (sums[path] = sums[path] || []).push([x * mu, p.n * mu]); return y ? y.text : x; } }
-      else if (r.action === 'bucket') { const p = parseNumber(typeof v === 'number' ? v : t, lang); if (p) { stats.bucketed++; const lab = bucketLabel(p.n, steps[path], lang); log.range(lab); return lab; } }
+      if (r.action === 'scale') { const p = parseNumber(typeof v === 'number' ? v : t, dil[path]); if (p) { stats.scaled++; const y = typeof v === 'number' ? null : scaleText(p, key.factor, more[path]), x = y ? y.n : scaleNumber(p, key.factor), mu = multOf(p.style); log.num(p.n * mu, x * mu, mu === 1 ? p.decimals : 0, !!(p.style && p.style.grp)); (sums[path] = sums[path] || []).push([x * mu, p.n * mu]); return y ? y.text : x; } }
+      else if (r.action === 'bucket') { const p = parseNumber(typeof v === 'number' ? v : t, dil[path]); if (p) { stats.bucketed++; const lab = bucketLabel(p.n, steps[path], lang); log.range(lab); return lab; } }
       else if (r.action === 'date') { const p = parseDate(t, order[path]); if (p) { stats.dated++; const d2 = addDays(p.d, key.dayShift); log.day(dayKey(...ymdOf(d2)), dayKey(...ymdOf(p.d))); return formatDate(d2, p.fmt) + (p.rest || ''); } }
       else if (r.action === 'group') { const g = r.groups && r.groups[clean(t)]; if (g) { stats.grouped++; return g; } }
       else if (r.action === 'drop') return undefined;
