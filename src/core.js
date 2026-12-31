@@ -1777,8 +1777,8 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     if (!isFinite(n)) return null;
     return { n, decimals: frac.length, style: { pre, sign: sign === '−' ? '−' : '-', grp, dec: dec || (grp === '.' || (!grp && hint === 'tr') ? ',' : '.'), suf } };
   }
-  // "1.250" tek başına iki türlü okunur; sütunun öteki hücreleri ("0.900", "12.5" ya da "0,9", "1.234,5") yazımı söyler. İpucu yoksa ya da çelişkiliyse arayüz dili geçerli.
-  const NOKTALI = /^(0+\.\d+|\d+\.(\d{1,2}|\d{4,})|\d{4,}\.\d+|[1-9]\d{0,2}(,\d{3})+\.\d+)$/, VIRGULLU = /^(0+,\d+|\d+,(\d{1,2}|\d{4,})|\d{4,},\d+|[1-9]\d{0,2}(\.\d{3})+,\d+)$/;
+  // "1.250" tek başına iki türlü okunur; sütunun öteki hücreleri ("0.900", "12.5" ya da "0,9", "1.234,5", "1.250.000") yazımı söyler. İpucu yoksa ya da çelişkiliyse arayüz dili geçerli.
+  const NOKTALI = /^(0+\.\d+|\d+\.(\d{1,2}|\d{4,})|\d{4,}\.\d+|[1-9]\d{0,2}(,\d{3})+\.\d+|[1-9]\d{0,2}(,\d{3}){2,})$/, VIRGULLU = /^(0+,\d+|\d+,(\d{1,2}|\d{4,})|\d{4,},\d+|[1-9]\d{0,2}(\.\d{3})+,\d+|[1-9]\d{0,2}(\.\d{3}){2,})$/;
   function columnLang(vals, lang) {
     let n = false, v = false;
     for (const x of vals) { if (typeof x !== 'string' || x.length > 40 || !parseNumber(x, lang)) continue; const t = x.replace(/[^\d.,]/g, ''); if (NOKTALI.test(t)) n = true; else if (VIRGULLU.test(t)) v = true; if (n && v) return lang; }

@@ -32,3 +32,9 @@ test('JSON alanında da sütunun yazımı geçerli', () => {
   assert.deepEqual(JSON.parse(m.masked).map(x => x.a), ['0.914', '0.65808', '9.14']);
   assert.equal(S.restoreStruct(m.masked, 'json', key, { ...OPT, lang: 'tr' }).text, src);
 });
+test('çok noktalı binlik Türkçe yazımdır: çelişen sütun arayüz diline göre okunur, aralık bozulmaz', () => {
+  const aralik = (degerler, lang = 'tr') => { const r = S.maskBook({ sheets: [S.makeSheet('T', [['Ürün', 'Tutar'], ...degerler.map((x, i) => ['Mal ' + i, x])])] }, S.newKey(), { sheets: [{ hdr: true, cols: { 1: { action: 'bucket' } } }], propagate: true, lang }); return S.toAOA(r.sheets[0]).slice(1).map(x => x[1]); };
+  assert.equal(aralik(['1.250.000', '850.000', '12.5'])[1], aralik(['1.250.000', '850.000', '12,5'])[1], '850.000, 850 okunup en alt aralığa düşüyordu');
+  assert.notEqual(aralik(['1.250.000', '850.000', '12.5'])[1], aralik(['1.250.000', '850.000', '12.5'])[2]);
+  assert.equal(aralik(['1,250,000', '850,000', '12,5'], 'en')[1], aralik(['1,250,000', '850,000', '12.5'], 'en')[1]);
+});
