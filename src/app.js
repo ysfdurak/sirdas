@@ -954,9 +954,13 @@
   /** Metin dosyası: kodlama ortak paketten (S.decodeText → metinCoz); enc paketin döndürdüğü kodlama, windows-1254 ise kullanıcıya söylenir. */
   const fileText = async f => S.decodeText(new Uint8Array(await f.arrayBuffer()));
   const encNote = enc => (enc === 'windows-1254' ? t('readEnc') : '');
+  // Süren okumanın sırası: okuma bitmeden başka dosya, örnek ya da elle yazılan metin gelirse geç biten eski dosya ekrana yazılmaz
+  let okuma = 0, okunuyor = false;
+  function okumayiBirak() { okuma++; if (okunuyor) { okunuyor = false; $('fileStatus').textContent = ''; } }
   async function readFile(file) {
     const name = file.name, ext = extOf(name), st = $('fileStatus');
     if (!sizeOk(file, st)) return;
+    const benim = ++okuma, gec = () => benim !== okuma; okunuyor = true;
     st.textContent = t('reading', { f: name });
     try {
       if (['xlsx', 'xlsm', 'xls', 'ods'].includes(ext)) {
@@ -965,35 +969,37 @@
         const extras = await O.excelExtras(bytes); // açılan gerçek boyut sınırını da denetler (beyana güvenmez)
         const wb = XLSX.read(bytes, { type: 'array', cellDates: true, cellStyles: true });
         if (ext === 'ods') await O.markHiddenSheets(await O.checkInflate(bytes), wb);
+        if (gec()) return;
         const book = O.bookFromSheetJS(XLSX, wb, LANG), list = book.sheets;
         if (!list.length) throw new Error('empty');
         closeDoc(true);
         setBook(list, t('readOk', { f: name, s: list.length, r: nf(list.reduce((a, s) => a + s.rows.length, 0)) }), { bytes, ext, extras, formats: book.formats });
       } else if (['csv', 'tsv'].includes(ext)) {
-        const { text, enc } = await fileText(file), rows = S.parseTable(text); if (!rows) throw new Error('empty');
+        const { text, enc } = await fileText(file); if (gec()) return; const rows = S.parseTable(text); if (!rows) throw new Error('empty');
         closeDoc(true);
         setBook([S.makeSheet(name, rows)], t('readOk', { f: name, s: 1, r: nf(rows.length) }) + encNote(enc));
       } else if (['docx', 'pptx'].includes(ext)) {
-        st.textContent = t('loadingLib'); await needOfis();
+        st.textContent = t('loadingLib'); await needOfis(); if (gec()) return;
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const info = await O.docInfo(bytes, LANG);
+        const info = await O.docInfo(bytes, LANG); if (gec()) return;
         leaveSample(); state.doc = { bytes, kind: info.kind, name, images: info.images };
         $('source').value = info.text; $('source').readOnly = true; st.textContent = '';
         setView('text', true); refresh();
       } else if (ext === 'pdf') {
-        st.textContent = t('loadingLib'); await needPdf();
-        const r = await O.pdfText(new Uint8Array(await file.arrayBuffer()));
+        st.textContent = t('loadingLib'); await needPdf(); if (gec()) return;
+        const r = await O.pdfText(new Uint8Array(await file.arrayBuffer())); if (gec()) return;
         closeDoc(true); leaveSample();
         $('source').value = r.text; st.textContent = r.empty ? t('pdfEmpty', { f: name }) : t('pdfLoaded', { f: name, n: r.pages });
         setView('text', true); refresh();
       } else if (['json', 'xml', 'geojson', 'jsonl', 'ndjson'].includes(ext)) {
-        const { text, enc } = await fileText(file); if (setStruct(text, name)) st.textContent += encNote(enc);
+        const { text, enc } = await fileText(file); if (gec()) return; if (setStruct(text, name)) st.textContent += encNote(enc);
       } else {
-        const { text, enc } = await fileText(file);
+        const { text, enc } = await fileText(file); if (gec()) return;
         closeDoc(true); leaveSample(); $('source').value = text; st.textContent = encNote(enc).trim();
         setView('text', true); refresh();
       }
-    } catch (e) { st.textContent = limitText(e, name) || (/missing_lib|load/.test(e && e.message) ? t('libFail') : t('readFail', { f: name })); }
+    } catch (e) { if (gec()) return; st.textContent = limitText(e, name) || (/missing_lib|load/.test(e && e.message) ? t('libFail') : t('readFail', { f: name })); }
+    finally { if (!gec()) okunuyor = false; }
   }
   function closeDoc(silent) {
     if (!state.doc) return;
@@ -1226,6 +1232,7 @@
     ]
   };
   async function loadSample() {
+    okumayiBirak();
     state.sample = true; state.key = S.newKey(); state.keyDirty = state.factorSet = false; state.manual = []; state.orig = null; state.doc = null; state.struct = null; state.srules = {}; state.sopen = new Set(); state.hideNear = false; state.nearOk = '';
     if (state.view !== 'table') setView('table', true);
     state.book = { sheets: [S.makeSheet(LANG === 'en' ? 'Projects' : 'Operasyonlar', SAMPLE[LANG])] }; state.idx = 0;
@@ -1261,10 +1268,10 @@
     $('tabStruct').onclick = () => setView('struct');
     $('docClose').onclick = () => closeDoc();
     $('saveDoc').onclick = doSaveDoc;
-    $('structFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const { text, enc } = await fileText(f); if (setStruct(text, f.name)) $('fileStatus').textContent += encNote(enc); };
+    $('structFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; okumayiBirak(); const benim = okuma; const { text, enc } = await fileText(f); if (benim !== okuma) return; if (setStruct(text, f.name)) $('fileStatus').textContent += encNote(enc); };
     $('structPasteToggle').onclick = () => { const b = $('structPasteBox'); b.hidden = !b.hidden; if (!b.hidden) $('structPasteArea').focus(); };
     $('structPasteCancel').onclick = () => { $('structPasteBox').hidden = true; $('structPasteArea').value = ''; };
-    $('structPasteApply').onclick = () => { if (setStruct($('structPasteArea').value)) { $('structPasteBox').hidden = true; $('structPasteArea').value = ''; } };
+    $('structPasteApply').onclick = () => { okumayiBirak(); if (setStruct($('structPasteArea').value)) { $('structPasteBox').hidden = true; $('structPasteArea').value = ''; } };
     $('structClear').onclick = () => { state.srules = {}; refresh(); };
     const sdz = $('viewStruct');
     sdz.addEventListener('dragover', e => { e.preventDefault(); sdz.classList.add('drag'); });
@@ -1281,12 +1288,12 @@
     $('pasteApply').onclick = () => {
       const rows = S.parseTable($('pasteArea').value);
       if (!rows) { $('fileStatus').textContent = t('pasteFirst'); return; }
-      setBook([S.makeSheet(t('pastedName'), rows)]); $('pasteBox').hidden = true; $('pasteArea').value = '';
+      okumayiBirak(); setBook([S.makeSheet(t('pastedName'), rows)]); $('pasteBox').hidden = true; $('pasteArea').value = '';
     };
     document.addEventListener('paste', e => {
       if (state.view !== 'table' || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
       const x = e.clipboardData && e.clipboardData.getData('text/plain'); if (!x || !x.trim()) return;
-      e.preventDefault(); setBook([S.makeSheet(t('pastedName'), S.parseTable(x))]);
+      e.preventDefault(); okumayiBirak(); setBook([S.makeSheet(t('pastedName'), S.parseTable(x))]);
     });
     $('hdrChk').onchange = e => { const sc = scfg(); if (sc) { sc.hdr = e.target.checked; refresh(); } };
     $('includeChk').onchange = e => { const sc = scfg(); if (sc) { sc.include = e.target.checked; refresh(); } };
@@ -1298,8 +1305,8 @@
       else state.textAuto = e.target.checked;
       refresh();
     };
-    $('source').addEventListener('input', () => { leaveSample(); later(); });
-    $('clearSrc').onclick = () => { $('source').value = ''; refresh(); $('source').focus(); };
+    $('source').addEventListener('input', () => { okumayiBirak(); leaveSample(); later(); });
+    $('clearSrc').onclick = () => { okumayiBirak(); $('source').value = ''; refresh(); $('source').focus(); };
     $('maskSel').onclick = () => {
       const s = $('source'), v = s.value.slice(s.selectionStart, s.selectionEnd).trim();
       if (!v) { $('stats').textContent = t('selFirst'); return; }
