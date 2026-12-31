@@ -56,6 +56,12 @@ with sync_playwright() as p:
     yapistir('Proje|Tutar|Not\nA|412345|bedel 412.345 TL', 1)
     ok('ölçeklenen tutar notta gizli', '412.345' not in pg.inner_text('#gridWrap') and yesil() == 1)
     # 23 Aralık 2026: ilçe adı mahalle olarak da gizlenince İlçe sütunu yarı gizli kalıyor, söylenmiyordu.
+    # 31 Aralık 2026: ayar art arda değişince hesaplar kuyrukta birikiyordu; en son ayarın sonucu ekranda olmalı
+    if not pg.is_visible('#pasteArea'): pg.click('#pasteToggle')
+    # değer doğrudan yazılır: pg.fill büyük metinde Chromium'un yazma yolunda dakikalarca sürüyor (uygulama değil)
+    pg.evaluate("t => { document.querySelector('#pasteArea').value = t; }", 'Müşteri\tŞehir\tSorumlu\n' + '\n'.join(f'Ali Kaya {i}\tİzmir\tCan Demir {i}' for i in range(6000))); pg.click('#pasteApply'); pg.wait_for_timeout(1500)
+    pg.evaluate("[0, 1, 2, 1, 0, 2, 0].forEach(c => document.querySelector(`button[data-col=\"${c}\"]`).click())"); pg.wait_for_timeout(5000)
+    g = pg.inner_text('#gridWrap'); ok('art arda tıklamada son ayar geçerli', 'Ali Kaya 0' not in g and 'İzmir' in g and 'Can Demir 0' in g)
     ILCE = 'İlçe|Mahalle\nKARABAĞLAR|YEŞİLLİK\nBUCA|ŞİRİNYER\nKONAK|KARABAĞLAR'
     yapistir(ILCE, 1)
     ok('yarı gizli sütun bildirilir, yeşil yazı yok', '“İlçe” sütunu yarı gizli' in pg.inner_text('#checkBody') and yesil() == 0)

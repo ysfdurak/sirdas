@@ -176,17 +176,21 @@
   }
 
   /* ---------------- Hesap ve çizim ---------------- */
-  let seq = 0, busyTimer = null;
+  let seq = 0, busyTimer = null, tableBusy = false, tableNext = null;
   async function refresh() {
     const my = ++seq;
     if (state.view === 'table') {
       if (!state.book) { state.tres = null; renderAll(); return; }
-      clearTimeout(busyTimer);
+      // Aynı anda tek hesap: büyük tabloda ayar art arda değişince her tıklama kuyruğa yeni iş ekliyor, sonuç hepsi bitince geliyordu.
+      // Hesap sürerken gelen istekler tek yeni hesapta birleşir; bekleyen çağrılar onun sonucunu bekler.
+      if (tableBusy) { if (!tableNext) { let done; tableNext = { p: new Promise(r => { done = r; }) }; tableNext.done = done; } return tableNext.p; }
+      tableBusy = true; clearTimeout(busyTimer);
       if (state.book.sheets.some(s => s.rows.length > 3000)) showBusy(true); else busyTimer = setTimeout(() => showBusy(true), 150);
       let res;
       try { res = await engine.mask(state.book, state.key, coreCfg({ keepRows: 200 })); }
       catch { res = null; }
-      finally { if (my === seq) { clearTimeout(busyTimer); showBusy(false); } }
+      finally { tableBusy = false; if (my === seq || state.view !== 'table') { clearTimeout(busyTimer); showBusy(false); } }
+      if (tableNext) { const n = tableNext; tableNext = null; if (state.view === 'table') await refresh(); n.done(); return; }
       if (my !== seq) return;
       state.tres = res; state.failed = !res;
     } else if (state.view === 'struct') {
