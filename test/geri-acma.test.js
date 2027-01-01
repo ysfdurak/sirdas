@@ -123,7 +123,7 @@ test('M41: telefon, IBAN, satır no ve adet bölünmez', () => {
 test('M63: ölçeklenen sayı yuvarlanınca kaybolmaz; gerçek değer birebir döner', () => {
   const { key, sent } = mask('Müşteri No|Tutar / 1001|5000 / 1002|6000 / 1003|1,5 milyon / 1004|412.000,00 / 1005|(2.300,00) / 1006|12,5%', { 1: 'scale' }, { factor: 0.7176 });
   assert.match(sent, /4305,6/); assert.match(sent, /1,076 milyon/); assert.match(sent, /\(1\.650,48\)/);
-  assert.equal(open(sent, key).text, 'Müşteri No\tTutar\n1001\t5000\n1002\t6000\n1003\t1,5 milyon\n1004\t412.000,00\n1005\t(2.300,00)\n1006\t12,5%'.replace('12,5%', sent.split('\t').pop()));
+  assert.equal(open(sent, key).text, 'Müşteri No\tTutar\n1001\t5000\n1002\t6000\n1003\t1,5 milyon\n1004\t412.000,00\n1005\t(2.300,00)\n1006\t12,5%');
   assert.equal(open('[x] 4306 TL', key).text, '[x] 6000 TL', 'yapay zekâ yuvarlasa da');
 });
 
