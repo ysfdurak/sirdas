@@ -4,11 +4,13 @@
 
 ## Yayınlanmadı
 
+- **İki sekmede yanlış şablon silinmiyor.** Başka sekmede şablon silinmişse ya da eklenmişse "Sil" ve "Uygula" listedeki sıraya bakıp başka bir şablonu alıyordu. Artık seçtiğin ad alınır; o şablon silinmişse söylenir.
 - **Ölçeklenen sayı kendi sütununa göre geri açılır.** Tutar ve üç ondalıklı ağırlık birlikte ölçeklenince bazı satırlarda 33,019 kg sessizce 33.019,13 oluyordu. Artık her sütunun yazılışı anahtarda durur; değer başka sütunun kaydından alınmaz, emin olunamayan söylenir. Eski dosya ve anahtarlar da açılır.
 - **Ölçeklenen yüzde sütunu geri döner** ("%12,50"). Eskiden maskeli kalıyor, bu söylenmiyordu. Yanındaki hücrede yüzde olan sayı ve milyarlık tutar (17.046.368.751,81) da artık açılır.
 - **Büyük CSV'de 4.718,20 yine 4.718,20 olarak döner**; 40.000'den çok sayıda sondaki sıfır düşüyordu.
 - **Noktayla yazılan ondalık 1.000 kat büyük sayılmıyor.** Ölçeklenen sütunda 0.500 ve 12.5 yan yanaysa 0.500, 500 sayılıyordu: oranlar bozuluyor, geri açınca da 500 dönüyordu. Sıfırla başlayan sayı artık ondalıktır; 1.250 gibi iki türlü okunan sayı sütunun öteki hücrelerine göre okunur. Türkçe yazım (1.234,5 · 2.000) değişmedi. Eskiden böyle bir sütunu ölçekleyip gönderdiysen dosyayı yeniden maskele.
 
+- **English.** Deleting or applying a template no longer hits the wrong one when another tab changed the list.
 - **English.** Scaled numbers are restored by their own column: 33.019 kg no longer comes back as 33,019.13 when an amount column was scaled too. Scaled percentage columns are restored. Trailing zeros come back in files with more than 40,000 numbers. Older files and keys still open.
 - **English.** Decimals written with a dot (0.500) are no longer read as 500 in scaled columns with the Turkish interface. Ambiguous numbers such as 1.250 follow the rest of the column. If you scaled such a column before, mask the file again.
 
