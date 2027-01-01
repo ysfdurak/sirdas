@@ -2,6 +2,12 @@
 
 1.3.11 ve öncesi: [docs/GELISTIRME.md](docs/GELISTIRME.md) ve [docs/PROJE.md](docs/PROJE.md).
 
+## Yayınlanmadı
+
+- **Noktayla yazılan ondalık 1.000 kat büyük sayılmıyor.** Ölçeklenen sütunda 0.500 ve 12.5 yan yanaysa 0.500, 500 sayılıyordu: oranlar bozuluyor, geri açınca da 500 dönüyordu. Sıfırla başlayan sayı artık ondalıktır; 1.250 gibi iki türlü okunan sayı sütunun öteki hücrelerine göre okunur. Türkçe yazım (1.234,5 · 2.000) değişmedi. Eskiden böyle bir sütunu ölçekleyip gönderdiysen dosyayı yeniden maskele.
+
+- **English.** Decimals written with a dot (0.500) are no longer read as 500 in scaled columns with the Turkish interface. Ambiguous numbers such as 1.250 follow the rest of the column. If you scaled such a column before, mask the file again.
+
 ## 1.4.1 · 30 Aralık 2026
 
 - **Uzun yanıt sayfayı dondurmuyor.** 200.000 satırlık bir CSV'yi geri açarken sekme dakikalarca yanıt vermeyebiliyordu. Hesap artık arka planda yapılır, sayfa bu sırada kullanılır.
