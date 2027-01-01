@@ -1164,11 +1164,19 @@
     return tplMem;
   }
   function saveTpls(list) { tplMem = list; store.set(TPL_KEY, JSON.stringify(list)); }
+  const tplVal = ad => 'ad:' + ad;
+  /** Seçili şablon; başka sekmede silindiyse liste yenilenir, söylenir ve null döner. */
+  function pickedTpl() {
+    const v = $('tplSel').value; if (v === '') return null;
+    const p = tpls().find(x => tplVal(x.name) === v); if (!p) { renderTplSel(); $('fileStatus').textContent = t('tplGone'); }
+    return p || null;
+  }
   function renderTplSel(selectName) {
     const sel = $('tplSel'), list = tpls(); sel.textContent = '';
     const o0 = document.createElement('option'); o0.value = ''; o0.textContent = list.length ? t('tplPick') : t('tplNone'); sel.append(o0);
-    list.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = `${p.name} (${t('tplCols', { n: p.columns.length })})`; sel.append(o); });
-    if (selectName) { const i = list.findIndex(p => p.name === selectName); if (i >= 0) sel.value = i; }
+    // Değer sıra değil addır: başka sekme listeyi değiştirince aynı sıra başka şablonu gösterir, yanlış şablon silinirdi (1 Ocak 2027)
+    list.forEach(p => { const o = document.createElement('option'); o.value = tplVal(p.name); o.textContent = `${p.name} (${t('tplCols', { n: p.columns.length })})`; sel.append(o); });
+    if (selectName && list.some(p => p.name === selectName)) sel.value = tplVal(selectName);
     $('tplApply').disabled = $('tplDelete').disabled = !list.length;
   }
   function applyTemplate(p) {
@@ -1323,8 +1331,8 @@
     $('saveXlsx').onclick = doSaveXlsx;
 
     // şablonlar
-    $('tplApply').onclick = () => { const p = tpls()[$('tplSel').value]; if (p) applyTemplate(p); };
-    $('tplDelete').onclick = () => { const i = $('tplSel').value; if (i === '') return; const list = tpls().slice(), [p] = list.splice(i, 1); saveTpls(list); renderTplSel(); $('fileStatus').textContent = t('tplDeleted', { n: p.name }); };
+    $('tplApply').onclick = () => { const p = pickedTpl(); if (p) applyTemplate(p); };
+    $('tplDelete').onclick = () => { const p = pickedTpl(); if (!p) return; saveTpls(tpls().filter(x => x.name !== p.name)); renderTplSel(); $('fileStatus').textContent = t('tplDeleted', { n: p.name }); };
     $('tplSave').onclick = () => {
       const st = $('fileStatus'), name = $('tplName').value.trim();
       if (!name) { st.textContent = t('tplNeedName'); $('tplName').focus(); return; }
@@ -1336,7 +1344,7 @@
       $('tplName').value = '';
     };
     $('tplExport').onclick = async () => {
-      const st = $('fileStatus'); let p = tpls()[$('tplSel').value];
+      const st = $('fileStatus'); const secili = $('tplSel').value !== ''; let p = pickedTpl(); if (!p && secili) return;
       if (!p) {
         if (!state.book || !state.sheetCfg.some(sc => Object.keys(sc.cols).length)) { st.textContent = t('tplNeedSel'); return; }
         p = S.makeProfile($('tplName').value.trim() || (LANG === 'en' ? 'Template' : 'Şablon'), state.book, coreCfg());

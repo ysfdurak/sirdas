@@ -17,7 +17,7 @@
       title: '<span class="bar">[OPERASYON_1]</span> yapay zekâya gitmesin.', lede: 'Gizlenecek sütun ve hücreleri seç, maskeli kopyayı biçimiyle aç, yanıtı bu çalışma kitabında geri çevir. Veri bilgisayarından çıkmaz.',
       s1: 'Neyi gizleyeceğini seç', s1hint: "Excel'de bir sütunu, aralığı ya da hücreyi seç, sonra ekle. Tüm sütunu seçersen kural sütuna uygulanır.",
       addSel: 'Seçili aralığı ekle', showHeads: 'Başlıklardan seç', hideHeads: 'Başlık listesini kapat', prop: 'Seçtiğim değerler başka hücrede geçerse orada da gizle', sheets: 'Sayfa adlarını gizle', auto: 'Kişisel verileri de otomatik bul',
-      tpl: 'Şablon', apply: 'Uygula', save: 'Kaydet', tplName: 'Şablon adı', tplNone: 'Kayıtlı şablon yok', tplPick: 'Şablon seç',
+      tpl: 'Şablon', apply: 'Uygula', save: 'Kaydet', tplName: 'Şablon adı', tplNone: 'Kayıtlı şablon yok', tplGone: 'Seçtiğin şablon başka bir yerde silinmiş; liste yenilendi.', tplPick: 'Şablon seç',
       s2: 'Kontrol et ve maskeli kopyayı aç', mask: 'Maskeli kopya oluştur', maskAnyway: 'Yine de oluştur',
       s3: 'Yanıtı aç', s3hint: "Yapay zekânın döndürdüğü Excel'i aç ve bu düğmeye bas: etiketler, ölçeklenmiş sayılar ve kaydırılmış tarihler yerinde geri çevrilir. Formüllerin içindeki etiketler ve bu oturumda üretilen sayılar da döner.",
       restoreWb: 'Bu çalışma kitabını geri aç', reply: 'ya da metin yanıtını yapıştır', copy: 'Kopyala', copied: 'Kopyalandı',
@@ -47,7 +47,7 @@
       title: '<span class="bar">[OPERATION_1]</span> never reaches the AI.', lede: 'Pick the columns and cells to hide, open a masked copy with its formatting, and unmask the answer in this workbook. Data stays on your computer.',
       s1: 'Choose what to hide', s1hint: 'Select a column, range or cell in Excel, then add it. If you select a whole column the rule applies to the column.',
       addSel: 'Add selected range', showHeads: 'Pick from headers', hideHeads: 'Close header list', prop: 'If a value I hid appears in other cells, hide it there too', sheets: 'Hide sheet names', auto: 'Also find personal data automatically',
-      tpl: 'Template', apply: 'Apply', save: 'Save', tplName: 'Template name', tplNone: 'No saved templates', tplPick: 'Choose a template',
+      tpl: 'Template', apply: 'Apply', save: 'Save', tplName: 'Template name', tplNone: 'No saved templates', tplGone: 'The template you chose was deleted elsewhere; the list has been refreshed.', tplPick: 'Choose a template',
       s2: 'Check and open the masked copy', mask: 'Create masked copy', maskAnyway: 'Create anyway',
       s3: 'Unmask the answer', s3hint: 'Open the workbook the AI returned and press this button: labels, scaled numbers and shifted dates are converted back in place. Labels inside formulas and numbers made in this session are converted too.',
       restoreWb: 'Unmask this workbook', reply: 'or paste a text answer', copy: 'Copy', copied: 'Copied',
@@ -361,10 +361,12 @@
   function renderTpl() {
     const sel = $('tplSel'), list = tpls(); sel.textContent = '';
     const o = document.createElement('option'); o.value = ''; o.textContent = list.length ? t('tplPick') : t('tplNone'); sel.append(o);
-    list.forEach((p, i) => { const x = document.createElement('option'); x.value = i; x.textContent = p.name; sel.append(x); });
+    list.forEach(p => { const x = document.createElement('option'); x.value = 'ad:' + p.name; // sıra değil ad: başka bölme listeyi değiştirince yanlış şablon uygulanmasın
+      x.textContent = p.name; sel.append(x); });
   }
   async function applyTpl() {
-    const p = tpls()[$('tplSel').value]; if (!p) return;
+    const v = $('tplSel').value; if (v === '') return;
+    const p = tpls().find(x => 'ad:' + x.name === v); if (!p) { renderTpl(); $('tplStatus').textContent = t('tplGone'); return; }
     const heads = await allHeaders(); let m = 0;
     for (const sh of heads) for (const c of sh.cols) {
       const rule = p.columns.find(x => S.normHeader(x.header) === S.normHeader(c.header)); if (!rule) continue;
