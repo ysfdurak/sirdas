@@ -1797,10 +1797,11 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
   /**
    * Ölçeklenen metin sayının ondalığı: 10.000'in altında iki hane daha yazılır (6000 × 0,7176 = 4305,6; 4306 değil), gereksiz sıfır yazılmaz.
    * more: sütunda iki ayrı değer aynı sayıya yuvarlanıyorsa büyük sayılara da iki hane eklenir.
+   * bic: sütunun biçimi (columnFormat); bol işaretliyse maskeli sayı, o sütunda tek bir gerçek değere dönecek kadar hane taşır.
    */
-  function scaleText(p, factor, more) {
-    const y = trimNum(p.n * factor); let d = p.decimals;
-    if (more || Math.abs(y) < 10000) { const want = more || Math.abs(y) < 10 ? p.decimals + 2 : Math.max(p.decimals, 2); while (d < want && Math.abs(Math.round(y * 10 ** d) / 10 ** d - y) > 1e-9) d++; }
+  function scaleText(p, factor, more, bic) {
+    const y = trimNum(p.n * factor), en = bic && !bic.old ? formatDigits(bic, factor) : 0; let d = p.decimals;
+    if (more || Math.abs(y) < 10000 || en > d) { const want = Math.max(en, more || Math.abs(y) < 10 ? p.decimals + 2 : Math.abs(y) < 10000 ? Math.max(p.decimals, 2) : p.decimals); while (d < want && Math.abs(Math.round(y * 10 ** d) / 10 ** d - y) > 1e-9) d++; }
     const n = Math.round(y * 10 ** d) / 10 ** d; return { text: formatNumber(n, d, p.style), n };
   }
   /**
@@ -1808,6 +1809,45 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
    * tek hücrede görünmeyen fark 84.711 satırın toplamında birikiyor, miktar toplamı 642.281 yerine 642.298,6 geri açılıyordu.
    */
   const scaleNumber = (p, factor) => trimNum(formatNumber(p.n * factor, Math.min(15, p.decimals + 4)));
+  /**
+   * Ölçeklenen sütunun biçimi, anahtarda durur: "ayraç|hane|sabit|binlik|yüzde|en büyük|bol". Geri açma, sayının hangi sütundan geldiğini bununla bilir:
+   * aynı maskeli sayı Tutar'da 33.019,13, Ağırlık'ta 33,019 demek olabilir (1 Ocak 2027: ağırlık sessizce 1.000 kat büyüyordu).
+   * bol: kayıt sınırını aşan dosya; her sayı kaydedilemeyeceği için maskeli sayı, tek gerçek değere dönecek kadar hane taşır (scaleText).
+   * cells: [{ p: parseNumber sonucu, pct }] · ayraç yalnız metin hücrelerden; hücreler ayrışıyorsa boş kalır, okunuş tahmin edilmez.
+   */
+  function columnFormat(cells, bol) {
+    let dec = null, D = 0, lo = Infinity, grp = null, pct = 0, max = 0;
+    for (const { p, pct: y } of cells) {
+      D = Math.max(D, p.decimals); max = Math.max(max, Math.abs(p.n)); lo = Math.min(lo, p.decimals); if (y) pct = 1;
+      if (!p.style) { lo = -1; continue; }
+      if (p.decimals || p.style.grp) dec = dec === null || dec === p.style.dec ? p.style.dec : '';
+      if (Math.abs(p.n) >= 1000) grp = grp === null || grp === !!p.style.grp ? !!p.style.grp : 0;
+    }
+    if (dec === null) { const x = cells.find(c => c.p.style); dec = x ? x.p.style.dec : ''; }
+    return D > 12 || D === -Infinity ? '' : [dec, D, lo === D ? 1 : 0, grp === null || grp === 0 ? '' : grp ? 1 : 0, pct, max, bol ? 1 : 0].join('|');
+  }
+  const formatOf = f => { const [dec, d, u, g, p, m, b] = f.split('|'); return { dec, d: +d, same: u === '1', grp: g, pct: p === '1', max: +m, old: b !== '1' }; };
+  /** Katsayı 1'den küçükse komşu iki değer birbirine yaklaşır; ayırt edilebilmeleri için gereken hane. */
+  const formatDigits = (f, factor) => f.d + (factor < 1 ? Math.ceil(-Math.log10(factor) - 1e-12) : 0);
+  /** Maskeli sayının bu sütundaki tek gerçek karşılığı; sayı bu sütunda üretilmiş olamazsa null. */
+  function unscale(n, k, f, factor, text) {
+    if (text && f.same && k < f.d) return null; // sütun hep iki ondalıklıysa "11.669" maskelemenin değil, yanıtın yuvarladığı sayıdır
+    const x = trimNum(n / factor), tol = 0.5 * 10 ** -(f.old ? k : formatDigits(f, factor)) * (1 + 1e-6) + Math.abs(n) * 1e-14;
+    for (let d = f.same ? f.d : 0; d <= f.d; d++) { // haneleri ayrışan sütunda en yuvarlak karşılık: 4718,2 (4718,21 değil)
+      const c = trimNum(Math.round(x * 10 ** d) / 10 ** d); if (Math.abs(c * factor - n) <= tol) return c > f.max ? null : c; // sütunun en büyüğünü aşan sayı satır değil toplamdır: kayıttaki gerçek toplam aranır
+    }
+    return null;
+  }
+  /** Biçimi yazılmamış eski anahtarda sütunun biçimi: kayıtta karşılığı bulunan hücrelerinin çoğu nasıl yazılmışsa. Bulunamıyorsa []. */
+  function guessFormat(cells, sep, nums) {
+    const D = new Map(); let n = 0, pct = 0, big = 0, grp = 0;
+    for (const v of cells) {
+      const p = parseNumber(typeof v === 'number' ? v : String(v).trim(), sep === '.' ? 'en' : 'tr'), x = p && p.style && !/[^%]/.test(p.style.suf.trim().replace(/^(?:TL|TRY|USD|EUR|GBP|[₺$€£])$/, '')) ? nums[canonNum(p.n)] : undefined; if (x === undefined) continue;
+      const d = (x.replace('g', '').split('.')[1] || '').length; D.set(d, (D.get(d) || 0) + 1); n++; if (isPct(v)) pct++; if (numOf(x) >= 1000) { big++; if (/g$/.test(x)) grp++; }
+    }
+    const top = [...D].sort((a, b) => b[1] - a[1])[0]; if (!top || n < 5 || top[1] < n * 0.8) return [];
+    return [{ dec: sep, d: top[0], same: true, grp: !big ? '' : grp > big / 2 ? '1' : '0', pct: pct > n / 2, max: Infinity, old: true }];
+  }
   function niceStep(x) {
     if (!(x > 0)) return 1;
     const p = 10 ** Math.floor(Math.log10(x)), m = x / p;
@@ -1883,7 +1923,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
    *   partial                        kayıt tutmayan eski sürümün anahtarıyla başladı
    * }
    */
-  const REC_MAPS = ['nums', 'amb', 'sums', 'open', 'days', 'openDays', 'ranges', 'cols', 'forms', 'at', 'heads', 'bare']; // bare { "AD_1": 1 }: açık giden metinde köşesiz duran etiket benzeri söz; geri açmada değere çevrilmez
+  const REC_MAPS = ['nums', 'amb', 'sums', 'open', 'days', 'openDays', 'ranges', 'cols', 'forms', 'at', 'heads', 'bare', 'fmts']; // bare { "AD_1": 1 }: açık giden metinde köşesiz duran etiket benzeri söz; geri açmada değere çevrilmez
   const REC_MAX = 40000, AT_MAX = 200000;
   const newRec = () => Object.assign(Object.fromEntries(REC_MAPS.map(k => [k, {}])), { v: 1 });
   const numOf = s => Number(String(s).replace('g', '')); // "1497.00g": gerçek değer binlik ayırıcıyla yazılmıştı
@@ -1928,15 +1968,19 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
         });
       },
       end() { for (const [k, v] of seen) if (varied.has(k.slice(0, k.indexOf('\u0001')))) put('forms', k, v === null ? 0 : v || 0); seen.clear(); return rec; },
+      /** Ölçekli sütunun biçimi; aynı adlı sayfa başka biçimle yeniden maskelenirse ikisi de durur. */
+      fmt(k, f) { if (f) rec.fmts[k] = rec.fmts[k] ? joinFmt(rec.fmts[k], f) : f; },
       col(sheet, header, idx, st) { const h = (header && normHeader(header)) || '#' + idx, k = sheet + '\u0001' + h; rec.cols[k] = rec.cols[k] && rec.cols[k] !== st ? '?' : st; }
     };
   }
   /** Yeni kaydı anahtarınkine işler. Aynı maskeli sayı iki ayrı gerçek değere düşüyorsa belirsiz sayılır. */
+  const joinFmt = (a, b) => [...new Set(a.split(';').concat(b.split(';')))].join(';');
   const ensureRec = key => key.rec || (key.rec = Object.assign(newRec(), key.scaled.headers.length || key.dated.headers.length ? { partial: true } : {}));
   function mergeRec(key, add) {
     const r = ensureRec(key);
     for (const k in add.nums) if (r.nums[k] !== undefined && numOf(r.nums[k]) !== numOf(add.nums[k])) r.amb[k] = 1;
     for (const k in add.cols) if (r.cols[k] && r.cols[k] !== add.cols[k]) r.cols[k] = '?'; else r.cols[k] = add.cols[k];
+    for (const k in add.fmts || {}) if (r.fmts && r.fmts[k] !== undefined) r.fmts[k] = joinFmt(r.fmts[k], add.fmts[k]);
     for (const k in add.forms || {}) if (r.forms[k] !== undefined && r.forms[k] !== add.forms[k]) r.forms[k] = add.forms[k] = 0;
     // Aynı sayfa yeniden maskelendiyse eski hücre kaydı geçersizdir.
     const again = new Set(Object.keys(add.at || {}).map(k => k.slice(0, k.indexOf('\u0001'))).concat(add.atSheets || []));
@@ -1951,8 +1995,8 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
   const UNIT_AFTER = new RegExp(`^[^\\S\\r\\n]?(?:${UNITS.filter(u => u !== 'm').join('|')})(?:l[ae]r)?(?:[iu]|s[iu])?(?![\\p{L}\\d])`, 'u');
   const CODE_PRE = /(?:^|[^\p{L}])(?:satir|no|nolu|nu|numara|numarasi|kod|kodu|madde|sayfa|sira|hat|row|line|page|number|code|id|ref|tel|telefon|faks|phone|fax|#)\s*[:.#]?\s*$/u;
   const CUES = 'topla ortalam tutar maliyet butce gider gelir ciro bakiye fark ucret fiyat maas masraf harca borc alacak odeme odedi zarar bedel kdv matrah iskonto komisyon total sum average mean cost budget amount price revenue expense differen balance salary spend spent paid'.split(' ');
-  // Telefon, IBAN, IP: içlerindeki sayı kümeleri tutar değildir.
-  const NOT_AMOUNT = /(?<!\d)(?:(?:\+|00)[1-9]\d{0,2}[ .(-]+(?:[ ()./-]{0,2}\d){6,12}|0[ .-]?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{2}[ .-]?\d{2}|\(?5\d{2}\)?[ .-]\d{3}[ .-]\d{2}[ .-]\d{2})(?!\d)|(?<![\p{L}\d])[A-Z]{2}\d{2}(?:[ ]?\d{4})+(?:[ ]?\d{1,3})?(?!\d)|(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])|(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)/gu;
+  // Telefon, IBAN, IP: içlerindeki sayı kümeleri tutar değildir. Kuruşlu milyar (17.046.368.751,81) IP değildir.
+  const NOT_AMOUNT = /(?<!\d)(?:(?:\+|00)[1-9]\d{0,2}[ .(-]+(?:[ ()./-]{0,2}\d){6,12}|0[ .-]?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{2}[ .-]?\d{2}|\(?5\d{2}\)?[ .-]\d{3}[ .-]\d{2}[ .-]\d{2})(?!\d)|(?<![\p{L}\d])[A-Z]{2}\d{2}(?:[ ]?\d{4})+(?:[ ]?\d{1,3})?(?!\d)|(?<![\d.])(?!\d{1,3}(?:\.\d{3}){3},\d{1,2}(?!\d))(?:\d{1,3}\.){3}\d{1,3}(?![\d.])|(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)/gu;
   const RANGE = /[-−]?\d[\d.,]*(?:\s?(?:bin|milyon|milyar|k|m|bn))?\s?[-–—]\s?[-−]?\d[\d.,]*(?:\s?(?:bin|milyon|milyar|k|m|bn)(?!\p{L}))?/giu;
   /** Bir sayı yazımının okumaları, biçimiyle: [{ n, k (ondalık), grp, dec }]. "26,813" hem 26813 hem 26,813 olabilir. */
   function readNumber(body, lang) {
@@ -1986,7 +2030,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
       const curP = !!curBefore(str, a), curS = !!curAfter(str, b + (mu ? mu[0].length : 0)), p1 = pre.slice(-1), q1 = post[0] || '';
       if (/[\p{L}\p{N}_]/u.test(p1) && !curP) return;
       if (/[\p{L}_]/u.test(q1) && !mu && !curS) return;
-      if (/%\s?[-−]?$/.test(pre) || /^\s?%/.test(post) || /(?:y[uü]zde)\s$/iu.test(pre) || /^\s?(?:percent|puan|bps)/i.test(post)) return;
+      if (/%[^\S\t\r\n]?[-−]?$/.test(pre) || /^[^\S\t\r\n]?%/.test(post) || /(?:y[uü]zde)\s$/iu.test(pre) || /^\s?(?:percent|puan|bps)/i.test(post)) return;
       if (/[\p{L}_][-/._#]$/u.test(pre) || /\p{N}[/_#:]$/u.test(pre) || /^[/_#:]\p{N}|^-\p{L}/u.test(post)) return;
       const rs = readNumber(body, lang); if (!rs.length) return;
       const mult = mu ? MULT[mu[1].toLowerCase()] : 1;
@@ -2011,7 +2055,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     const H = new Set(key.scaled.headers), D = new Set(key.dated.headers), byHead = new Map(), sheets = new Map();
     for (const k in r.cols) { const [s, h] = k.split('\u0001'); if (h[0] !== '#' && h[0] !== '/') { if (!byHead.has(h)) byHead.set(h, new Set()); byHead.get(h).add(r.cols[k]); if (!sheets.has(s)) sheets.set(s, new Set()); sheets.get(s).add(h); } }
     const heads = [...H].flatMap(h => foldText(h).split(/[\s_]+/)).filter(w => w.length >= 3 && !/^(?:usd|eur|gbp|try)$/.test(w));
-    const dm = new Map(), my = new Set(), openDm = new Set();
+    const dm = new Map(), my = new Set(), openDm = new Set(); let fmtOf = null;
     for (const d in r.days) { const [y, m, g] = d.split('-'), k = m + '-' + g; if (!dm.has(k)) dm.set(k, []); dm.get(k).push(d); my.add(y + '-' + m); }
     for (const d in r.openDays) openDm.add(d.slice(d.indexOf('-') + 1));
     const C = {
@@ -2026,6 +2070,13 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
         if (!h) return null;
         const all = byHead.get(h); if (all) return all.size === 1 && !all.has('?') && !all.has('o') ? [...all][0] : null; // yeni sayfadaki "Not" sütunu, gönderilen "Not" değildir
         return H.has(h) ? 's' : D.has(h) ? 'd' : null;
+      },
+      /** Ölçekli sütunun olabileceği biçimler; eski anahtarda boş. Sayfası bilinmeyen başlıkta o başlığı taşıyan bütün sayfalarınki. */
+      fmt(sheet, header, idx, path) {
+        const F = r.fmts || {}, get = k => F[k] && F[k].split(';').map(formatOf); if (path != null && F['\u0001/' + path]) return get('\u0001/' + path);
+        const h = header != null ? normHeader(header) : '', own = sheet != null && get(sheet + '\u0001' + (h || '#' + idx)); if (own) return own; if (!h) return [];
+        if (!fmtOf) { fmtOf = new Map(); for (const k in F) { const b = k.slice(k.indexOf('\u0001') + 1); fmtOf.set(b, fmtOf.has(b) ? joinFmt(fmtOf.get(b), F[k]) : F[k]); } }
+        return fmtOf.has(h) ? fmtOf.get(h).split(';').map(formatOf) : [];
       },
       /** Gönderilen sayfada ilk dolu başlığın sırası (0: ilk sütun) */
       headAt(sheet) { const n = r.cols[sheet + '\u0001#ilk']; return typeof n === 'number' ? n : 0; },
@@ -2063,7 +2114,46 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     // ask: true → sütunun tamamı · 'each' → yalnız tutar olabilecek büyüklükteki, açık gönderilmemiş sayı
     const n = j.r.n; return pl.ask && !j.on && !j.unsure && (pl.ask === true || (!C.rec.open[canonNum(n)] && (n >= 100 || (n > 1 && !Number.isInteger(n))))) ? { ...j, unsure: true } : j;
   }
+  /**
+   * Ölçekli sütundaki sayı: okunuşu ve gerçek değeri sütunun biçiminden gelir, başka sütunun kaydından değil.
+   * Dönüş: karar, ya da { rs } (yalnız okunuş belli), ya da null (sütunun biçimi bilinmiyor). guess: iki okunuş da olabilir, söylenir.
+   */
+  function judgeColumn(a, C, pl) {
+    const R = C.rec, F = pl.fmt || [], seps = new Set(F.map(f => f.dec)), sep = pl.sep || (seps.size === 1 ? F[0].dec : '');
+    let rs = a.rs, guess = false; const has = r => R.nums[canonNum(r.n)] !== undefined;
+    if (rs.length > 1) {
+      const own = sep && rs.find(r => r.dec === sep), other = own && rs.find(r => r !== own);
+      if (own && (has(own) || R.more || !has(other))) rs = [own]; else if (own) { rs = [other]; guess = true; } // yanıt ayraçları değiştirmiş olabilir
+      else if (rs.filter(has).length === 1 && !R.more) rs = rs.filter(has); else if (rs.some(has) || R.more) guess = true;
+    }
+    const r = rs[0], rec = has(r) ? R.nums[canonNum(r.n)] : null, hit = rec !== null ? numOf(rec) : null, sum = R.sums[canonNum(r.n)];
+    if (rs.length === 1 && F.length && (hit !== null || R.more)) {
+      const n1 = trimNum(r.n / a.mult), h1 = hit === null || R.amb[canonNum(r.n)] ? null : trimNum(hit / a.mult); // kayıttaki değer bu sütuna uyuyorsa odur
+      const fits = f => h1 !== null && h1 <= f.max && decimalsOf(h1) <= f.d && Math.abs(h1 * C.factor - n1) <= 0.5 * 10 ** -(a.num ? f.d : r.k) * (1 + 1e-6) + n1 * 1e-14;
+      const cs = F.map(f => [f.old && fits(f) ? h1 : unscale(n1, r.k, f, C.factor, !a.num), f]).filter(x => x[0] !== null), vals = [...new Set(cs.map(x => x[0]))];
+      if (vals.length) {
+        const c = vals.includes(hit === null ? hit : trimNum(hit / a.mult)) ? trimNum(hit / a.mult) : vals[0], f = cs.find(x => x[0] === c)[1], real = trimNum(c * a.mult), same = hit === real;
+        const dec = f.same ? f.d : same ? (rec.replace('g', '').split('.')[1] || '').length : 0;
+        const ort = hit === null && sum !== undefined && sum !== real; // aynı maskeli sayı sütunun ortalaması da olabilir
+        const wide = f.old && !(same && !R.amb[canonNum(r.n)]) && !a.num && 10 ** -r.k > C.factor * 10 ** -f.d * (1 + 1e-9); // bu sayıda yeterli hane yok: iki gerçek değer aynı maskeli sayıya iner
+        return { r, real, dec, grouped: f.grp === '1' || (f.grp !== '0' && /g$/.test(rec || '')), on: true, unsure: guess || vals.length > 1 || wide || ort };
+      }
+    }
+    // Eski anahtar, 40.000'den çok sayı: kayıttaki değer başka sütunun olabilir
+    if (hit !== null && !F.length && R.more && Math.abs(roundest(r.n / C.factor, r.k, C.factor).n - hit) > 1e-9) guess = true;
+    return { rs, guess };
+  }
   function judgeOne(a, C, pl) {
+    if (pl.st === 's' && !pl.derived) {
+      const k = judgeColumn(a, C, pl); if (!k.rs) return k;
+      const j = judgeRead({ ...a, rs: k.rs }, C, pl); return k.guess && !j.unsure ? { ...j, unsure: true } : j;
+    }
+    const j = judgeRead(a, C, pl);
+    // Sütunu bilinmeyen "83,370": iki okunuş da gönderilmiş sayıysa ya da kayıt eksikse hangisi olduğu tahmindir, söylenir
+    const n = a.rs.length > 1 ? a.rs.filter(r => C.rec.nums[canonNum(r.n)] !== undefined).length : 0;
+    return j.on && !pl.derived && (n > 1 || (n && C.rec.more)) ? { ...j, unsure: true } : j;
+  }
+  function judgeRead(a, C, pl) {
     const R = C.rec, tr = pl.lang !== 'en', st = pl.st, amount = a.cur || (pl.cue && !pl.unit);
     const key = r => canonNum(r.n), hitN = a.rs.find(r => R.nums[key(r)] !== undefined), hitO = a.rs.find(r => R.open[key(r)]);
     // "26,813": kayıtta eşleşen okuma, yoksa para birimi varsa binlik, "1,076 milyon" ise ondalık, yoksa dilin alışkanlığı.
@@ -2072,6 +2162,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     if (st === 's' && pl.derived) return exact && !exact.unsure ? { ...exact, on: true } : { r: dflt, on: true, unsure: false }; // ölçekli sütundan hesaplanmış sütun
     // Ölçekli sütunda yuvarlanmış toplam ("104.016", kayıtta 104015,95): katsayıya bölmek yerine bilinen gerçek toplam yazılır.
     if (st === 's' && !exact && !hitO && dflt.n >= 1000 && sigDigits(a.text) >= 4) { const m = C.near('m', dflt.n, 0.5 * 10 ** -dflt.k * a.mult * 1.0001); if (m != null) return { r: dflt, real: R.nums[canonNum(m)] !== undefined ? numOf(R.nums[canonNum(m)]) : R.sums[canonNum(m)], round: true, on: true, unsure: false }; }
+    if (st === 's' && !exact && R.sums[key(dflt)] !== undefined) return { r: dflt, real: R.sums[key(dflt)], round: true, on: true, unsure: false }; // 12 haneyi aşan toplam (milyarlar) yakınlıkla bulunamaz
     if (st === 's') return exact ? { ...exact, on: true } : hitO ? { r: hitO, on: false, unsure: hitO.n >= 100 } : { r: dflt, on: true, unsure: false }; // ölçekli sütunda açık gitmiş bir sayının aynısı: yapay zekânın toplamı da olabilir
     if (st === 'o') return exact && !hitO ? { ...exact, on: false, unsure: true } : { r: hitO || dflt, on: false, unsure: false };
     const year = r => a.mult === 1 && /^(?:19|20)\d{2}$/.test(a.text) && !a.cur, small = r => r.n < 100 && Number.isInteger(r.n) && !a.cur;
@@ -2249,14 +2340,16 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     const tagCell = (label, t, raw, time, v) => { const e = led.get(label, t, time ? 'V|' + clean(t) : rawKey(t, raw), time ? { n: time.n } : rawProps(raw)); if (excluded.has(e.key) || excluded.has('V|' + clean(t))) return null; stats.hidden++; const [a, z] = outer(t, v); return { p: [a, { t: e.token, v: t }, z].filter(p => p !== '') }; };
 
     // 1. tur: seçili sütun ve hücreler
+    const bol = Object.keys((key.rec || {}).nums || {}).length + sheetsIn.reduce((n, x) => n + Object.values(x.sc.cols).filter(c => c.action === 'scale').length * x.sh.rows.length, 0) > REC_MAX;
     for (const x of sheetsIn) {
       const { si, sh, sc, cells, holes, head } = x;
-      const steps = {}, more = {}, order = {}, pct = {}, dil = {};
+      const steps = {}, more = {}, order = {}, pct = {}, dil = {}, bic = {};
       const numAt = (r, c, t) => { const raw = x.rawAt(r, c), p = parseNumber(typeof raw === 'number' ? raw : t, dil[c]); return p && typeof raw === 'number' && isPct(t) ? { ...p, n: trimNum(p.n * 100), pct: true } : p && isPct(t) ? { ...p, pct: true } : p; };
       for (const c in sc.cols) {
         const a = sc.cols[c].action, body = fn => sh.rows.forEach((row, r) => { if (!(sc.hdr && r === 0)) fn(row[c], r); });
         if (a === 'bucket' || a === 'scale') { const vs = []; body((v, r) => { if (typeof x.rawAt(r, c) !== 'number') vs.push(cellText(v)); }); dil[c] = columnLang(vs, lang); }
         if (a === 'bucket') { let mx = 0; body((v, r) => { const p = numAt(r, c, v); if (p) { mx = Math.max(mx, Math.abs(p.n)); pct[c] = pct[c] !== false && !!p.pct; } }); steps[c] = niceStep(mx / 8); }
+        if (a === 'scale') { const l = []; body((v, r) => { const raw = x.rawAt(r, c), t = cellText(v); if (!t) return; const p = typeof raw !== 'number' && /^0\d+$/.test(t) ? null : parseNumber(typeof raw === 'number' ? raw : t, dil[c]); if (p) l.push({ p, pct: typeof raw !== 'number' && isPct(t) }); }); bic[c] = l.length ? columnFormat(l, bol) : ''; }
         if (a === 'scale') { const m = new Map(); body((v, r) => { const p = typeof x.rawAt(r, c) === 'number' ? null : parseNumber(cellText(v), dil[c]); if (!p) return; const k = canonNum(scaleText(p, key.factor).n * multOf(p.style)), n = p.n * multOf(p.style); if (m.has(k) && m.get(k) !== n) more[c] = true; m.set(k, n); }); }
         if (a === 'date') { const o = sc.cols[c].order || dateOrder(sh.rows.slice(sc.hdr ? 1 : 0).map(row => row[c])); if (o !== undefined) { order[c] = o || 'dmy'; log.rec.order = log.rec.order && log.rec.order !== order[c] ? 'mix' : order[c]; } }
       }
@@ -2279,7 +2372,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
             if (rule.action === 'drop') return;
             if (rule.action === 'scale') {
               const p = typeof raw !== 'number' && /^0\d+$/.test(t) ? null : parseNumber(typeof raw === 'number' ? raw : t, dil[c]); // "0700" tutar değil saat ya da koddur: ölçeklenirse baştaki sıfır geri gelmez
-              const y = p && p.style ? scaleText(p, key.factor, more[c]) : null;
+              const y = p && p.style ? scaleText(p, key.factor, more[c], bic[c] && formatOf(bic[c])) : null;
               // "4SRB", "2a" (dipnot): geri açarken sayı olarak tanınmayacak yazı ölçeklenmez, etiketlenir. Yoksa yanıtta sessizce yanlış değer kalıyordu.
               if (p && (!y || isPct(t) || amountsIn(y.text, [], lang).list.length)) {
                 const mu = multOf(p.style), n = y ? y.n : scaleNumber(p, key.factor);
@@ -2308,7 +2401,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
       }
       stats.dropped.push(...dropped.map(c => `${sh.name}: ${cellText(head[c]) || colName(c)}`));
       scaledSums(log, sc, out, sh);
-      outSheets.push({ si, x, name: sh.name, sc, out, dropped, changed });
+      outSheets.push({ si, x, name: sh.name, sc, out, dropped, changed, bic });
     }
 
     // 2. tur: seçilen değerler başka hücrelerde (metin, sayı ya da tarih olarak) geçiyorsa onları da gizle; istenirse kişisel veri tespiti
@@ -2437,7 +2530,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
         // İlk satırı yalnız B sütununda duran başlıklı rapor ("… yılına göre öğretmenler"): başlıksız sütunlar sıra numarasıyla tanınır.
         // Okurken ilk dolu sütun başka çıkarsa (A boş) numaralar kayıyor, dosya sessizce maskeli kalıyordu; başlangıç burada yazılır.
         if (hr) { let j = 0; for (let c = 0; c < w; c++) { if (os.dropped.includes(c)) continue; if (disp1(hr[c]).trim()) { log.rec.cols[outName + '\u0001#ilk'] = j; break; } j++; } }
-        for (let c = 0; c < w; c++) { if (os.dropped.includes(c)) continue; const a = (os.sc.cols[c] || {}).action; if (!a && !os.out.some((row, r) => r >= (os.sc.hdr ? 1 : 0) && row[c] != null && row[c] !== '')) { i++; continue; } /* boş gönderilen sütunu (KDV) yapay zekâ doldurur: hali bilinmez */ log.col(outName, hr ? disp1(hr[c]) : '', i++, a ? { scale: 's', date: 'd', bucket: 'b', tag: 't', group: 'g' }[a] || 'o' : 'o'); }
+        for (let c = 0; c < w; c++) { if (os.dropped.includes(c)) continue; const a = (os.sc.cols[c] || {}).action; if (!a && !os.out.some((row, r) => r >= (os.sc.hdr ? 1 : 0) && row[c] != null && row[c] !== '')) { i++; continue; } /* boş gönderilen sütunu (KDV) yapay zekâ doldurur: hali bilinmez */ if (a === 'scale') log.fmt(outName + '\u0001' + ((hr && normHeader(disp1(hr[c]))) || '#' + i), os.bic[c]); log.col(outName, hr ? disp1(hr[c]) : '', i++, a ? { scale: 's', date: 'd', bucket: 'b', tag: 't', group: 'g' }[a] || 'o' : 'o'); }
         if (!cfg.hideSheetNames) log.text(os.name);
       }
       for (const c in os.sc.cols) { labels[c] = labelFor(os.x, c); if (os.sc.cols[c].action !== 'drop' && hr && cellText(os.x.head[c]) && !(hr[c] && hr[c].p)) stats.headersOpen.push(cellText(os.x.head[c])); }
@@ -2768,7 +2861,15 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
       d = derivedColumns(num, known, heads, C.tops(), isOpen);
       heads.forEach((h, c) => { if (!sts[c] && d[c] !== 's' && d[c] !== 'o') ask[c] = d[c] === '?' || askColumn(num.map(r => r[c]), h, isOpen, big); });
     }
-    return heads.map((h, c) => { const kind = headKind(h); return { st: (d[c] !== '?' && d[c]) || sts[c], derived: d[c] === 's' || d[c] === 'o', kind, cue: !kind && C.cue.test(foldText(h)), ask: !!ask[c], ...(stray[c] && d[c] !== 's' ? { stray: true } : {}) }; });
+    // Sütunun gönderildiği biçim; birden çok aday varsa (aynı başlık iki dosyada) hücrelerin hepsine uyan kalır
+    const look = heads.map((h, c) => {
+      if (sts[c] !== 's') return {}; const cells = rows.map(r => r[c]).filter(v => v != null && v !== ''), t = cells.filter(v => typeof v === 'string'), e = columnLang(t, ''), sep = e === 'en' ? '.' : e === 'tr' ? ',' : '';
+      let fmt = C.fmt(sh, h, c, paths && paths[c]);
+      if (fmt.length > 1) { const fit = fmt.filter(f => cells.every(v => { const p = parseNumber(typeof v === 'number' ? v : String(v).trim(), (sep || f.dec) === '.' ? 'en' : 'tr'); return !p || unscale(Math.abs(p.n), p.decimals, f, key.factor, typeof v !== 'number') !== null; })); if (fit.length) fmt = fit; }
+      if (!fmt.length && !d[c] && sep) fmt = guessFormat(cells, sep, C.rec.nums);
+      return { sep, fmt };
+    });
+    return heads.map((h, c) => { const kind = headKind(h); return { ...look[c], st: (d[c] !== '?' && d[c]) || sts[c], derived: d[c] === 's' || d[c] === 'o', kind, cue: !kind && C.cue.test(foldText(h)), ask: !!ask[c], ...(stray[c] && d[c] !== 's' ? { stray: true } : {}) }; });
   }
   const quoteFree = s => s.replace(/"(?:[^"]|"")*"/g, 'x');
   /** Virgülle ayrılmış satır mı? "Ali 5,5 aldı" değil: her hücre tek bir etiket, sayı, tarih ya da rakamsız kısa metindir. */
@@ -2867,11 +2968,18 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
         const st = pl.whole ? pl.st : json ? C.col(null, json[1]) : null, plain = !!json || (pl.csv && !pl.q && pl.whole);
         const named = !json && after && /^\s*[:=→]\s*[₺$€£]?\s?[-−]?$/.test(str.slice(0, a.index)); // "[OPERASYON_1]: 2047"
         if (json) { a.rs = [{ n: Number(a.text), k: decimalsOf(Number(a.text)), grp: '', dec: '.' }]; if (isNaN(a.rs[0].n)) continue; }
-        const j = judgeNumber(a, C, { st: st === 's' || st === 'o' ? st : null, ask: pl.whole ? pl.ask : named ? 'each' : false, derived: pl.whole && pl.derived, lang, sentOpen: pl.st === 'o', unit: json ? !!jk : env.unit || (pl.whole && !!pl.kind), cue: json ? !jk && C.cue.test(foldText(json[1])) : env.cue || !!pl.cue || pl.st === 's' });
-        const v = realNumber(j, a.mult, key.factor), to = formatNumber(v.n, v.k, plain ? { ...PLAIN, grp: '', dec: '.' } : { ...PLAIN, grp: j.r.grp || (j.grouped && a.rs[0].n / a.mult < 1000 ? (j.r.dec === ',' ? '.' : ',') : ''), dec: j.r.dec });
+        const j = judgeNumber(a, C, { st: st === 's' || st === 'o' ? st : null, fmt: pl.whole ? pl.fmt : undefined, sep: pl.whole ? pl.sep : '', ask: pl.whole ? pl.ask : named ? 'each' : false, derived: pl.whole && pl.derived, lang, sentOpen: pl.st === 'o', unit: json ? !!jk : env.unit || (pl.whole && !!pl.kind), cue: json ? !jk && C.cue.test(foldText(json[1])) : env.cue || !!pl.cue || pl.st === 's' });
+        const v = realNumber(j, a.mult, key.factor), to = formatNumber(v.n, v.k, plain ? { ...PLAIN, grp: '', dec: '.' } : { ...PLAIN, grp: j.r.grp || (j.grouped && j.r.n / a.mult < 1000 ? (j.r.dec === ',' ? '.' : ',') : ''), dec: j.r.dec });
         const tail = str.slice(a.index + a.text.length).match(/^\s?(?:(?:bin|milyon|milyar|million|billion|thousand|mn|mr|bn|k|m)(?!\p{L})\s?)?(?:(?:TL|TRY|USD|EUR|GBP)(?!\p{L})|[₺$€£])?/iu)[0].trimEnd();
         out.push({ index: a.index, text: a.text, part: { num: true, from: a.text, to, on: !!j.on, unsure: !!j.unsure, tail, ...(j.unsure && pl.header ? { where: pl.header } : {}) } });
       }
+    }
+    if (C.hasNum && opts.numbers && str.includes('%')) for (const m of str.matchAll(/(%[^\S\t\r\n]?[-−]?)(\d[\d.,]*\d|\d)|(\d[\d.,]*\d|\d)(?=[^\S\t\r\n]?%)/g)) {
+      const text = m[2] || m[3], index = m.index + (m[1] || '').length, pl = place(index), rs = pl.whole && pl.st === 's' ? readNumber(text, lang) : []; if (!rs.length || out.some(o => o.index < index + text.length && index < o.index + o.text.length)) continue;
+      // Ölçeklenen yüzde sütunu (1 Ocak 2027: geri açılmıyor, söylenmiyordu). Biçimi yüzde olmayan sütundaki yüzde yanıtın hesabıdır: dokunulmaz, söylenir.
+      const fmt = (pl.fmt || []).filter(f => f.pct), a = { text, index, mult: 1, rs }, known = fmt.length || (!(pl.fmt || []).length && rs.some(r => C.rec.nums[canonNum(r.n)] !== undefined));
+      const j = known ? judgeNumber(a, C, { st: 's', fmt, sep: pl.sep, lang }) : { r: rs[0], on: false, unsure: true }, v = realNumber(j, 1, key.factor);
+      out.push({ index, text, part: { num: true, from: text, to: formatNumber(v.n, v.k, { ...PLAIN, grp: j.r.grp || (j.grouped ? (j.r.dec === ',' ? '.' : ',') : ''), dec: j.r.dec }), on: !!j.on, unsure: !!j.unsure, tail: '', ...(j.unsure && pl.header ? { where: pl.header } : {}) } });
     }
     return out.sort((x, y) => x.index - y.index);
   }
@@ -2978,7 +3086,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
         if (opts.place) return opts.place; const csv = table && table.csv(at0 + q), c = table && table.at(at0 + q); if (!c) return csv ? { csv: true, q: csv.q } : null;
         return { ...c.col, header: c.header, csv: !!csv, q: c.q, whole: !/\p{L}{2}/u.test(c.t.replace(/\[[^\]]*\]/g, '').replace(NOT_LETTER_NUM, '').replace(new RegExp(`(?:${MON_SRC}|st|nd|rd|th)`, 'giu'), '')) };
       };
-      const cuts = [...new Set(cutsIn(at0, off0).concat(p.includes(',') ? listCuts(p, C.rec) : []))].sort((x, y) => x - y);
+      const cuts = [...new Set(cutsIn(at0, off0).concat(p.includes(',') ? listCuts(p, C.rec).filter(k => { const c = placeOf(k); return !(c && c.whole && c.st === 's'); }) : []))].sort((x, y) => x - y);
       let from = 0;
       for (const to of [...cuts, p.length]) {
         const seg = p.slice(from, to), base = from; let l = 0; from = to;
@@ -3077,8 +3185,8 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
 
   /** Tek sayı değeri (Excel hücresi, JSON sayısı): { to, on, unsure } ya da { skip }. opts.col: answerColumns'un verdiği sütun hali */
   function numberCell(value, C, key, opts) {
-    const col = opts.col, st = col.st, a = { text: String(Math.abs(value)), mult: 1, cur: !!opts.cur, rs: [{ n: Math.abs(value), k: decimalsOf(value), grp: '', dec: '.' }] };
-    const j = judgeNumber(a, C, { st: st === 's' || st === 'o' ? st : null, derived: col.derived, ask: col.ask, lang: opts.lang, cue: !col.kind && (col.cue || !!opts.cue || (!!opts.label && C.cue.test(foldText(opts.label)))), unit: !!col.kind });
+    const col = opts.col, st = col.st, a = { text: String(Math.abs(value)), mult: 1, num: true, cur: !!opts.cur, rs: [{ n: Math.abs(value), k: decimalsOf(value), grp: '', dec: '.' }] };
+    const j = judgeNumber(a, C, { st: st === 's' || st === 'o' ? st : null, fmt: col.fmt, derived: col.derived, ask: col.ask, lang: opts.lang, cue: !col.kind && (col.cue || !!opts.cue || (!!opts.label && C.cue.test(foldText(opts.label)))), unit: !!col.kind });
     if (col.stray && !opts.cur && j.on) { j.on = false; j.unsure = true; }
     if (opts.pct && st !== 's' && j.real === undefined) return { skip: true };
     return { to: Math.sign(value) * realNumber(j, 1, key.factor).n, on: decide({ on: j.on, unsure: j.unsure }, 0, { unsure: opts.unsure }), unsure: j.unsure };
@@ -3098,7 +3206,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
   }
   function restoreValue(value, key, opts, header) {
     const C = restoreCtx(key), none = { value, changed: 0, unsure: [] }, kind = headKind(header);
-    const col = opts.col || { st: header != null || opts.path != null ? C.col(opts.sheet, header, opts.idx, opts.path) : null, kind, cue: !kind && header != null && C.cue.test(foldText(header)) }, st = col.st;
+    const col = opts.col || { st: header != null || opts.path != null ? C.col(opts.sheet, header, opts.idx, opts.path) : null, fmt: C.fmt(opts.sheet, header, opts.idx, opts.path), kind, cue: !kind && header != null && C.cue.test(foldText(header)) }, st = col.st;
     if (typeof value === 'number') {
       if (!opts.numbers || !C.hasNum || !value) return none;
       const { to, on, unsure, skip } = numberCell(value, C, key, { ...opts, col }); if (skip) return none; const j = { unsure };
@@ -3533,6 +3641,9 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
     const dropParent = p => { for (const q in rules) if (rules[q].action === 'drop' && p.startsWith(q + '/')) return rules[q]; return null; };
     const dil = {}; eachValue((p, v) => { const r = rules[p]; if (r && (r.action === 'scale' || r.action === 'bucket') && typeof v === 'string') (dil[p] = dil[p] || []).push(v.trim()); });
     for (const p in rules) dil[p] = columnLang(dil[p] || [], lang);
+    const bic = {}; eachValue((p, v) => { const r = ruleOf(p), t = cellText(v); if (!r || r.action !== 'scale' || !t || typeof v === 'boolean') return; const n = parseNumber(typeof v === 'number' ? v : t, dil[p]); if (n) (bic[p] = bic[p] || []).push({ p: n, pct: typeof v !== 'number' && isPct(t) }); });
+    const bol = Object.values(bic).reduce((n, l) => n + l.length, Object.keys((key.rec || {}).nums || {}).length) > REC_MAX;
+    for (const p in bic) { const f = columnFormat(bic[p], bol), x = fields.find(y => y.path === p); bic[p] = f; log.fmt('\u0001/' + p, f); if (x) log.fmt('\u0001' + normHeader(x.name), f); }
     eachValue((p, v) => {
       const r = ruleOf(p), t = cellText(v); if (!r || !t || typeof v === 'boolean') return;
       if (p in steps) { const n = parseNumber(typeof v === 'number' ? v : t, dil[p]); if (n) steps[p] = Math.max(steps[p], Math.abs(n.n)); }
@@ -3552,7 +3663,7 @@ roy leo harry carol victoria virginia madison mark chen wei`.split(/\s+/)]);
       const v = litNum(v0), lit = isLit(v0) && typeof v === 'string', r = rules[path]; if (!r || v == null || v === '' || typeof v === 'boolean') return null;
       const t = String(v).trim(), label = labelOf(path); if (!t) return null;
       const tag = () => { const e = led.get(label, t, 'V|' + clean(t), lit ? { lit: 1 } : rawProps(v)); if (excluded.has(e.key)) return null; stats.hidden++; log.forms([{ t: e.token, v: t, typed: typeof v === 'number' ? 1 : 0 }]); return `[${e.token}]`; };
-      if (r.action === 'scale') { const p = parseNumber(typeof v === 'number' ? v : t, dil[path]); if (p) { stats.scaled++; const y = typeof v === 'number' ? null : scaleText(p, key.factor, more[path]), x = y ? y.n : scaleNumber(p, key.factor), mu = multOf(p.style); log.num(p.n * mu, x * mu, mu === 1 ? p.decimals : 0, !!(p.style && p.style.grp)); (sums[path] = sums[path] || []).push([x * mu, p.n * mu]); return y ? y.text : x; } }
+      if (r.action === 'scale') { const p = parseNumber(typeof v === 'number' ? v : t, dil[path]); if (p) { stats.scaled++; const y = typeof v === 'number' ? null : scaleText(p, key.factor, more[path], bic[path] && formatOf(bic[path])), x = y ? y.n : scaleNumber(p, key.factor), mu = multOf(p.style); log.num(p.n * mu, x * mu, mu === 1 ? p.decimals : 0, !!(p.style && p.style.grp)); (sums[path] = sums[path] || []).push([x * mu, p.n * mu]); return y ? y.text : x; } }
       else if (r.action === 'bucket') { const p = parseNumber(typeof v === 'number' ? v : t, dil[path]); if (p) { stats.bucketed++; const lab = bucketLabel(p.n, steps[path], lang); log.range(lab); return lab; } }
       else if (r.action === 'date') { const p = parseDate(t, order[path]); if (p) { stats.dated++; const d2 = addDays(p.d, key.dayShift); log.day(dayKey(...ymdOf(d2)), dayKey(...ymdOf(p.d))); return formatDate(d2, p.fmt) + (p.rest || ''); } }
       else if (r.action === 'group') { const g = r.groups && r.groups[clean(t)]; if (g) { stats.grouped++; return g; } }
